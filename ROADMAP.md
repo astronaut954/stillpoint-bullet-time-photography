@@ -2152,6 +2152,19 @@ Objetivo: profissionalizar o equipamento — menos travamentos, gargalos e queda
      profiles."); clicar num perfil carrega na hora, sem confirmação; carregar, sobrescrever, retirar e apagar NÃO
      entram no ⌘Z; "New profile" guarda as partes que existirem no Project naquele momento. NÃO testado pelo
      agente: a parte Alignment (o cenário não tem alinhamento guardado) e câmeras reais.
+     **RETORNO DO DONO (17h27), feito:** o menu não fecha mais ao sobrescrever, retirar, trocar de perfil ou
+     renomear (era refeito como elemento novo e o fecho do antigo disparava: agora é refeito no lugar; só fecha com
+     clique fora, que não seja numa caixa de aviso); Rename e Delete lado a lado; **carregar pede confirmação**
+     (decisão); **⌘Z e ⇧⌘Z** para criar, guardar/sobrescrever/retirar parte, renomear, apagar e carregar (decisão;
+     ops `export`/`import`/`snapshot`/`restore`/`use` em `rigProfile`); **perfil novo pergunta "Use current
+     settings" ou "Blank profile"** (decisão). Cenário com 26 verificações. PENDENTE: (a) **lixeira**: o perfil e
+     as partes retiradas devem ir para a lixeira e ficar lá como projetos, sessões, fotos e edições (decisão do
+     dono; a lixeira hoje só conhece sessões/fotos/edições/projetos: precisa de tipo novo e protótipo); (b) nomes
+     das partes (o dono pediu ajuda: sugestão Camera order / Camera settings / Camera alignment); (c) o aviso
+     "N cameras of the profile not connected" ao carregar: o perfil guarda TODAS as câmeras que o Project conhece
+     (no Project do dono, 15, das quais 7 desligadas), por isso o aviso aparece sem nada ter mudado: decidir se o
+     perfil guarda só as câmeras ligadas na hora, ou se o aviso só fala do que for novidade; (d) usar perfis sem
+     Project aberto (pergunta do dono).
      Teste do dono (2026-11-26): seção 68 aprovada ("os testes deu tudo certo").
      **Pedidos do dono (2026-11-26), feitos (seção 69):** o tocador do Align cameras também no Align photos do
      Export (mesma barra, mesmo comportamento; estado em `exp.play`, funções `expPlay`/`expPlayOff`); a mão de

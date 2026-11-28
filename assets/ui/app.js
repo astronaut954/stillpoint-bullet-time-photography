@@ -9992,48 +9992,106 @@
   function rigProfCall(...args) {
     if (typeof window.rigProfile !== "function") return Promise.resolve(null);
     return Promise.resolve(window.rigProfile(...args)).then((d) => {
-      if (d) { rigProf.data = d; rigProfShow(); if (d.error) toast(d.error, 0, { warn: true }); }
+      if (d) {
+        rigProf.data = d; rigProfShow();
+        if (d.error) toast(d.error, 0, { warn: true });
+        if (openMenu && openMenu.classList.contains("rig-profile-menu")) rigProfMenu();
+      }
       return d;
     }).catch(() => null);
   }
   function rigProfRefreshSoon(ms) {
     clearTimeout(rigProf.timer);
-    rigProf.timer = setTimeout(() => rigProfCall("list").then(() => { if (openMenu && openMenu.classList.contains("rig-profile-menu")) rigProfMenu(); }), ms === undefined ? 400 : ms);
+    rigProf.timer = setTimeout(() => rigProfCall("list"), ms === undefined ? 400 : ms);
   }
+  // Depois de o Project receber outro rig (perfil carregado, ou o ⌘Z disso): o alinhamento da página e as câmeras
+  const rigProfApplied = () => { alLoadSaved(); if (typeof window.rigCheck === "function") window.rigCheck(); };
+  const rigProfBlob = (op, name) => rigProfCall(op, name || "").then((d) => (d && d.blob) || "");
+  // Carregar pede confirmação (decisão do dono, 2026-11-28) e entra no ⌘Z: desfazer devolve ao Project, e às câmeras,
+  // a ordem, as configurações e o alinhamento de antes
   function rigProfLoad(name) {
-    rigProfCall("load", name).then((d) => {
-      if (!d || d.error) return;
-      log('Rig profile "' + name + '" loaded', "tech");
-      alLoadSaved();
-      if (typeof window.rigCheck === "function") window.rigCheck();
-    });
+    dialog('Load rig profile "' + name + '"?',
+      "The cameras that are in this profile get its camera order and camera settings, and this project gets its alignment. The cameras that are not in it stay as they are.",
+      [{ label: "Cancel" }, { label: "Load profile", primary: true, onClick: () => {
+        const before = rigProf.data ? rigProf.data.current : "";
+        rigProfBlob("snapshot").then((snap) => rigProfCall("load", name).then((d) => {
+          if (!d || d.error) return;
+          log('Rig profile "' + name + '" loaded', "tech");
+          rigProfApplied();
+          recordAction({ label: 'Load rig profile "' + name + '"', camera: true,
+            undo: () => rigProfCall("restore", snap, before).then(rigProfApplied),
+            redo: () => rigProfCall("load", name).then(rigProfApplied) });
+        }));
+      } }]);
   }
+  const rigProfNameProblem = (v) => (!v ? "Type a name." : v[0] === "." ? "The name cannot start with a dot." : /[\\/:*?"<>|]/.test(v) ? 'The name cannot have / \\ : * ? " < > |' : "");
+  // Perfil novo: o nome e, depois, de onde ele parte (decisão do dono, 2026-11-28): do que o Project tem agora, ou vazio
   function rigProfNew() {
-    promptDialog("New rig profile", "Saves the camera order, the camera settings and the alignment of this project under a name, to use in any project.", "", "Save",
-      (v) => (!v ? "Type a name." : v[0] === "." ? "The name cannot start with a dot." : /[\\/:*?"<>|]/.test(v) ? 'The name cannot have / \\ : * ? " < > |' : ""),
-      (v) => rigProfCall("new", v).then((d) => { if (d && !d.error) log('Rig profile "' + v + '" saved', "tech"); }));
+    promptDialog("New rig profile", "A rig profile keeps the camera order, the camera settings and the alignment under a name, to use in any project.", "", "Next",
+      rigProfNameProblem,
+      (v) => {
+        const make = (mode) => {
+          const before = rigProf.data ? rigProf.data.current : "";
+          rigProfCall("new", v, mode).then((d) => {
+            if (!d || d.error) return;
+            log('Rig profile "' + v + '" created', "tech");
+            rigProfBlob("export", v).then((blob) => recordAction({ label: 'New rig profile "' + v + '"',
+              undo: () => rigProfCall("delete", v).then(() => rigProfCall("use", before)),
+              redo: () => rigProfCall("import", v, blob).then(() => rigProfCall("use", v)) }));
+          });
+        };
+        dialog('Start "' + v + '" from…', "Use current settings: the profile starts with the camera order, the camera settings and the alignment this project has now. Blank profile: it starts empty and you save each part when you want.",
+          [{ label: "Cancel" }, { label: "Blank profile", onClick: () => make("blank") }, { label: "Use current settings", primary: true, onClick: () => make("current") }]);
+      });
   }
   function rigProfRename() {
     const d = rigProf.data;
     if (!d || !d.current) return;
-    promptDialog("Rename rig profile", "", d.current, "Rename",
-      (v) => (!v ? "Type a name." : v[0] === "." ? "The name cannot start with a dot." : /[\\/:*?"<>|]/.test(v) ? 'The name cannot have / \\ : * ? " < > |' : ""),
-      (v) => { if (v !== d.current) rigProfCall("rename", v); });
+    const from = d.current;
+    promptDialog("Rename rig profile", "", from, "Rename", rigProfNameProblem,
+      (v) => {
+        if (v === from) return;
+        rigProfCall("rename", v).then((r) => {
+          if (!r || r.error) return;
+          recordAction({ label: 'Rename rig profile "' + from + '" → "' + v + '"', undo: () => rigProfCall("rename", from), redo: () => rigProfCall("rename", v) });
+        });
+      });
   }
   function rigProfDelete() {
     const d = rigProf.data;
     if (!d || !d.current) return;
     const name = d.current;
-    dialog('Delete rig profile "' + name + '"?', "The profile is deleted for every project. The cameras and this project stay as they are. This cannot be undone.",
-      [{ label: "Cancel" }, { label: "Delete profile", danger: true, onClick: () => rigProfCall("delete", name) }]);
+    dialog('Delete rig profile "' + name + '"?', "The profile is deleted for every project. The cameras and this project stay as they are.",
+      [{ label: "Cancel" }, { label: "Delete profile", danger: true, onClick: () => rigProfBlob("export", name).then((blob) => rigProfCall("delete", name).then((r) => {
+        if (!r || r.error) return;
+        recordAction({ label: 'Delete rig profile "' + name + '"',
+          undo: () => rigProfCall("import", name, blob).then(() => rigProfCall("use", name)),
+          redo: () => rigProfCall("delete", name) });
+      })) }]);
   }
+  // Guardar, sobrescrever ou retirar uma parte do perfil em uso (entra no ⌘Z: o perfil volta a ser o de antes)
+  function rigProfPart(op, key) {
+    const d = rigProf.data;
+    if (!d || !d.current) return;
+    const name = d.current;
+    rigProfBlob("export", name).then((before) => rigProfCall(op, key).then((r) => {
+      if (!r || r.error) return;
+      rigProfBlob("export", name).then((after) => recordAction({
+        label: (op === "remove" ? "Remove " : "Save ") + RIG_PARTS[key] + ' · rig profile "' + name + '"',
+        undo: () => rigProfCall("import", name, before), redo: () => rigProfCall("import", name, after) }));
+    }));
+  }
+  // O menu: aberto, é refeito no lugar a cada mudança (não fecha ao sobrescrever, retirar, trocar de perfil ou renomear:
+  // retorno do dono, 2026-11-28); fecha com um clique fora dele, que não seja numa caixa de aviso por cima
   function rigProfMenu() {
     const d = rigProf.data, b = $("rigProfileBtn");
-    closeMenu();
-    if (!d || !d.hasProject) return;
-    const m = el("div", "app-menu project-menu rig-profile-menu");
+    const isOpen = openMenu && openMenu.classList.contains("rig-profile-menu");
+    if (!d || !d.hasProject) { if (isOpen) closeMenu(); return; }
+    if (!isOpen) closeMenu();
+    const m = isOpen ? openMenu : el("div", "app-menu project-menu rig-profile-menu");
+    m.innerHTML = "";
     m.setAttribute("role", "menu");
-    // À esquerda: os perfis (um clique carrega) e o perfil novo
+    // À esquerda: os perfis (um clique carrega, depois da confirmação) e o perfil novo
     const left = el("div", "rig-prof-left");
     left.appendChild(el("span", "project-menu-label", "Profiles"));
     if (!d.profiles.length) left.appendChild(el("p", "rig-prof-empty", "No profiles yet."));
@@ -10041,44 +10099,56 @@
       const it = el("button", "rig-prof-item" + (p.inUse ? " on" : ""));
       it.setAttribute("role", "menuitem");
       it.append(el("b", "", p.name), el("span", "", plural(p.cameras, "camera", "cameras") + (p.inUse ? " · in use" : "")));
-      it.addEventListener("click", () => { closeMenu(); if (!p.inUse) rigProfLoad(p.name); });
+      it.addEventListener("click", () => { if (!p.inUse) rigProfLoad(p.name); });
       left.appendChild(it);
     });
     const add = el("button", "rig-prof-new", "+ New profile…");
     add.setAttribute("role", "menuitem");
-    add.addEventListener("click", () => { closeMenu(); rigProfNew(); });
+    add.addEventListener("click", rigProfNew);
     left.appendChild(add);
     // À direita: as partes do perfil em uso
     const right = el("div", "rig-prof-right");
     right.appendChild(el("span", "project-menu-label", d.current ? 'In "' + d.current + '"' : "No profile in use"));
-    if (!d.current) right.appendChild(el("p", "rig-prof-empty", "Choose a profile on the left to load it, or save this project's rig as a new profile."));
+    if (!d.current) right.appendChild(el("p", "rig-prof-empty", "Choose a profile on the left to load it, or make a new one."));
     else {
       d.parts.forEach((p) => {
         const row = el("div", "rig-prof-part " + p.status);
         const text = el("div", "rig-prof-part-text");
         text.append(el("b", "", RIG_PARTS[p.key]), el("span", "", p.status === "none" ? "not in this profile" : (p.status === "changed" ? "changed since " : "saved ") + p.savedAt));
         const acts = el("div", "rig-prof-part-acts");
-        const act = (label, op, cls) => { const x = el("button", "rig-prof-act" + (cls ? " " + cls : ""), label); x.addEventListener("click", (e) => { e.stopPropagation(); rigProfCall(op, p.key).then(rigProfMenu); }); return x; };
-        if (p.status === "none") { const s = act("Save", "save"); s.disabled = !p.exists; acts.appendChild(s); }
+        const act = (label, op, cls) => { const x = el("button", "rig-prof-act" + (cls ? " " + cls : ""), label); x.addEventListener("click", () => rigProfPart(op, p.key)); return x; };
+        if (p.status === "none") { const sv = act("Save", "save"); sv.disabled = !p.exists; acts.appendChild(sv); }
         else acts.append(act("Overwrite", "save", p.status === "changed" ? "changed" : ""), act("Remove", "remove"));
         row.append(text, acts);
         right.appendChild(row);
       });
       right.appendChild(document.createElement("hr"));
-      const ren = el("button", "", "Rename profile…"); ren.setAttribute("role", "menuitem"); ren.addEventListener("click", () => { closeMenu(); rigProfRename(); });
-      const del = el("button", "danger", "Delete profile…"); del.setAttribute("role", "menuitem"); del.addEventListener("click", () => { closeMenu(); rigProfDelete(); });
-      right.append(ren, del);
+      // (Rename e Delete lado a lado: retorno do dono)
+      const foot = el("div", "rig-prof-foot");
+      const ren = el("button", "", "Rename profile…"); ren.setAttribute("role", "menuitem"); ren.addEventListener("click", rigProfRename);
+      const del = el("button", "danger", "Delete profile…"); del.setAttribute("role", "menuitem"); del.addEventListener("click", rigProfDelete);
+      foot.append(ren, del);
+      right.appendChild(foot);
     }
     m.append(left, right);
-    document.body.appendChild(m);
+    if (!isOpen) document.body.appendChild(m);
     // Abre para cima do seletor (o painel Cameras fica embaixo na janela), sem sair da tela
     const r = b.getBoundingClientRect();
     m.style.left = Math.round(Math.max(8, Math.min(r.left, window.innerWidth - m.offsetWidth - 12))) + "px";
     m.style.top = Math.round(r.top - m.offsetHeight - 6 >= 8 ? r.top - m.offsetHeight - 6 : r.bottom + 6) + "px";
+    if (isOpen) return;
     m.anchor = b;
     openMenu = m;
     b.setAttribute("aria-expanded", "true");
-    armMenuClose(m);
+    setTimeout(() => {
+      const away = (e) => {
+        if (openMenu !== m) { document.removeEventListener("pointerdown", away, true); b.setAttribute("aria-expanded", "false"); return; }
+        if (m.contains(e.target) || (e.target.closest && e.target.closest("#dialogOverlay, #promptOverlay, #toast"))) return;
+        closeMenu(); b.setAttribute("aria-expanded", "false");
+        document.removeEventListener("pointerdown", away, true);
+      };
+      document.addEventListener("pointerdown", away, true);
+    }, 0);
   }
   $("rigProfileBtn").addEventListener("click", (e) => {
     e.stopPropagation();

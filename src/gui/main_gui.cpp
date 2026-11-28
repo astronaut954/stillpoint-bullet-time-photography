@@ -4297,7 +4297,38 @@ namespace
             const auto args = ParseStringArgs(request);
             const std::string op = !args.empty() ? args[0] : std::string("list");
             const std::string a = args.size() > 1 ? args[1] : std::string();
+            const std::string b = args.size() > 2 ? args[2] : std::string();
             const std::filesystem::path root = RigProfile::Root(Platform::AppDataFolder());
+            // Para o ⌘Z da página: "export", nome → blob (o perfil inteiro, em texto) · "import", nome, blob · "snapshot"
+            // → blob (ordem, configurações e alinhamento do Project) · "restore", blob, perfil em uso (o Project volta ao
+            // que o blob diz e as câmeras recebem isso, como no load) · "use", nome (só marca o perfil em uso).
+            // "new", nome, "blank": o perfil nasce vazio (pedido do dono: Use current settings ou Blank profile).
+            const auto readFile = [](const std::filesystem::path& file)
+            {
+                std::ifstream in(file, std::ios::binary);
+                std::stringstream text;
+                text << in.rdbuf();
+                return text.str();
+            };
+            std::string blob;
+            // O estado do Project que o blob descreve entra no lugar das três partes (o painel Bullet time não muda)
+            const auto takeState = [&](const Rig::State& from)
+            {
+                rigState.order = from.order;
+                for (auto& [serial, cam] : rigState.cameras) cam.settings.clear();
+                for (const auto& [serial, cam] : from.cameras) rigState.cameras[serial] = cam;
+                rigState.alignment = from.alignment;
+                rigState.alignMarks = from.alignMarks;
+            };
+            const auto afterLoad = [&]
+            {
+                rigSave();
+                rigMemory.Clear();
+                rigAsked = Rig::Check();
+                rigOrderApplied = false;
+                rigHadCameras = true;
+                rigAutoApply = true;
+            };
             const auto stamp = []
             {
                 const std::time_t now = std::time(nullptr);
@@ -4325,8 +4356,9 @@ namespace
                 {
                     RigProfile::Profile p;
                     p.name = a;
-                    for (const char* part : kParts)
-                        if (RigProfile::PartExists(part, rigState)) { RigProfile::CopyPart(part, rigState, p.state); setPart(p, part, true); }
+                    if (b != "blank")
+                        for (const char* part : kParts)
+                            if (RigProfile::PartExists(part, rigState)) { RigProfile::CopyPart(part, rigState, p.state); setPart(p, part, true); }
                     if (RigProfile::Save(root, p)) { RigProfile::SetInUse(rigFolder, a); current = a; }
                     else error = "The profile could not be saved.";
                 }
@@ -4355,6 +4387,43 @@ namespace
                 else if (a == current) { RigProfile::SetInUse(rigFolder, ""); current.clear(); }
             }
             else if (op == "none" && hasProject) { RigProfile::SetInUse(rigFolder, ""); current.clear(); }
+            else if (op == "use" && hasProject) { current = RigProfile::Exists(root, a) ? a : std::string(); RigProfile::SetInUse(rigFolder, current); }
+            else if (op == "export")
+            {
+                if (RigProfile::Exists(root, a))
+                    blob = Json("blob").Add("meta", readFile(root / std::filesystem::path(a) / "profile.json")).Add("rig", readFile(root / std::filesystem::path(a) / "rig.json")).Str();
+            }
+            else if (op == "import")
+            {
+                bool ok = false;
+                const JsonLite::Value in = JsonLite::Parse(b, &ok);
+                std::error_code ec;
+                const std::filesystem::path folder = root / std::filesystem::path(a);
+                if (!ok || !RigProfile::ValidName(a)) error = "The profile could not be brought back.";
+                else
+                {
+                    std::filesystem::create_directories(folder, ec);
+                    std::ofstream(folder / "rig.json", std::ios::binary | std::ios::trunc) << in.get("rig").asString();
+                    std::ofstream(folder / "profile.json", std::ios::binary | std::ios::trunc) << in.get("meta").asString();
+                }
+            }
+            else if (op == "snapshot" && hasProject)
+            {
+                rigSave();
+                blob = readFile(Rig::FileIn(rigFolder));
+            }
+            else if (op == "restore" && hasProject)
+            {
+                const std::filesystem::path temp = Platform::AppDataFolder() / "rig-restore.tmp";
+                { std::ofstream(temp, std::ios::binary | std::ios::trunc) << a; }
+                const Rig::State from = Rig::Load(temp);
+                std::error_code ec;
+                std::filesystem::remove(temp, ec);
+                takeState(from);
+                current = RigProfile::Exists(root, b) ? b : std::string();
+                RigProfile::SetInUse(rigFolder, current);
+                afterLoad();
+            }
             else if (op == "load" && hasProject)
             {
                 if (!RigProfile::Exists(root, a)) error = "That profile no longer exists.";
@@ -4364,15 +4433,10 @@ namespace
                     if (p.hasOrder) RigProfile::CopyPart("order", p.state, rigState);
                     if (p.hasSettings) RigProfile::CopyPart("settings", p.state, rigState);
                     if (p.hasAlignment) RigProfile::CopyPart("alignment", p.state, rigState);
-                    rigSave();
                     RigProfile::SetInUse(rigFolder, a);
                     current = a;
                     // A conferência seguinte põe a ordem e aplica as configurações sem perguntar
-                    rigMemory.Clear();
-                    rigAsked = Rig::Check();
-                    rigOrderApplied = false;
-                    rigHadCameras = true;
-                    rigAutoApply = true;
+                    afterLoad();
                 }
             }
             std::string profiles = "[";
@@ -4391,7 +4455,7 @@ namespace
                     .Add("savedAt", key == "order" ? cur.orderAt : key == "settings" ? cur.settingsAt : cur.alignmentAt)
                     .Add("exists", hasProject && RigProfile::PartExists(key, rigState)).Str();
             }
-            return Json("rigProfiles").Add("hasProject", hasProject).Add("current", current).Add("error", error)
+            return Json("rigProfiles").Add("hasProject", hasProject).Add("current", current).Add("error", error).Add("blob", blob)
                 .Raw("profiles", profiles + "]").Raw("parts", parts + "]").Str();
         });
         // rigCheck(): a página chama quando o Project muda e quando as câmeras ficam prontas. Põe a ordem guardada,

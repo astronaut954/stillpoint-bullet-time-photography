@@ -3118,4 +3118,13 @@ menos pixels: 1200 px de largura contra 1800 das outras).
 - [ ] (Com alinhamento guardado) **Save** na parte **Alignment**; carregar o perfil noutro projeto leva o
       alinhamento (o **Align cameras** mostra a data dele).
 - [ ] Sem projeto aberto, o seletor fica apagado.
+- [ ] No menu do **Rig profile**, clicar duas vezes seguidas em **Overwrite** ou **Remove**: o menu continua aberto
+      e as duas ações acontecem. **Rename profile…** e **Delete profile…** ficam lado a lado.
+- [ ] Clicar em outro perfil: aparece **Load rig profile "…"?** com **Cancel** e **Load profile**; depois de
+      carregar, o menu continua aberto. Renomear também não fecha o menu.
+- [ ] **+ New profile…**: depois do nome (**Next**), a pergunta **Start "…" from…** com **Blank profile** e **Use
+      current settings**.
+- [ ] ⌘Z e ⇧⌘Z (Ctrl+Z e Ctrl+Shift+Z no Windows) desfazem e refazem: criar, **Save**/**Overwrite**/**Remove** de
+      uma parte, renomear, apagar e carregar um perfil (ao desfazer o carregar, as câmeras voltam à ordem e aos
+      ajustes de antes).
 

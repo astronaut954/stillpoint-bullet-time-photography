@@ -2837,3 +2837,7 @@ html.kbd-focus #sessionGallery .stage:focus-within .stage-caption { opacity: 1; 
 .rig-profile-menu .rig-prof-act:disabled { opacity: .4; cursor: default; }
 .rig-profile-menu hr { margin: 6px 0; }
 .cameras-panel .panel-head h2 { flex: none; white-space: nowrap; }
+/* Rig profile: Rename e Delete lado a lado (retorno do dono, 2026-11-28) */
+.rig-profile-menu .rig-prof-foot { display: grid; grid-template-columns: 1fr 1fr; }
+.rig-profile-menu .rig-prof-foot button { width: auto; }
+.app-menu.rig-profile-menu { z-index: 9; }  /* (abaixo das caixas de aviso, que abrem por cima dele) */

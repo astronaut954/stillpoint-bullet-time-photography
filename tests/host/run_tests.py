@@ -3565,7 +3565,27 @@ def scenario_rig_profile(t, name, photos):
     t.wait(lambda: button()[1] == "", 5)
     check(t, "... 'Overwrite' on the changed part takes the project's settings into the profile; nothing is 'changed' any more",
           part(api("list"), "settings")["status"] == "saved" and button()[1] == "")
+    # O menu continua aberto e o segundo clique também vale (retorno do dono: fechava e não fazia nada)
+    click_in = "() => { const m = document.querySelector('.rig-profile-menu'); const b = [...m.querySelectorAll('.rig-prof-part')][0].querySelectorAll('.rig-prof-act')[1]; b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b.click(); }"
+    t.js(click_in)
+    t.wait(lambda: part(api("list"), "order")["status"] == "none", 5)
+    still = t.js("() => !!document.querySelector('.rig-profile-menu')")
+    t.js("() => { const m = document.querySelector('.rig-profile-menu'); const b = [...m.querySelectorAll('.rig-prof-part')][0].querySelector('.rig-prof-act'); b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b.click(); }")
+    t.wait(lambda: part(api("list"), "order")["status"] == "saved", 5)
+    check(t, "... the menu stays open after an action, and the next click in it works too ('Remove', then 'Save' on the same part)",
+          still and t.js("() => !!document.querySelector('.rig-profile-menu')") and part(api("list"), "order")["status"] == "saved", (still, api("list")["parts"]))
+    foot = t.js("() => { const f = [...document.querySelectorAll('.rig-profile-menu .rig-prof-foot button')].map(b => b.getBoundingClientRect()); return f.length === 2 && Math.abs(f[0].top - f[1].top) < 2 && f[1].left >= f[0].right - 1; }")
+    check(t, "... 'Rename profile…' and 'Delete profile…' sit side by side", foot)
+    undo = lambda: t.page.keyboard.press("Control+z")
+    redo = lambda: t.page.keyboard.press("Control+Shift+z")
+    undo()
+    t.wait(lambda: part(api("list"), "order")["status"] == "none", 5)
+    u1 = part(api("list"), "order")["status"]
+    redo()
+    t.wait(lambda: part(api("list"), "order")["status"] == "saved", 5)
+    check(t, "... Ctrl+Z takes the last change of the profile back, and Ctrl+Shift+Z makes it again", u1 == "none" and part(api("list"), "order")["status"] == "saved", u1)
     t.js("() => document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))")
+    check(t, "... a click outside closes the menu", not t.js("() => !!document.querySelector('.rig-profile-menu')"))
     # Um segundo perfil, com outra ordem e outro ISO; depois, carregar o primeiro de volta
     t.js("() => window.setOrder('T7_1', 'SL3_1', 'SL3_2', 'T7_2')")
     t.wait(lambda: rig().get("order", [])[:2] == ["fake2", "fake1"], 10)
@@ -3579,12 +3599,33 @@ def scenario_rig_profile(t, name, photos):
     t.js("() => document.getElementById('rigProfileBtn').click()")
     t.wait(lambda: t.js("() => document.querySelectorAll('.rig-profile-menu .rig-prof-item').length === 2"), 5)
     t.js("() => [...document.querySelectorAll('.rig-profile-menu .rig-prof-item')].find(i => i.textContent.startsWith('Test rig')).click()")
+    t.wait(lambda: t.dialog_title().startswith("Load rig profile"), 5)
+    asked = (t.dialog_title(), iso("fake1"), api("list")["current"])
+    check(t, "... clicking another profile asks before loading it; until the answer nothing changes",
+          asked[0] == 'Load rig profile "Test rig"?' and asked[1] == 800 and asked[2] == "Second rig", asked)
+    t.js("() => [...document.querySelectorAll('#dialogActions button')].find(b => b.textContent === 'Load profile').click()")
     t.wait(lambda: iso("fake1") == 400 and on_screen()[:2] == ["SL3_1", "T7_1"], 20)
     time.sleep(1.0)
     d = api("list")
-    check(t, "... clicking a profile loads all of it, without asking: the cameras get its order and its settings, and it becomes the one in use",
+    check(t, "... 'Load profile' loads all of it: the cameras get its order and its settings, it becomes the one in use, and the menu stays open",
           iso("fake1") == 400 and on_screen()[:4] == ["SL3_1", "T7_1", "SL3_2", "T7_2"] and d["current"] == "Test rig" and all(part(d, k)["status"] == "saved" for k in ("order", "settings"))
-          and t.dialog_title() != "The cameras are not as this project left them", (iso("fake1"), on_screen(), d))
+          and t.dialog_title() != "The cameras are not as this project left them" and t.js("() => !!document.querySelector('.rig-profile-menu')"), (iso("fake1"), on_screen(), d))
+    t.js("() => document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))")
+    t.dismiss()
+    undo()
+    t.wait(lambda: iso("fake1") == 800 and on_screen()[:2] == ["T7_1", "SL3_1"], 20)
+    time.sleep(1.0)
+    d = api("list")
+    check(t, "... Ctrl+Z after loading: the cameras and the project go back to the order and the settings of before, and so does the profile in use",
+          iso("fake1") == 800 and on_screen()[:2] == ["T7_1", "SL3_1"] and d["current"] == "Second rig", (iso("fake1"), on_screen(), d["current"]))
+    redo()
+    t.wait(lambda: iso("fake1") == 400 and on_screen()[:2] == ["SL3_1", "T7_1"], 20)
+    time.sleep(1.0)
+    check(t, "... and Ctrl+Shift+Z loads the profile again", iso("fake1") == 400 and api("list")["current"] == "Test rig", (iso("fake1"), api("list")["current"]))
+    d = api("new", "Empty rig", "blank")
+    check(t, "... a blank profile starts with no part", d["current"] == "Empty rig" and all(p["status"] == "none" for p in d["parts"]), d["parts"])
+    api("delete", "Empty rig")
+    d = api("use", "Test rig")
     # Retirar uma parte, renomear, apagar
     d = api("remove", "settings")
     check(t, "... 'Remove' takes one part out of the profile and leaves the others", part(d, "settings")["status"] == "none" and part(d, "order")["status"] == "saved", d["parts"])
