@@ -2194,6 +2194,14 @@ Objetivo: profissionalizar o equipamento — menos travamentos, gargalos e queda
      ficam na pasta de dados do app. EM ABERTO, levantado pelo dono: o Project também guarda ordem, configurações e
      alinhamento (stillpoint-rig.json), o que se sobrepõe ao Rig profile; e uma experiência que lembre de salvar o
      perfil. Antes de fazer L2 e "sem projeto", decidir como Project e Rig profile convivem (ver resposta de 28/11).
+     **20h32: testes aprovados; DECISÃO: CAMINHO 1** (o rig mora no Rig profile; o projeto guarda só qual perfil
+     usa e o painel Bullet time; mexer nas câmeras deixa o perfil com mudanças não salvas). PEDIDO NOVO: ao carregar
+     um perfil (trocando ou ao abrir o programa), se as câmeras ligadas mudaram, uma janela com as que continuam, as
+     que não existem mais e as novas. ANOTADO PARA O FIM (frase do dono incompleta, perguntar o que deve acontecer):
+     "toda vez que o usuário fizer uma mudança na ordem, nas configurações ou no alinhamento das câmeras, ao terminar
+     de fazê-las…". PROTÓTIPOS do caminho 1: https://claude.ai/artifact/9kSCf14gTZaaqHeHNFCHRV (T1 mudanças não
+     salvas; T2 pergunta antes de perder; T3 projeto antigo vira perfil; T4 janela das câmeras ao carregar; T5 L2 no
+     topo com Remove all), aguardando aprovação. Ainda NÃO implementado.
      Teste do dono (2026-11-26): seção 68 aprovada ("os testes deu tudo certo").
      **Pedidos do dono (2026-11-26), feitos (seção 69):** o tocador do Align cameras também no Align photos do
      Export (mesma barra, mesmo comportamento; estado em `exp.play`, funções `expPlay`/`expPlayOff`); a mão de
