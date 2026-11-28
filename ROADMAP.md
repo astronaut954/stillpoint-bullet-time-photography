@@ -2133,6 +2133,9 @@ Objetivo: profissionalizar o equipamento — menos travamentos, gargalos e queda
      https://claude.ai/artifact/CAbVxomw4koHgmqguELvZV (G1 seletor no cabeçalho como o do projeto; G2 faixa com as
      três partes à vista; G3 quarto botão que abre uma janela), com nomes possíveis (Rig setup, Rig preset, Rig
      profile, Camera setup, Saved rig); aguardando escolha.
+     **16h44, DECISÕES DO DONO: G1 (seletor no cabeçalho) e o nome "Rig profile"**; pediu outras variações do G1:
+     https://claude.ai/artifact/JMAh2fW8ooTFCq9yBWhdNj (A o G1 original; B "Save changes" no topo e partes em linhas curtas; C lista de perfis à esquerda e
+     partes à direita; D estado das três partes dentro do seletor e ações num menu ao lado), aguardando escolha.
      Teste do dono (2026-11-26): seção 68 aprovada ("os testes deu tudo certo").
      **Pedidos do dono (2026-11-26), feitos (seção 69):** o tocador do Align cameras também no Align photos do
      Export (mesma barra, mesmo comportamento; estado em `exp.play`, funções `expPlay`/`expPlayOff`); a mão de
