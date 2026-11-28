@@ -2128,6 +2128,11 @@ Objetivo: profissionalizar o equipamento — menos travamentos, gargalos e queda
      da comparação NÃO separa certo de errado (erros com 0,79 a 0,84; acertos com 0,44 a 0,83). Conclusão: serve
      como sugestão a corrigir, não como alinhamento automático preciso; a haste dá < 2 px. Fotos originais (cor,
      resolução cheia) podem ir melhor ou pior: não medido.
+     **16h28: o dono quer seguir com o From this scene como "sugestão + correção à mão"**, sabendo que é menos
+     preciso que a haste. PROTÓTIPOS da configuração salva do rig na área Cameras:
+     https://claude.ai/artifact/CAbVxomw4koHgmqguELvZV (G1 seletor no cabeçalho como o do projeto; G2 faixa com as
+     três partes à vista; G3 quarto botão que abre uma janela), com nomes possíveis (Rig setup, Rig preset, Rig
+     profile, Camera setup, Saved rig); aguardando escolha.
      Teste do dono (2026-11-26): seção 68 aprovada ("os testes deu tudo certo").
      **Pedidos do dono (2026-11-26), feitos (seção 69):** o tocador do Align cameras também no Align photos do
      Export (mesma barra, mesmo comportamento; estado em `exp.play`, funções `expPlay`/`expPlayOff`); a mão de
