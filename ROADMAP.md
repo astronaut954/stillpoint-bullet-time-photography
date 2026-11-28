@@ -2173,6 +2173,14 @@ Objetivo: profissionalizar o equipamento — menos travamentos, gargalos e queda
      na tela mostra as câmeras "not connected" do aviso; ele esperava vê-las em vermelho e desligadas na lista.
      Hoje a lista só mostra em vermelho a câmera que estava ligada nesta execução e caiu; as que o Project (ou o
      perfil) conhece e nunca foram ligadas nesta execução não aparecem. Decisão pendente (com protótipo).
+     **RETORNO DO DONO (18h19), feito:** o primeiro Tab vai para "+ New profile…" (parada própria, antes da coluna
+     dos perfis); ícones de renomear e apagar centrados no quadrado (o botão de menu empurrava o conteúdo para a
+     esquerda); a seta no fim de uma coluna não muda mais o fundo do foco (só o contorno); Esc na caixa de renomear
+     ou de criar fecha a caixa e deixa o menu aberto (antes fechava o menu); o campo do nome do perfil e o do label
+     da sessão bloqueiam os caracteres / \ : * ? " < > | ao digitar, como o do nome do projeto. Cenário com 31
+     verificações. O dono quer ver as câmeras não conectadas na lista: PROTÓTIPOS
+     https://claude.ai/artifact/QSdn4kpHgzq3oKxs5nKGLG (L1 na própria lista, contagem "8 / 15"; L2 grupo que abre
+     e fecha; L3 faixa com um quadro por câmera), aguardando escolha.
      Teste do dono (2026-11-26): seção 68 aprovada ("os testes deu tudo certo").
      **Pedidos do dono (2026-11-26), feitos (seção 69):** o tocador do Align cameras também no Align photos do
      Export (mesma barra, mesmo comportamento; estado em `exp.play`, funções `expPlay`/`expPlayOff`); a mão de

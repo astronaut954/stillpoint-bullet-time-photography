@@ -3134,4 +3134,10 @@ menos pixels: 1200 px de largura contra 1800 das outras).
       vai para a coluna do lápis, depois a da lixeira, depois **Overwrite**, depois **Remove**/**Save**, e volta aos
       perfis; em cada coluna ↑ e ↓ andam; Esc fecha.
 - [ ] Renomear um perfil para o nome de outro, ou com `/`: a caixa mostra o motivo e não renomeia.
+- [ ] Menu do **Rig profile** aberto pelo teclado: o primeiro Tab vai para **+ New profile…**; o seguinte, para os
+      perfis. Com o foco no lápis ou na lixeira do último perfil, ↓ não muda o fundo (o mesmo com ↑ no primeiro).
+- [ ] O lápis e a lixeira ficam no centro do quadrado do foco.
+- [ ] Esc na caixa **Rename rig profile**: fecha só a caixa; o menu continua aberto.
+- [ ] Nos campos do nome do perfil e do label da sessão (**Add label…** / **Rename label…**), digitar `/` ou `:`
+      não entra; aparece o aviso dos caracteres que não podem.
 

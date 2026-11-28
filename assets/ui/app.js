@@ -10030,6 +10030,7 @@
     : rigProf.data && rigProf.data.profiles.some((p) => p.name.toLowerCase() === v.toLowerCase() && p.name !== except) ? "There is already a profile with that name." : "");
   // Perfil novo: o nome e, depois, de onde ele parte (decisão do dono, 2026-11-28): do que o Project tem agora, ou vazio
   function rigProfNew() {
+    $("promptInput").dataset.folderName = "profile";
     promptDialog("New rig profile", "A rig profile keeps the camera order, the camera settings and the alignment under a name, to use in any project.", "", "Next",
       rigProfNameProblem,
       (v) => {
@@ -10048,6 +10049,7 @@
       });
   }
   function rigProfRename(from) {
+    $("promptInput").dataset.folderName = "profile";
     promptDialog("Rename rig profile", "", from, "Rename", (v) => (v === from ? "" : rigProfNameProblem(v, from)),
       (v) => {
         if (v === from) return;
@@ -10109,7 +10111,7 @@
       left.appendChild(row);
     });
     const add = el("button", "rig-prof-new", "+ New profile…");
-    add.setAttribute("role", "menuitem"); add.dataset.col = "0";
+    add.setAttribute("role", "menuitem"); add.dataset.col = "n";  // (a primeira parada do Tab: pedido do dono)
     add.addEventListener("click", rigProfNew);
     left.appendChild(add);
     // À direita: as partes do perfil em uso
@@ -10155,12 +10157,10 @@
     if (openMenu && openMenu.classList.contains("rig-profile-menu")) { closeMenu(); return; }
     rigProfCall("list").then(() => {
       rigProfMenu();
-      // Aberto pelo teclado: o foco entra na coluna dos perfis, no que está em uso
-      if (document.documentElement.classList.contains("kbd-focus") && openMenu) { const list = rigProfCol(openMenu, "0"); const to = list.find((x) => x.parentElement.classList.contains("on")) || list[0]; if (to) to.focus(); }
     });
   });
-  // Teclado no menu (pedido do dono, 2026-11-28): são cinco colunas (perfis · renomear · apagar · Overwrite · Remove ou
-  // Save); Tab e Shift+Tab passam de uma coluna para a outra; ↑ e ↓ andam dentro da coluna; Esc fecha (tratador geral)
+  // Teclado no menu (pedido do dono, 2026-11-28): "+ New profile…" e cinco colunas (perfis · renomear · apagar ·
+  // Overwrite · Remove ou Save); Tab e Shift+Tab passam de uma parada para a outra; ↑ e ↓ andam dentro da coluna; Esc fecha (tratador geral)
   function rigProfCol(m, col) { return [...m.querySelectorAll('[data-col="' + col + '"]')].filter((x) => !x.disabled); }
   const rigProfRowOf = (x) => x.closest(".rig-prof-row, .rig-prof-part");
   window.addEventListener("keydown", (e) => {
@@ -10171,11 +10171,17 @@
     e.preventDefault(); e.stopImmediatePropagation();
     document.documentElement.classList.add("kbd-focus");
     const a = m.contains(document.activeElement) ? document.activeElement : null;
-    if (!a) { const list = rigProfCol(m, "0"); const to = list.find((x) => x.parentElement.classList.contains("on")) || list[0]; if (to) to.focus(); return; }
+    // Do seletor para dentro: o Tab vai primeiro ao "+ New profile…" (pedido do dono); as setas, aos perfis
+    if (!a) {
+      const list = rigProfCol(m, e.key === "Tab" && !e.shiftKey ? "n" : e.key === "Tab" ? "4" : "0");
+      const to = list.find((x) => x.parentElement.classList.contains("on")) || (e.key === "ArrowUp" ? list[list.length - 1] : list[0]) || rigProfCol(m, "n")[0];
+      if (to) to.focus();
+      return;
+    }
     const col = a.dataset.col, list = rigProfCol(m, col);
     if (e.key !== "Tab") { const to = list[Math.max(0, Math.min(list.length - 1, list.indexOf(a) + (e.key === "ArrowDown" ? 1 : -1)))]; if (to) to.focus(); return; }
     // Tab: a coluna seguinte que tiver algo (dá a volta); nela, a mesma linha se houver, senão a primeira
-    const cols = ["0", "1", "2", "3", "4"].filter((c) => rigProfCol(m, c).length);
+    const cols = ["n", "0", "1", "2", "3", "4"].filter((c) => rigProfCol(m, c).length);
     const next = cols[(cols.indexOf(col) + (e.shiftKey ? cols.length - 1 : 1)) % cols.length];
     const there = rigProfCol(m, next), row = rigProfRowOf(a);
     const to = there.find((x) => row && rigProfRowOf(x) === row) || there.find((x) => { const r = rigProfRowOf(x); return r && r.classList.contains("on"); }) || there[0];
@@ -12797,7 +12803,7 @@
   // Chamada aqui (captura) e também no começo do tratador de teclas do Camera settings /
   // Settings / About, que é registrado antes e pararia o evento: devolve true se tratou.
   function overlayKeydown(e) {
-    if (e.overlayHandled || openMenu) return false;
+    if (e.overlayHandled || (openMenu && !openMenu.classList.contains("rig-profile-menu"))) return false;  // (o menu do Rig profile fica aberto por baixo das caixas)
     const open = ["promptOverlay", "dialogOverlay", "projectPickOverlay", "projectOverlay", "exportOverlay", "orderOverlay"]
       .find((id) => !$(id).classList.contains("hidden"));
     if (!open) return false;
@@ -13402,7 +13408,7 @@
   // Rótulos já usados nas outras sessões: sugestões num menu do app, abaixo do campo
   function editManyLabels(list) {
     const input = $("promptInput");
-    delete input.dataset.folderName;
+    input.dataset.folderName = "label";
     if (promptSuggestOff) promptSuggestOff();
     promptSuggestOff = attachSuggest(input, () => labelSuggestions(""));
     const same = list.every((x) => (x.label || "") === (list[0].label || "")) ? list[0].label || "" : "";
@@ -13468,7 +13474,7 @@
   let promptSuggestOff = null;
   function editSessionLabel(s) {
     const input = $("promptInput");
-    delete input.dataset.folderName;
+    input.dataset.folderName = "label";
     if (promptSuggestOff) promptSuggestOff();
     promptSuggestOff = attachSuggest(input, () => labelSuggestions(s.name));
     promptDialog(s.label ? "Rename label" : "Add label", "A short name for the session " + sessionLabel(s.name).date + " (shown next to the date).", s.label || "", s.label ? "Rename" : "Add",
@@ -13532,6 +13538,8 @@
   document.addEventListener("keydown", (e) => {
     if (!openMenu || selectMenu) return;
     const m = openMenu;
+    // (menu do Rig profile com uma caixa de nome ou de aviso por cima: o Esc é da caixa)
+    if (m.classList.contains("rig-profile-menu") && (!$("dialogOverlay").classList.contains("hidden") || !$("promptOverlay").classList.contains("hidden"))) return;
     if (e.key === "Escape") {
       e.preventDefault(); e.stopImmediatePropagation();
       const anc = m.anchor; closeMenu();
@@ -14239,17 +14247,19 @@
   $("projectWindowBtn").addEventListener("click", openProjectWindow);
   // Campo de nome de pasta: os caracteres proibidos nem entram (sem precisar de aviso depois)
   const FOLDER_FORBIDDEN = /[\\/:*?"<>|]/g;
+  // (o mesmo bloqueio vale para o nome de um rig profile e para o label de uma sessão: pedido do dono, 2026-11-28)
+  const folderWhat = (input) => (input.dataset.folderName === "label" ? "A label" : input.dataset.folderName === "profile" ? "A profile name" : "A folder name");
   function blockFolderChars(input, onlyWhenFlagged) {
     input.addEventListener("beforeinput", (e) => {
       if (onlyWhenFlagged && !input.dataset.folderName) return;
       // Tecla com caractere proibido: barra; colar com vários: o "input" abaixo limpa
-      if (e.data && e.data.length === 1 && FOLDER_FORBIDDEN.test(e.data)) { FOLDER_FORBIDDEN.lastIndex = 0; e.preventDefault(); toast("A folder name cannot have / \\ : * ? \" < > |", TOAST_MS, { silent: true, warn: true }); }
+      if (e.data && e.data.length === 1 && FOLDER_FORBIDDEN.test(e.data)) { FOLDER_FORBIDDEN.lastIndex = 0; e.preventDefault(); toast(folderWhat(input) + " cannot have / \\ : * ? \" < > |", TOAST_MS, { silent: true, warn: true }); }
       FOLDER_FORBIDDEN.lastIndex = 0;
     });
     input.addEventListener("input", () => {  // colar com caracteres proibidos: limpa
       if (onlyWhenFlagged && !input.dataset.folderName) return;
       const clean = input.value.replace(FOLDER_FORBIDDEN, "");
-      if (clean !== input.value) { const pos = Math.max(0, (input.selectionStart || 0) - (input.value.length - clean.length)); input.value = clean; try { input.setSelectionRange(pos, pos); } catch (e) {} toast("Characters a folder name cannot have were removed (/ \\ : * ? \" < > |)", TOAST_MS, { silent: true, warn: true }); }
+      if (clean !== input.value) { const pos = Math.max(0, (input.selectionStart || 0) - (input.value.length - clean.length)); input.value = clean; try { input.setSelectionRange(pos, pos); } catch (e) {} toast("Characters " + folderWhat(input).toLowerCase() + " cannot have were removed (/ \\ : * ? \" < > |)", TOAST_MS, { silent: true, warn: true }); }
     });
   }
   blockFolderChars($("promptInput"), true);  // só quando o campo pede um nome de pasta (Rename project)

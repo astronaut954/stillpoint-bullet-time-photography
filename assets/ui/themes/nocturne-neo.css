@@ -2850,3 +2850,10 @@ body:has(#dialogOverlay:not(.hidden)) .app-menu.rig-profile-menu, body:has(#prom
 .rig-profile-menu .rig-prof-icon:hover { color: var(--noct-primary); border-color: var(--noct-border); background: transparent; }
 .rig-profile-menu .rig-prof-icon.del:hover { color: var(--noct-danger, #ff3355); border-color: var(--noct-danger, #ff3355); }
 html.kbd-focus .rig-profile-menu :focus { outline-offset: -2px; }
+/* Rig profile: os ícones no centro do quadrado (o botão de menu, por padrão, empurra o conteúdo para a esquerda), e o
+   foco do teclado sem trocar o fundo (só o contorno): retorno do dono, 2026-11-28 */
+.rig-profile-menu .rig-prof-icon { display: flex; align-items: center; justify-content: center; gap: 0; height: 26px; }
+.rig-profile-menu .rig-prof-icon svg { display: block; flex: none; }
+.rig-profile-menu button:focus-visible:not(:hover) { background: transparent; }
+.rig-profile-menu .rig-prof-icon:focus-visible { color: var(--noct-primary); }
+.rig-profile-menu .rig-prof-act.changed:focus-visible { color: var(--noct-pending); }
