@@ -2115,6 +2115,19 @@ Objetivo: profissionalizar o equipamento — menos travamentos, gargalos e queda
      Protótipos antes de implementar. O dono pediu que dúvidas e ambiguidades fossem levantadas antes de começar:
      perguntas enviadas (ligação com o projeto, partes soltas, câmeras diferentes, proporção/resolução, onde entra
      o From this scene, fotos reais para testar a procura).
+     **RESPOSTAS (16h07):** From this scene entra nos dois lugares (Align photos e Align cameras); o programa deve
+     permitir corrigir os pontos; a configuração salva é CÓPIA (mexer no projeto não muda a salva; o programa indica
+     que foi modificada e a pessoa sobrescreve ou salva uma nova); não precisa ter as três partes; carregar carrega
+     tudo; câmeras diferentes: aplica nas que coincidem e avisa das outras (como o aviso do projeto já faz);
+     proporção e resolução das sessões novas vão com o alinhamento; o aviso "The cameras are not as this project
+     left them" continua. Nome "configuração master" provisório (explorar nomes).
+     **TESTE DE VIABILIDADE da procura (agente, fora do repositório):** o dono só tem um vídeo pronto (1080×1080,
+     preto e branco, já editado, 5 câmeras, pessoa da cintura para cima). Com a técnica mais simples (comparar um
+     recorte de 90 px, de cada câmera para a vizinha): a mão no colar foi achada nas 5; o boné ficou no boné em 4
+     de 5, com dezenas de pixels de erro; o ponto de baixo (mão na cintura, área escura) errou em 3 de 4. A nota
+     da comparação NÃO separa certo de errado (erros com 0,79 a 0,84; acertos com 0,44 a 0,83). Conclusão: serve
+     como sugestão a corrigir, não como alinhamento automático preciso; a haste dá < 2 px. Fotos originais (cor,
+     resolução cheia) podem ir melhor ou pior: não medido.
      Teste do dono (2026-11-26): seção 68 aprovada ("os testes deu tudo certo").
      **Pedidos do dono (2026-11-26), feitos (seção 69):** o tocador do Align cameras também no Align photos do
      Export (mesma barra, mesmo comportamento; estado em `exp.play`, funções `expPlay`/`expPlayOff`); a mão de
