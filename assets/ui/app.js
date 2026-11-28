@@ -10024,7 +10024,10 @@
         }));
       } }]);
   }
-  const rigProfNameProblem = (v) => (!v ? "Type a name." : v[0] === "." ? "The name cannot start with a dot." : /[\\/:*?"<>|]/.test(v) ? 'The name cannot have / \\ : * ? " < > |' : "");
+  // O nome tem de poder virar pasta e não pode repetir o de outro perfil (maiúsculas e minúsculas não distinguem)
+  const rigProfNameProblem = (v, except) => (!v ? "Type a name." : v[0] === "." ? "The name cannot start with a dot."
+    : /[\\/:*?"<>|]/.test(v) ? 'The name cannot have / \\ : * ? " < > |' : / $|\.$/.test(v) ? "The name cannot end with a space or a dot."
+    : rigProf.data && rigProf.data.profiles.some((p) => p.name.toLowerCase() === v.toLowerCase() && p.name !== except) ? "There is already a profile with that name." : "");
   // Perfil novo: o nome e, depois, de onde ele parte (decisão do dono, 2026-11-28): do que o Project tem agora, ou vazio
   function rigProfNew() {
     promptDialog("New rig profile", "A rig profile keeps the camera order, the camera settings and the alignment under a name, to use in any project.", "", "Next",
@@ -10044,28 +10047,23 @@
           [{ label: "Cancel" }, { label: "Blank profile", onClick: () => make("blank") }, { label: "Use current settings", primary: true, onClick: () => make("current") }]);
       });
   }
-  function rigProfRename() {
-    const d = rigProf.data;
-    if (!d || !d.current) return;
-    const from = d.current;
-    promptDialog("Rename rig profile", "", from, "Rename", rigProfNameProblem,
+  function rigProfRename(from) {
+    promptDialog("Rename rig profile", "", from, "Rename", (v) => (v === from ? "" : rigProfNameProblem(v, from)),
       (v) => {
         if (v === from) return;
-        rigProfCall("rename", v).then((r) => {
+        rigProfCall("rename", v, from).then((r) => {
           if (!r || r.error) return;
-          recordAction({ label: 'Rename rig profile "' + from + '" → "' + v + '"', undo: () => rigProfCall("rename", from), redo: () => rigProfCall("rename", v) });
+          recordAction({ label: 'Rename rig profile "' + from + '" → "' + v + '"', undo: () => rigProfCall("rename", from, v), redo: () => rigProfCall("rename", v, from) });
         });
       });
   }
-  function rigProfDelete() {
-    const d = rigProf.data;
-    if (!d || !d.current) return;
-    const name = d.current;
+  function rigProfDelete(name) {
+    const inUse = !!(rigProf.data && rigProf.data.current === name);
     dialog('Delete rig profile "' + name + '"?', "The profile is deleted for every project. The cameras and this project stay as they are.",
       [{ label: "Cancel" }, { label: "Delete profile", danger: true, onClick: () => rigProfBlob("export", name).then((blob) => rigProfCall("delete", name).then((r) => {
         if (!r || r.error) return;
         recordAction({ label: 'Delete rig profile "' + name + '"',
-          undo: () => rigProfCall("import", name, blob).then(() => rigProfCall("use", name)),
+          undo: () => rigProfCall("import", name, blob).then(() => (inUse ? rigProfCall("use", name) : rigProfCall("list"))),
           redo: () => rigProfCall("delete", name) });
       })) }]);
   }
@@ -10089,21 +10087,29 @@
     if (!d || !d.hasProject) { if (isOpen) closeMenu(); return; }
     if (!isOpen) closeMenu();
     const m = isOpen ? openMenu : el("div", "app-menu project-menu rig-profile-menu");
+    // (refeito no lugar: o foco do teclado volta para a mesma coluna e a mesma linha)
+    const had = isOpen && m.contains(document.activeElement) ? { col: document.activeElement.dataset.col, at: rigProfCol(m, document.activeElement.dataset.col).indexOf(document.activeElement) } : null;
     m.innerHTML = "";
     m.setAttribute("role", "menu");
     // À esquerda: os perfis (um clique carrega, depois da confirmação) e o perfil novo
     const left = el("div", "rig-prof-left");
     left.appendChild(el("span", "project-menu-label", "Profiles"));
     if (!d.profiles.length) left.appendChild(el("p", "rig-prof-empty", "No profiles yet."));
+    // (cada perfil: o nome, que carrega, e os ícones de renomear e apagar; pedido do dono, 2026-11-28)
+    const icon = (cls, col, label, svg, onClick) => { const x = el("button", "rig-prof-icon " + cls); x.innerHTML = svg; x.dataset.col = col; x.title = label; x.setAttribute("aria-label", label); x.addEventListener("click", onClick); return x; };
     d.profiles.forEach((p) => {
-      const it = el("button", "rig-prof-item" + (p.inUse ? " on" : ""));
-      it.setAttribute("role", "menuitem");
+      const row = el("div", "rig-prof-row" + (p.inUse ? " on" : ""));
+      const it = el("button", "rig-prof-item");
+      it.setAttribute("role", "menuitem"); it.dataset.col = "0";
       it.append(el("b", "", p.name), el("span", "", plural(p.cameras, "camera", "cameras") + (p.inUse ? " · in use" : "")));
       it.addEventListener("click", () => { if (!p.inUse) rigProfLoad(p.name); });
-      left.appendChild(it);
+      row.append(it,
+        icon("edit", "1", 'Rename "' + p.name + '"', '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5l.6-3.1 7.6-7.6 2.5 2.5-7.6 7.6z"/><path d="M9.4 4.1l2.5 2.5"/></svg>', () => rigProfRename(p.name)),
+        icon("del", "2", 'Delete "' + p.name + '"', '<svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h9M5.5 4V2.5h3V4M3.5 4l.6 7.5h5.8l.6-7.5"/></svg>', () => rigProfDelete(p.name)));
+      left.appendChild(row);
     });
     const add = el("button", "rig-prof-new", "+ New profile…");
-    add.setAttribute("role", "menuitem");
+    add.setAttribute("role", "menuitem"); add.dataset.col = "0";
     add.addEventListener("click", rigProfNew);
     left.appendChild(add);
     // À direita: as partes do perfil em uso
@@ -10116,19 +10122,12 @@
         const text = el("div", "rig-prof-part-text");
         text.append(el("b", "", RIG_PARTS[p.key]), el("span", "", p.status === "none" ? "not in this profile" : (p.status === "changed" ? "changed since " : "saved ") + p.savedAt));
         const acts = el("div", "rig-prof-part-acts");
-        const act = (label, op, cls) => { const x = el("button", "rig-prof-act" + (cls ? " " + cls : ""), label); x.addEventListener("click", () => rigProfPart(op, p.key)); return x; };
-        if (p.status === "none") { const sv = act("Save", "save"); sv.disabled = !p.exists; acts.appendChild(sv); }
-        else acts.append(act("Overwrite", "save", p.status === "changed" ? "changed" : ""), act("Remove", "remove"));
+        const act = (label, op, cls, col) => { const x = el("button", "rig-prof-act" + (cls ? " " + cls : ""), label); x.dataset.col = col; x.addEventListener("click", () => rigProfPart(op, p.key)); return x; };
+        if (p.status === "none") { const sv = act("Save", "save", "", "4"); sv.disabled = !p.exists; acts.appendChild(sv); }
+        else acts.append(act("Overwrite", "save", p.status === "changed" ? "changed" : "", "3"), act("Remove", "remove", "", "4"));
         row.append(text, acts);
         right.appendChild(row);
       });
-      right.appendChild(document.createElement("hr"));
-      // (Rename e Delete lado a lado: retorno do dono)
-      const foot = el("div", "rig-prof-foot");
-      const ren = el("button", "", "Rename profile…"); ren.setAttribute("role", "menuitem"); ren.addEventListener("click", rigProfRename);
-      const del = el("button", "danger", "Delete profile…"); del.setAttribute("role", "menuitem"); del.addEventListener("click", rigProfDelete);
-      foot.append(ren, del);
-      right.appendChild(foot);
     }
     m.append(left, right);
     if (!isOpen) document.body.appendChild(m);
@@ -10136,6 +10135,7 @@
     const r = b.getBoundingClientRect();
     m.style.left = Math.round(Math.max(8, Math.min(r.left, window.innerWidth - m.offsetWidth - 12))) + "px";
     m.style.top = Math.round(r.top - m.offsetHeight - 6 >= 8 ? r.top - m.offsetHeight - 6 : r.bottom + 6) + "px";
+    if (had) { const list = rigProfCol(m, had.col).length ? rigProfCol(m, had.col) : rigProfCol(m, "0"); const to = list[Math.max(0, Math.min(list.length - 1, had.at))]; if (to) to.focus(); }
     if (isOpen) return;
     m.anchor = b;
     openMenu = m;
@@ -10153,8 +10153,34 @@
   $("rigProfileBtn").addEventListener("click", (e) => {
     e.stopPropagation();
     if (openMenu && openMenu.classList.contains("rig-profile-menu")) { closeMenu(); return; }
-    rigProfCall("list").then(rigProfMenu);
+    rigProfCall("list").then(() => {
+      rigProfMenu();
+      // Aberto pelo teclado: o foco entra na coluna dos perfis, no que está em uso
+      if (document.documentElement.classList.contains("kbd-focus") && openMenu) { const list = rigProfCol(openMenu, "0"); const to = list.find((x) => x.parentElement.classList.contains("on")) || list[0]; if (to) to.focus(); }
+    });
   });
+  // Teclado no menu (pedido do dono, 2026-11-28): são cinco colunas (perfis · renomear · apagar · Overwrite · Remove ou
+  // Save); Tab e Shift+Tab passam de uma coluna para a outra; ↑ e ↓ andam dentro da coluna; Esc fecha (tratador geral)
+  function rigProfCol(m, col) { return [...m.querySelectorAll('[data-col="' + col + '"]')].filter((x) => !x.disabled); }
+  const rigProfRowOf = (x) => x.closest(".rig-prof-row, .rig-prof-part");
+  window.addEventListener("keydown", (e) => {
+    const m = openMenu;
+    if (!m || !m.classList.contains("rig-profile-menu") || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!$("dialogOverlay").classList.contains("hidden") || !$("promptOverlay").classList.contains("hidden")) return;
+    if (e.key !== "Tab" && e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    document.documentElement.classList.add("kbd-focus");
+    const a = m.contains(document.activeElement) ? document.activeElement : null;
+    if (!a) { const list = rigProfCol(m, "0"); const to = list.find((x) => x.parentElement.classList.contains("on")) || list[0]; if (to) to.focus(); return; }
+    const col = a.dataset.col, list = rigProfCol(m, col);
+    if (e.key !== "Tab") { const to = list[Math.max(0, Math.min(list.length - 1, list.indexOf(a) + (e.key === "ArrowDown" ? 1 : -1)))]; if (to) to.focus(); return; }
+    // Tab: a coluna seguinte que tiver algo (dá a volta); nela, a mesma linha se houver, senão a primeira
+    const cols = ["0", "1", "2", "3", "4"].filter((c) => rigProfCol(m, c).length);
+    const next = cols[(cols.indexOf(col) + (e.shiftKey ? cols.length - 1 : 1)) % cols.length];
+    const there = rigProfCol(m, next), row = rigProfRowOf(a);
+    const to = there.find((x) => row && rigProfRowOf(x) === row) || there.find((x) => { const r = rigProfRowOf(x); return r && r.classList.contains("on"); }) || there[0];
+    if (to) to.focus();
+  }, true);
   handlers.rigProfileLoaded = (e) => {
     const some = (list, one, many) => (!list.length ? [] : list.length <= 3 ? list.map((c) => c.name + one)
       : [list.length + many + " (" + list.slice(0, 3).map((c) => c.name).join(", ") + " and " + (list.length - 3) + " more)"]);

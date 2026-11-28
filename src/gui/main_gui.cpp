@@ -4374,12 +4374,15 @@ namespace
                 else { RigProfile::ClearPart(a, p.state); setPart(p, a, false); }
                 if (error.empty() && !RigProfile::Save(root, p)) error = "The profile could not be saved.";
             }
-            else if (op == "rename" && !current.empty())
+            else if (op == "rename")
             {
-                if (!RigProfile::ValidName(a)) error = "That name cannot be used.";
+                // "rename", nome novo, perfil (sem o terceiro: o que está em uso)
+                const std::string from = b.empty() ? current : b;
+                if (from.empty() || !RigProfile::Exists(root, from)) error = "That profile no longer exists.";
+                else if (!RigProfile::ValidName(a)) error = "That name cannot be used.";
                 else if (RigProfile::Exists(root, a)) error = "There is already a profile with that name.";
-                else if (RigProfile::Rename(root, current, a)) { RigProfile::SetInUse(rigFolder, a); current = a; }
-                else error = "The profile could not be renamed.";
+                else if (!RigProfile::Rename(root, from, a)) error = "The profile could not be renamed.";
+                else if (from == current) { if (hasProject) RigProfile::SetInUse(rigFolder, a); current = a; }
             }
             else if (op == "delete")
             {

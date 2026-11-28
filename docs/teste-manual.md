@@ -3127,4 +3127,11 @@ menos pixels: 1200 px de largura contra 1800 das outras).
 - [ ] ⌘Z e ⇧⌘Z (Ctrl+Z e Ctrl+Shift+Z no Windows) desfazem e refazem: criar, **Save**/**Overwrite**/**Remove** de
       uma parte, renomear, apagar e carregar um perfil (ao desfazer o carregar, as câmeras voltam à ordem e aos
       ajustes de antes).
+- [ ] No menu do **Rig profile**, cada perfil da coluna **Profiles** tem dois ícones, renomear (lápis) e apagar
+      (lixeira); não há mais **Rename profile…** nem **Delete profile…** à direita. Os ícones valem para qualquer
+      perfil, não só o que está em uso.
+- [ ] Teclado: com o foco no seletor, Enter abre o menu com o foco no perfil em uso; ↑ e ↓ andam pelos perfis; Tab
+      vai para a coluna do lápis, depois a da lixeira, depois **Overwrite**, depois **Remove**/**Save**, e volta aos
+      perfis; em cada coluna ↑ e ↓ andam; Esc fecha.
+- [ ] Renomear um perfil para o nome de outro, ou com `/`: a caixa mostra o motivo e não renomeia.
 

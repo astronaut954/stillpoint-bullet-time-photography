@@ -2165,6 +2165,14 @@ Objetivo: profissionalizar o equipamento — menos travamentos, gargalos e queda
      (no Project do dono, 15, das quais 7 desligadas), por isso o aviso aparece sem nada ter mudado: decidir se o
      perfil guarda só as câmeras ligadas na hora, ou se o aviso só fala do que for novidade; (d) usar perfis sem
      Project aberto (pergunta do dono).
+     **RETORNO DO DONO (17h56), feito:** os botões Rename profile… e Delete profile… saíram; cada perfil da lista
+     tem os ícones de renomear (lápis) e apagar (lixeira), valendo para qualquer perfil, não só o em uso; teclado no
+     menu em cinco colunas (perfis · renomear · apagar · Overwrite · Remove ou Save): Tab e Shift+Tab mudam de
+     coluna, ↑ e ↓ andam dentro dela, Esc fecha; renomear (e criar) recusa na própria caixa o nome que já existe
+     (sem distinguir maiúsculas) ou com caractere que não pode. Cenário com 28 verificações. DÚVIDA DO DONO: nada
+     na tela mostra as câmeras "not connected" do aviso; ele esperava vê-las em vermelho e desligadas na lista.
+     Hoje a lista só mostra em vermelho a câmera que estava ligada nesta execução e caiu; as que o Project (ou o
+     perfil) conhece e nunca foram ligadas nesta execução não aparecem. Decisão pendente (com protótipo).
      Teste do dono (2026-11-26): seção 68 aprovada ("os testes deu tudo certo").
      **Pedidos do dono (2026-11-26), feitos (seção 69):** o tocador do Align cameras também no Align photos do
      Export (mesma barra, mesmo comportamento; estado em `exp.play`, funções `expPlay`/`expPlayOff`); a mão de

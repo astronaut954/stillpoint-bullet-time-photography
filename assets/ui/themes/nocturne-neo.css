@@ -2840,4 +2840,13 @@ html.kbd-focus #sessionGallery .stage:focus-within .stage-caption { opacity: 1; 
 /* Rig profile: Rename e Delete lado a lado (retorno do dono, 2026-11-28) */
 .rig-profile-menu .rig-prof-foot { display: grid; grid-template-columns: 1fr 1fr; }
 .rig-profile-menu .rig-prof-foot button { width: auto; }
-.app-menu.rig-profile-menu { z-index: 9; }  /* (abaixo das caixas de aviso, que abrem por cima dele) */
+/* (o menu fica por cima da janela; com uma caixa de aviso ou de nome aberta, vai para baixo dela) */
+body:has(#dialogOverlay:not(.hidden)) .app-menu.rig-profile-menu, body:has(#promptOverlay:not(.hidden)) .app-menu.rig-profile-menu { z-index: 9; }
+/* Rig profile: cada perfil com os ícones de renomear e apagar (pedido do dono, 2026-11-28) */
+.rig-profile-menu .rig-prof-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 2px; padding-right: 8px; border-left: 2px solid transparent; }
+.rig-profile-menu .rig-prof-row.on { background: color-mix(in srgb, var(--noct-primary) 10%, transparent); border-left-color: var(--noct-primary); }
+.rig-profile-menu .rig-prof-row .rig-prof-item { border-left: 0; background: transparent; padding-left: 14px; min-width: 0; width: 100%; }
+.rig-profile-menu .rig-prof-icon { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 1px solid transparent; background: transparent; color: var(--noct-text-muted); }
+.rig-profile-menu .rig-prof-icon:hover { color: var(--noct-primary); border-color: var(--noct-border); background: transparent; }
+.rig-profile-menu .rig-prof-icon.del:hover { color: var(--noct-danger, #ff3355); border-color: var(--noct-danger, #ff3355); }
+html.kbd-focus .rig-profile-menu :focus { outline-offset: -2px; }

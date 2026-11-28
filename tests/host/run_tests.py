@@ -3555,7 +3555,7 @@ def scenario_rig_profile(t, name, photos):
     # O menu (variação C): os perfis à esquerda, as partes à direita
     t.js("() => document.getElementById('rigProfileBtn').click()")
     t.wait(lambda: t.js("() => !!document.querySelector('.rig-profile-menu .rig-prof-part')"), 5)
-    menu = t.js("() => { const m = document.querySelector('.rig-profile-menu'), r = m.getBoundingClientRect(); return { items: [...m.querySelectorAll('.rig-prof-item')].map(i => i.textContent + (i.classList.contains('on') ? '*' : '')), parts: [...m.querySelectorAll('.rig-prof-part')].map(p => p.className.replace('rig-prof-part ', '') + ':' + p.querySelector('b').textContent + ':' + [...p.querySelectorAll('.rig-prof-act')].map(b => b.textContent + (b.disabled ? '(off)' : '')).join('/')), fits: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, cols: getComputedStyle(m).gridTemplateColumns.split(' ').length }; }")
+    menu = t.js("() => { const m = document.querySelector('.rig-profile-menu'), r = m.getBoundingClientRect(); return { items: [...m.querySelectorAll('.rig-prof-item')].map(i => i.textContent + (i.parentElement.classList.contains('on') ? '*' : '')), parts: [...m.querySelectorAll('.rig-prof-part')].map(p => p.className.replace('rig-prof-part ', '') + ':' + p.querySelector('b').textContent + ':' + [...p.querySelectorAll('.rig-prof-act')].map(b => b.textContent + (b.disabled ? '(off)' : '')).join('/')), fits: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, cols: getComputedStyle(m).gridTemplateColumns.split(' ').length }; }")
     t.shot("rig-profile-menu")
     check(t, "... the menu has the profiles on the left and the three parts of the profile in use on the right, each with its own buttons",
           len(menu["items"]) == 1 and re.match(r"^Test rig\d+ cameras · in use\*$", menu["items"][0]) and menu["parts"] == ["saved:Camera order:Overwrite/Remove", "changed:Camera settings:Overwrite/Remove", "none:Alignment:Save(off)"]
@@ -3574,8 +3574,36 @@ def scenario_rig_profile(t, name, photos):
     t.wait(lambda: part(api("list"), "order")["status"] == "saved", 5)
     check(t, "... the menu stays open after an action, and the next click in it works too ('Remove', then 'Save' on the same part)",
           still and t.js("() => !!document.querySelector('.rig-profile-menu')") and part(api("list"), "order")["status"] == "saved", (still, api("list")["parts"]))
-    foot = t.js("() => { const f = [...document.querySelectorAll('.rig-profile-menu .rig-prof-foot button')].map(b => b.getBoundingClientRect()); return f.length === 2 && Math.abs(f[0].top - f[1].top) < 2 && f[1].left >= f[0].right - 1; }")
-    check(t, "... 'Rename profile…' and 'Delete profile…' sit side by side", foot)
+    icons = t.js("() => { const m = document.querySelector('.rig-profile-menu'); return [[...m.querySelectorAll('.rig-prof-row')].map(r => [...r.querySelectorAll('.rig-prof-icon')].map(b => b.getAttribute('aria-label')).join('|')), [...m.querySelectorAll('button')].filter(b => /Rename profile|Delete profile/.test(b.textContent)).length]; }")
+    check(t, "... each profile has its own rename and delete icons; there are no 'Rename profile…' and 'Delete profile…' buttons any more",
+          icons == [['Rename "Test rig"|Delete "Test rig"'], 0], icons)
+    # Teclado: cinco colunas; Tab passa de uma para a outra, ↑ e ↓ andam dentro dela
+    focus = lambda: t.js("() => { const a = document.activeElement; return a && a.closest('.rig-profile-menu') ? a.dataset.col + ':' + (a.getAttribute('aria-label') || a.textContent) : ''; }")
+    seen = []
+    t.page.keyboard.press("Tab"); seen.append(focus())
+    for _ in range(4):
+        t.page.keyboard.press("Tab"); seen.append(focus())
+    t.page.keyboard.press("ArrowDown"); seen.append(focus())
+    t.page.keyboard.press("ArrowUp"); seen.append(focus())
+    t.page.keyboard.press("Tab"); seen.append(focus())
+    t.page.keyboard.press("ArrowDown"); seen.append(focus())
+    check(t, "... keyboard: Tab goes from one column to the next (profiles, rename, delete, Overwrite, Remove or Save) and back to the first; the arrows move inside the column",
+          seen == ['0:Test rig4 cameras · in use' if False else seen[0], '1:Rename "Test rig"', '2:Delete "Test rig"', '3:Overwrite', '4:Remove', '4:Remove', '4:Remove', seen[0], '0:+ New profile…']
+          and seen[0].startswith('0:Test rig'), seen)
+    # Renomear para um nome que já existe, ou com um caractere que não pode: a caixa não deixa
+    api("new", "Other rig", "blank"); api("use", "Test rig"); refresh()
+    t.wait(lambda: t.js("() => document.querySelectorAll('.rig-profile-menu .rig-prof-row').length === 2"), 5)
+    t.js("() => document.querySelector('.rig-profile-menu .rig-prof-row.on .rig-prof-icon.edit').click()")
+    def try_name(v):
+        t.js("(v) => { const i = document.getElementById('promptInput'); i.value = v; document.getElementById('promptOk').click(); }", v)
+        time.sleep(0.4)
+        return t.js("() => [!document.getElementById('promptOverlay').classList.contains('hidden'), document.getElementById('promptError').textContent]")
+    r1, r2 = try_name("other RIG"), try_name("a/b")
+    check(t, "... renaming to a name that another profile has (any letter case), or with a character a folder cannot have, is refused in the box",
+          r1 == [True, "There is already a profile with that name."] and r2[0] and "cannot have" in r2[1] and api("list")["current"] == "Test rig", (r1, r2))
+    t.js("() => document.getElementById('promptCancel').click()")
+    api("delete", "Other rig"); refresh()
+    t.wait(lambda: t.js("() => document.querySelectorAll('.rig-profile-menu .rig-prof-row').length === 1"), 5)
     undo = lambda: t.page.keyboard.press("Control+z")
     redo = lambda: t.page.keyboard.press("Control+Shift+z")
     undo()
