@@ -2107,6 +2107,14 @@ Objetivo: profissionalizar o equipamento — menos travamentos, gargalos e queda
      não existe hoje). Perguntas feitas ao dono: no que a pessoa vai se apoiar na cena; quem marca os pontos (em
      cada foto, ou numa e o app procura); se vale só para a sessão; e, no rig reutilizável, o que se leva de um
      projeto para outro e como.
+     **RESPOSTAS DO DONO (2026-11-28 15h51):** From this scene: geralmente uma pessoa, às vezes um objeto; clicar
+     numa única foto e o programa procurar nas outras; três pontos; vale tanto para uma sessão quanto para um rig
+     (serve a quem não tem haste). Rig reutilizável, IDEIA DO DONO: uma função parecida com a das pastas (projetos),
+     na área Cameras da janela principal, para uma "configuração master" que guarda três coisas: alinhamento das
+     câmeras, ordem das câmeras e ajustes das câmeras; cada uma pode ser apagada e sobrescrita separadamente.
+     Protótipos antes de implementar. O dono pediu que dúvidas e ambiguidades fossem levantadas antes de começar:
+     perguntas enviadas (ligação com o projeto, partes soltas, câmeras diferentes, proporção/resolução, onde entra
+     o From this scene, fotos reais para testar a procura).
      Teste do dono (2026-11-26): seção 68 aprovada ("os testes deu tudo certo").
      **Pedidos do dono (2026-11-26), feitos (seção 69):** o tocador do Align cameras também no Align photos do
      Export (mesma barra, mesmo comportamento; estado em `exp.play`, funções `expPlay`/`expPlayOff`); a mão de
