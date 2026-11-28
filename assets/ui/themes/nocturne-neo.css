@@ -2809,3 +2809,31 @@ html.kbd-focus #sessionGallery .stage:focus-within .stage-caption { opacity: 1; 
   .ma-item.gone .al-photo::before { content: ""; position: absolute; inset: 0; background: rgba(2, 13, 4, .7); }
   .ma-item.gone .al-photo .ma-strip, .ma-item.gone .al-photo .al-num { z-index: 1; }
 }
+/* Rig profile (variação C, ícone I6; aprovados pelo dono em 2026-11-28): o seletor no cabeçalho de Cameras e o menu em
+   duas colunas (perfis à esquerda, partes do perfil em uso à direita) */
+.cameras-panel .panel-head .rig-profile-bar { margin-left: 14px; margin-right: auto; height: 34px; min-width: 0; flex: 0 1 auto; }
+.rig-profile-bar:disabled { opacity: .45; cursor: default; }
+.rig-profile-bar #rigProfileState { color: var(--noct-pending); }
+.app-menu.rig-profile-menu { display: grid; grid-template-columns: 230px minmax(0, 1fr); width: 620px; max-width: calc(100vw - 24px); min-width: 0; box-sizing: border-box; padding: 0; }
+.rig-prof-left { display: flex; flex-direction: column; padding: 12px 0; border-right: 1px solid var(--noct-border); min-width: 0; }
+.rig-prof-right { padding: 12px 0; min-width: 0; }
+.rig-profile-menu .project-menu-label { display: block; padding: 0 16px 8px; }
+.rig-profile-menu .rig-prof-empty { margin: 0; padding: 4px 16px 10px; font: 12px/1.5 var(--noct-font-sans); color: var(--noct-text-muted); }
+.rig-profile-menu .rig-prof-item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 16px; text-transform: none; letter-spacing: 0; height: auto; border-left: 2px solid transparent; padding-left: 14px; }
+.rig-profile-menu .rig-prof-item b { font: 700 13px var(--noct-font-sans); color: var(--noct-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.rig-profile-menu .rig-prof-item span { font: 11px var(--noct-font-mono); color: var(--noct-text-muted); }
+.rig-profile-menu .rig-prof-item.on { background: color-mix(in srgb, var(--noct-primary) 10%, transparent); border-left-color: var(--noct-primary); }
+.rig-profile-menu .rig-prof-new { margin-top: auto; }
+.rig-prof-part { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 8px 16px; align-items: center; }
+.rig-prof-part-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rig-prof-part-text b { font: 700 11px var(--noct-font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--noct-primary); }
+.rig-prof-part-text span { font: 11px var(--noct-font-mono); color: var(--noct-text-muted); }
+.rig-prof-part.none .rig-prof-part-text b { color: var(--noct-text-muted); }
+.rig-prof-part.changed .rig-prof-part-text span { color: var(--noct-pending); }
+.rig-prof-part-acts { display: flex; gap: 6px; }
+.rig-profile-menu .rig-prof-act { width: auto; height: auto; padding: 4px 8px; border: 1px solid var(--noct-border); background: transparent; color: var(--noct-primary); font: 700 10px var(--noct-font-mono); letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
+.rig-profile-menu .rig-prof-act:hover:not(:disabled) { border-color: var(--noct-primary); background: color-mix(in srgb, var(--noct-primary) 10%, transparent); }
+.rig-profile-menu .rig-prof-act.changed { border-color: var(--noct-pending); color: var(--noct-pending); }
+.rig-profile-menu .rig-prof-act:disabled { opacity: .4; cursor: default; }
+.rig-profile-menu hr { margin: 6px 0; }
+.cameras-panel .panel-head h2 { flex: none; white-space: nowrap; }

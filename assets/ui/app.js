@@ -9971,10 +9971,137 @@
   handlers.aimLiveResult = (event) => gaLiveResult(event);
   handlers.alignProgress = (event) => alProgress(event);
   handlers.aimWindow = (event) => gaWindow(!!event.open);
+  // =================== Rig profiles (ideia e decisões do dono, 2026-11-28; ver src/gui/rig_profile.h) ===================
+  // Uma configuração com nome, guardada fora dos Projects: ordem das câmeras, configurações das câmeras e alinhamento,
+  // cada parte guardada, sobrescrita ou retirada em separado. É uma cópia: o que muda no Project depois aparece como
+  // "changed". Seletor no cabeçalho de Cameras; menu em duas colunas (variação C): os perfis à esquerda, as partes do
+  // perfil em uso à direita.
+  const rigProf = { data: null, timer: 0 };
+  const RIG_PARTS = { order: "Camera order", settings: "Camera settings", alignment: "Alignment" };
+  function rigProfShow() {
+    const d = rigProf.data, b = $("rigProfileBtn");
+    const open = !!(d && d.hasProject);
+    b.disabled = !open;
+    b.classList.toggle("on", open && !!d.current);
+    $("rigProfileName").textContent = open && d.current ? d.current : "No rig profile";
+    const changed = open && d.current && d.parts.some((p) => p.status === "changed");
+    $("rigProfileState").textContent = changed ? "changed" : "";
+    b.dataset.itip = open ? "" : "Open a project to use rig profiles.";
+    if (!b.dataset.itip) delete b.dataset.itip;
+  }
+  function rigProfCall(...args) {
+    if (typeof window.rigProfile !== "function") return Promise.resolve(null);
+    return Promise.resolve(window.rigProfile(...args)).then((d) => {
+      if (d) { rigProf.data = d; rigProfShow(); if (d.error) toast(d.error, 0, { warn: true }); }
+      return d;
+    }).catch(() => null);
+  }
+  function rigProfRefreshSoon(ms) {
+    clearTimeout(rigProf.timer);
+    rigProf.timer = setTimeout(() => rigProfCall("list").then(() => { if (openMenu && openMenu.classList.contains("rig-profile-menu")) rigProfMenu(); }), ms === undefined ? 400 : ms);
+  }
+  function rigProfLoad(name) {
+    rigProfCall("load", name).then((d) => {
+      if (!d || d.error) return;
+      log('Rig profile "' + name + '" loaded', "tech");
+      alLoadSaved();
+      if (typeof window.rigCheck === "function") window.rigCheck();
+    });
+  }
+  function rigProfNew() {
+    promptDialog("New rig profile", "Saves the camera order, the camera settings and the alignment of this project under a name, to use in any project.", "", "Save",
+      (v) => (!v ? "Type a name." : v[0] === "." ? "The name cannot start with a dot." : /[\\/:*?"<>|]/.test(v) ? 'The name cannot have / \\ : * ? " < > |' : ""),
+      (v) => rigProfCall("new", v).then((d) => { if (d && !d.error) log('Rig profile "' + v + '" saved', "tech"); }));
+  }
+  function rigProfRename() {
+    const d = rigProf.data;
+    if (!d || !d.current) return;
+    promptDialog("Rename rig profile", "", d.current, "Rename",
+      (v) => (!v ? "Type a name." : v[0] === "." ? "The name cannot start with a dot." : /[\\/:*?"<>|]/.test(v) ? 'The name cannot have / \\ : * ? " < > |' : ""),
+      (v) => { if (v !== d.current) rigProfCall("rename", v); });
+  }
+  function rigProfDelete() {
+    const d = rigProf.data;
+    if (!d || !d.current) return;
+    const name = d.current;
+    dialog('Delete rig profile "' + name + '"?', "The profile is deleted for every project. The cameras and this project stay as they are. This cannot be undone.",
+      [{ label: "Cancel" }, { label: "Delete profile", danger: true, onClick: () => rigProfCall("delete", name) }]);
+  }
+  function rigProfMenu() {
+    const d = rigProf.data, b = $("rigProfileBtn");
+    closeMenu();
+    if (!d || !d.hasProject) return;
+    const m = el("div", "app-menu project-menu rig-profile-menu");
+    m.setAttribute("role", "menu");
+    // À esquerda: os perfis (um clique carrega) e o perfil novo
+    const left = el("div", "rig-prof-left");
+    left.appendChild(el("span", "project-menu-label", "Profiles"));
+    if (!d.profiles.length) left.appendChild(el("p", "rig-prof-empty", "No profiles yet."));
+    d.profiles.forEach((p) => {
+      const it = el("button", "rig-prof-item" + (p.inUse ? " on" : ""));
+      it.setAttribute("role", "menuitem");
+      it.append(el("b", "", p.name), el("span", "", plural(p.cameras, "camera", "cameras") + (p.inUse ? " · in use" : "")));
+      it.addEventListener("click", () => { closeMenu(); if (!p.inUse) rigProfLoad(p.name); });
+      left.appendChild(it);
+    });
+    const add = el("button", "rig-prof-new", "+ New profile…");
+    add.setAttribute("role", "menuitem");
+    add.addEventListener("click", () => { closeMenu(); rigProfNew(); });
+    left.appendChild(add);
+    // À direita: as partes do perfil em uso
+    const right = el("div", "rig-prof-right");
+    right.appendChild(el("span", "project-menu-label", d.current ? 'In "' + d.current + '"' : "No profile in use"));
+    if (!d.current) right.appendChild(el("p", "rig-prof-empty", "Choose a profile on the left to load it, or save this project's rig as a new profile."));
+    else {
+      d.parts.forEach((p) => {
+        const row = el("div", "rig-prof-part " + p.status);
+        const text = el("div", "rig-prof-part-text");
+        text.append(el("b", "", RIG_PARTS[p.key]), el("span", "", p.status === "none" ? "not in this profile" : (p.status === "changed" ? "changed since " : "saved ") + p.savedAt));
+        const acts = el("div", "rig-prof-part-acts");
+        const act = (label, op, cls) => { const x = el("button", "rig-prof-act" + (cls ? " " + cls : ""), label); x.addEventListener("click", (e) => { e.stopPropagation(); rigProfCall(op, p.key).then(rigProfMenu); }); return x; };
+        if (p.status === "none") { const s = act("Save", "save"); s.disabled = !p.exists; acts.appendChild(s); }
+        else acts.append(act("Overwrite", "save", p.status === "changed" ? "changed" : ""), act("Remove", "remove"));
+        row.append(text, acts);
+        right.appendChild(row);
+      });
+      right.appendChild(document.createElement("hr"));
+      const ren = el("button", "", "Rename profile…"); ren.setAttribute("role", "menuitem"); ren.addEventListener("click", () => { closeMenu(); rigProfRename(); });
+      const del = el("button", "danger", "Delete profile…"); del.setAttribute("role", "menuitem"); del.addEventListener("click", () => { closeMenu(); rigProfDelete(); });
+      right.append(ren, del);
+    }
+    m.append(left, right);
+    document.body.appendChild(m);
+    // Abre para cima do seletor (o painel Cameras fica embaixo na janela), sem sair da tela
+    const r = b.getBoundingClientRect();
+    m.style.left = Math.round(Math.max(8, Math.min(r.left, window.innerWidth - m.offsetWidth - 12))) + "px";
+    m.style.top = Math.round(r.top - m.offsetHeight - 6 >= 8 ? r.top - m.offsetHeight - 6 : r.bottom + 6) + "px";
+    m.anchor = b;
+    openMenu = m;
+    b.setAttribute("aria-expanded", "true");
+    armMenuClose(m);
+  }
+  $("rigProfileBtn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (openMenu && openMenu.classList.contains("rig-profile-menu")) { closeMenu(); return; }
+    rigProfCall("list").then(rigProfMenu);
+  });
+  handlers.rigProfileLoaded = (e) => {
+    const some = (list, one, many) => (!list.length ? [] : list.length <= 3 ? list.map((c) => c.name + one)
+      : [list.length + many + " (" + list.slice(0, 3).map((c) => c.name).join(", ") + " and " + (list.length - 3) + " more)"]);
+    const others = some(e.missing || [], " not connected", " cameras of the profile not connected").concat(some(e.fresh || [], " is not in the profile", " cameras not in the profile"));
+    const text = "Rig profile loaded" + (e.cameras ? " · settings applied to " + plural(e.cameras, "camera", "cameras") : "") + (others.length ? " · " + others.join(" · ") : "");
+    log(text, others.length || e.failed ? "warn" : "ok", e.error || "");
+    toast(e.failed ? text + " · " + plural(e.failed, "setting", "settings") + " not accepted" : text, others.length || e.failed ? 9000 : 4000, others.length || e.failed ? { warn: true } : undefined);
+    rigProfRefreshSoon(0);
+  };
+  // O que pode mudar o estado das partes: câmeras, configurações, ordem, alinhamento, projeto
+  const RIG_PROF_EVENTS = { rigProfilesChanged: 1, cameraSettings: 1, cameras: 1, rigAnswered: 1, rigNotice: 1, project: 1, projectChanged: 1, settingChanged: 1, cameraSettingResult: 1 };
   window.onCoreEvent = function (event) {
     const handler = handlers[event.type];
     if (handler) handler(event);
+    if (RIG_PROF_EVENTS[event.type]) rigProfRefreshSoon();
   };
+  rigProfRefreshSoon(600);
 
   // Só com câmeras simuladas (STILLPOINT_FAKE_CAMERAS), para testar sem gastar bateria: Ctrl + Alt + número
   // (no Mac, Control + Option + número) desliga a câmera dessa posição; de novo, liga. Com câmeras de verdade

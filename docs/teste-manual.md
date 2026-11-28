@@ -3098,3 +3098,24 @@ menos pixels: 1200 px de largura contra 1800 das outras).
       base com o estado (verde **Ready**; âmbar **2 fixes**, **No marks**, **No photo**), e a etiqueta embaixo do nome
       não aparece; alargando a janela, a faixa some e a etiqueta volta.
 
+## 87. Rig profiles (2026-11-28)
+
+- [ ] No painel **Cameras**, ao lado do título, o seletor **No rig profile** (ícone de câmera no tripé). Clicar abre
+      o menu em duas colunas: **Profiles** à esquerda (vazio, com **+ New profile…**) e **No profile in use** à direita.
+- [ ] **+ New profile…**, nome `Studio rig`, **Save**: o seletor passa a mostrar **Studio rig**; no menu, à direita,
+      **Camera order** e **Camera settings** aparecem como "saved" com a data, e **Alignment** como "not in this
+      profile" (ou "saved", se o projeto já tiver alinhamento).
+- [ ] Mudar um ajuste de uma câmera (em **Camera settings**) ou a ordem (setas da lista): o seletor mostra
+      **changed** em âmbar e, no menu, a parte que mudou aparece como "changed since …" com **Overwrite** em âmbar.
+- [ ] **Overwrite** nessa parte: volta a "saved" e o **changed** some do seletor. **Remove**: a parte passa a "not in
+      this profile" e o botão vira **Save**.
+- [ ] Criar um segundo perfil (`Second rig`) com outra ordem ou outro ajuste. No menu, clicar em **Studio rig** à
+      esquerda: as câmeras voltam à ordem e aos ajustes desse perfil, sem perguntar, e aparece o aviso
+      **Rig profile loaded · …**.
+- [ ] Abrir outro projeto e carregar **Studio rig** nele: o mesmo rig vale no outro projeto.
+- [ ] **Rename profile…** e **Delete profile…** (este pede confirmação); apagar o perfil em uso deixa **No rig
+      profile**, sem mexer nas câmeras.
+- [ ] (Com alinhamento guardado) **Save** na parte **Alignment**; carregar o perfil noutro projeto leva o
+      alinhamento (o **Align cameras** mostra a data dele).
+- [ ] Sem projeto aberto, o seletor fica apagado.
+

@@ -45,6 +45,7 @@ add_executable(StillpointHost
     ${R}/src/gui/project.cpp
     ${R}/src/gui/adobe.cpp
     ${R}/src/gui/rig_state.cpp
+    ${R}/src/gui/rig_profile.cpp
     ${R}/src/gui/native_window_stub.cpp
     ${R}/src/core/path_utils.cpp
     platform_linux_test.cpp

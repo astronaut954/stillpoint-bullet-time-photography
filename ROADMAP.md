@@ -2140,6 +2140,18 @@ Objetivo: profissionalizar o equipamento — menos travamentos, gargalos e queda
      direita) e pediu alternativas para o ícone do seletor: https://claude.ai/artifact/S6c5NetLajwZzypTktn9JT (I1
      bookmark, I2 arco de câmeras, I3 anel visto de cima, I4 três camadas, I5 câmera, I6 câmera no tripé, I7
      disquete, I8 três câmeras em fila), aguardando escolha. Ainda NÃO implementado.
+     **16h50: ícone I6 (câmera no tripé). RIG PROFILE IMPLEMENTADO (variação C):** `src/gui/rig_profile.h/.cpp`
+     (cada perfil é uma pasta em `<dados do app>/rig-profiles/<nome>/`: `rig.json`, no formato do rig do Project, e
+     `profile.json`, com as partes e a data de cada uma; o perfil em uso num Project fica em
+     `<Project>/stillpoint-rig-profile.txt`); `rigProfile(op, …)` em main_gui (list, new, save, remove, rename,
+     delete, load, none); carregar copia as partes para o rig do Project e a conferência seguinte (`rigCheck`, com
+     `rigAutoApply`) põe a ordem e aplica as configurações SEM perguntar nas câmeras que coincidem, avisando das
+     outras (`rigProfileLoaded`); na página, seletor `#rigProfileBtn` no cabeçalho de Cameras e menu em duas colunas
+     (`rigProfMenu`). "changed" = a parte do Project difere da guardada. Cenário novo `scenario_rig_profile` (18
+     verificações). ESCOLHAS DO AGENTE a confirmar: sem Project o seletor fica desligado ("Open a project to use rig
+     profiles."); clicar num perfil carrega na hora, sem confirmação; carregar, sobrescrever, retirar e apagar NÃO
+     entram no ⌘Z; "New profile" guarda as partes que existirem no Project naquele momento. NÃO testado pelo
+     agente: a parte Alignment (o cenário não tem alinhamento guardado) e câmeras reais.
      Teste do dono (2026-11-26): seção 68 aprovada ("os testes deu tudo certo").
      **Pedidos do dono (2026-11-26), feitos (seção 69):** o tocador do Align cameras também no Align photos do
      Export (mesma barra, mesmo comportamento; estado em `exp.play`, funções `expPlay`/`expPlayOff`); a mão de

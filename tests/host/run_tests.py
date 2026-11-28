@@ -3507,6 +3507,99 @@ def scenario_align_tools(t, name, photos):
         t.restart_app()
 
 
+def scenario_rig_profile(t, name, photos):
+    line("\n== 31. Rig profiles: camera order, camera settings and alignment saved under a name, outside the projects")
+    rig_file = os.path.join(t.project, "stillpoint-rig.json")
+    def rig():
+        try:
+            with open(rig_file) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+    iso = lambda serial: next((c for c in rig().get("cameras", []) if c["serial"] == serial), {"settings": {}})["settings"].get("iso", {}).get("value")
+    on_screen = lambda: t.js("() => [...document.querySelectorAll('li.camera')].map(li => (li.textContent.match(/(SL3|T7)_\\d+/) || [''])[0])")
+    api = lambda *args: t.js("(args) => window.rigProfile(...args)", list(args))
+    part = lambda d, key: next(p for p in d["parts"] if p["key"] == key)
+    button = lambda: t.js("() => [document.getElementById('rigProfileName').textContent, document.getElementById('rigProfileState').textContent, document.getElementById('rigProfileBtn').disabled]")
+    t.dismiss()
+    t.env["STILLPOINT_FAKE_CAMERAS"] = "4"
+    t.env.pop("STILLPOINT_FAKE_SMALL", None)
+    t.restart_app()
+    t.dismiss()
+    t.wait(lambda: len(rig().get("cameras", [])) >= 4 and not button()[2], 20)
+    for old in api("list")["profiles"]:
+        api("delete", old["name"])
+    d = api("none")
+    check(t, "rig profile: with a project open and no profile, the selector in the Cameras panel says 'No rig profile'",
+          d["hasProject"] and d["current"] == "" and button()[0] == "No rig profile" and not button()[2], (d, button()))
+    refresh = lambda: t.js("() => window.onCoreEvent({ type: 'rigProfilesChanged' })")  # (o teste chama o app direto; a página confere de novo)
+    t.js("() => window.setOrder('SL3_1', 'T7_1', 'SL3_2', 'T7_2')")
+    t.wait(lambda: rig().get("order", [])[:4] == ["fake1", "fake2", "fake3", "fake4"], 10)
+    time.sleep(1.5)  # (a ordem já podia ser essa: dar tempo de o pedido terminar antes do seguinte)
+    t.js("() => window.setCameraSetting('SL3_1', 'iso', '100')")
+    t.wait(lambda: iso("fake1") == 100, 10)
+    d = api("new", "Test rig")
+    refresh()
+    t.wait(lambda: button()[0] == "Test rig", 5)
+    check(t, "... 'New profile' saves the order and the settings of the project (no alignment yet: that part stays out) and the profile is in use",
+          d["current"] == "Test rig" and part(d, "order")["status"] == "saved" and part(d, "settings")["status"] == "saved" and part(d, "alignment")["status"] == "none"
+          and [p["name"] for p in d["profiles"]] == ["Test rig"] and button()[:2] == ["Test rig", ""], (d, button()))
+    check(t, "... a name already taken is refused", api("new", "Test rig")["error"] != "" and len(api("list")["profiles"]) == 1)
+    # O Project muda: o perfil fica como estava e a parte aparece como "changed"
+    t.js("() => window.setCameraSetting('SL3_1', 'iso', '400')")
+    t.wait(lambda: iso("fake1") == 400, 10)
+    t.wait(lambda: button()[1] == "changed", 6)
+    d = api("list")
+    check(t, "... a setting changed in the project does not change the profile: the part shows 'changed', and so does the selector",
+          part(d, "settings")["status"] == "changed" and part(d, "order")["status"] == "saved" and button()[1] == "changed", (d["parts"], button()))
+    # O menu (variação C): os perfis à esquerda, as partes à direita
+    t.js("() => document.getElementById('rigProfileBtn').click()")
+    t.wait(lambda: t.js("() => !!document.querySelector('.rig-profile-menu .rig-prof-part')"), 5)
+    menu = t.js("() => { const m = document.querySelector('.rig-profile-menu'), r = m.getBoundingClientRect(); return { items: [...m.querySelectorAll('.rig-prof-item')].map(i => i.textContent + (i.classList.contains('on') ? '*' : '')), parts: [...m.querySelectorAll('.rig-prof-part')].map(p => p.className.replace('rig-prof-part ', '') + ':' + p.querySelector('b').textContent + ':' + [...p.querySelectorAll('.rig-prof-act')].map(b => b.textContent + (b.disabled ? '(off)' : '')).join('/')), fits: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, cols: getComputedStyle(m).gridTemplateColumns.split(' ').length }; }")
+    t.shot("rig-profile-menu")
+    check(t, "... the menu has the profiles on the left and the three parts of the profile in use on the right, each with its own buttons",
+          len(menu["items"]) == 1 and re.match(r"^Test rig\d+ cameras · in use\*$", menu["items"][0]) and menu["parts"] == ["saved:Camera order:Overwrite/Remove", "changed:Camera settings:Overwrite/Remove", "none:Alignment:Save(off)"]
+          and menu["fits"] and menu["cols"] == 2, menu)
+    t.js("() => document.querySelector('.rig-profile-menu .rig-prof-part.changed .rig-prof-act').click()")
+    t.wait(lambda: part(api("list"), "settings")["status"] == "saved", 5)
+    t.wait(lambda: button()[1] == "", 5)
+    check(t, "... 'Overwrite' on the changed part takes the project's settings into the profile; nothing is 'changed' any more",
+          part(api("list"), "settings")["status"] == "saved" and button()[1] == "")
+    t.js("() => document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))")
+    # Um segundo perfil, com outra ordem e outro ISO; depois, carregar o primeiro de volta
+    t.js("() => window.setOrder('T7_1', 'SL3_1', 'SL3_2', 'T7_2')")
+    t.wait(lambda: rig().get("order", [])[:2] == ["fake2", "fake1"], 10)
+    time.sleep(1.0)
+    t.js("() => window.setCameraSetting('SL3_1', 'iso', '800')")
+    t.wait(lambda: iso("fake1") == 800, 10)
+    d = api("new", "Second rig")
+    refresh()
+    check(t, "... a second profile is saved from the project as it is now, and becomes the one in use",
+          d["current"] == "Second rig" and [p["name"] for p in d["profiles"]] == ["Second rig", "Test rig"] and all(part(d, k)["status"] == "saved" for k in ("order", "settings")), d)
+    t.js("() => document.getElementById('rigProfileBtn').click()")
+    t.wait(lambda: t.js("() => document.querySelectorAll('.rig-profile-menu .rig-prof-item').length === 2"), 5)
+    t.js("() => [...document.querySelectorAll('.rig-profile-menu .rig-prof-item')].find(i => i.textContent.startsWith('Test rig')).click()")
+    t.wait(lambda: iso("fake1") == 400 and on_screen()[:2] == ["SL3_1", "T7_1"], 20)
+    time.sleep(1.0)
+    d = api("list")
+    check(t, "... clicking a profile loads all of it, without asking: the cameras get its order and its settings, and it becomes the one in use",
+          iso("fake1") == 400 and on_screen()[:4] == ["SL3_1", "T7_1", "SL3_2", "T7_2"] and d["current"] == "Test rig" and all(part(d, k)["status"] == "saved" for k in ("order", "settings"))
+          and t.dialog_title() != "The cameras are not as this project left them", (iso("fake1"), on_screen(), d))
+    # Retirar uma parte, renomear, apagar
+    d = api("remove", "settings")
+    check(t, "... 'Remove' takes one part out of the profile and leaves the others", part(d, "settings")["status"] == "none" and part(d, "order")["status"] == "saved", d["parts"])
+    d = api("rename", "Studio rig")
+    refresh()
+    t.wait(lambda: button()[0] == "Studio rig", 5)
+    check(t, "... the profile can be renamed", d["current"] == "Studio rig" and [p["name"] for p in d["profiles"]] == ["Second rig", "Studio rig"] and button()[0] == "Studio rig", (d, button()))
+    d = api("delete", "Studio rig")
+    api("delete", "Second rig")
+    refresh()
+    t.wait(lambda: button()[0] == "No rig profile", 5)
+    check(t, "... deleting the profile in use leaves the project with no profile; the cameras and the project stay as they are",
+          d["current"] == "" and api("list")["profiles"] == [] and button()[0] == "No rig profile" and iso("fake1") == 400, (d, button()))
+
+
 def scenario_resolution(t, name, photos):
     line("\n== 31. Resolution with cameras of different resolutions: Highest camera / Lowest camera")
     import struct
@@ -3713,7 +3806,7 @@ def main():
                 only = os.environ.get("STILLPOINT_TEST_ONLY", "")  # para depurar: só os cenários com este nome
                 for sc in [x for x in (scenario_cleared, scenario_delete_edit_undo, scenario_photo_delete_restore,
                            scenario_remove_from_collection, scenario_delete_session, scenario_cancel, scenario_rapid_in_lightroom, scenario_crop_before_lightroom,
-                           scenario_export_edit, scenario_export_trash, scenario_lightroom_crop, scenario_undo_own_item, scenario_orientation, scenario_selection_kept, scenario_align_undo, scenario_flip, scenario_photoshop, scenario_rig_state, scenario_align_marks, scenario_align_cameras, scenario_camera_tags, scenario_guided_aim, scenario_live_many, scenario_custom_drag, scenario_align_gone, scenario_align_uneven, scenario_align_tools, scenario_align_drag, scenario_align_entry, scenario_resolution) if any(o in x.__name__ for o in only.split(","))]:  # vários, separados por vírgula
+                           scenario_export_edit, scenario_export_trash, scenario_lightroom_crop, scenario_undo_own_item, scenario_orientation, scenario_selection_kept, scenario_align_undo, scenario_flip, scenario_photoshop, scenario_rig_state, scenario_align_marks, scenario_align_cameras, scenario_camera_tags, scenario_guided_aim, scenario_live_many, scenario_custom_drag, scenario_align_gone, scenario_align_uneven, scenario_align_tools, scenario_align_drag, scenario_align_entry, scenario_resolution, scenario_rig_profile) if any(o in x.__name__ for o in only.split(","))]:  # vários, separados por vírgula
                     try:
                         sc(t, name, photos)
                     except Exception:  # noqa: BLE001
