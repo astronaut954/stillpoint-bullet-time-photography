@@ -9977,7 +9977,7 @@
   // "changed". Seletor no cabeçalho de Cameras; menu em duas colunas (variação C): os perfis à esquerda, as partes do
   // perfil em uso à direita.
   const rigProf = { data: null, timer: 0 };
-  const RIG_PARTS = { order: "Camera order", settings: "Camera settings", alignment: "Alignment" };
+  const RIG_PARTS = { order: "Camera order", settings: "Camera settings", alignment: "Camera alignment" };
   function rigProfShow() {
     const d = rigProf.data, b = $("rigProfileBtn");
     const open = !!(d && d.hasProject);
@@ -10090,7 +10090,8 @@
     if (!isOpen) closeMenu();
     const m = isOpen ? openMenu : el("div", "app-menu project-menu rig-profile-menu");
     // (refeito no lugar: o foco do teclado volta para a mesma coluna e a mesma linha)
-    const had = isOpen && m.contains(document.activeElement) ? { col: document.activeElement.dataset.col, at: rigProfCol(m, document.activeElement.dataset.col).indexOf(document.activeElement) } : null;
+    const had = isOpen && m.contains(document.activeElement) ? rigProfSpot(m, document.activeElement) : isOpen && rigProf.back && !rigProfBoxOpen() ? rigProf.back : null;
+    if (had) rigProf.back = null;
     m.innerHTML = "";
     m.setAttribute("role", "menu");
     // À esquerda: os perfis (um clique carrega, depois da confirmação) e o perfil novo
@@ -10098,11 +10099,11 @@
     left.appendChild(el("span", "project-menu-label", "Profiles"));
     if (!d.profiles.length) left.appendChild(el("p", "rig-prof-empty", "No profiles yet."));
     // (cada perfil: o nome, que carrega, e os ícones de renomear e apagar; pedido do dono, 2026-11-28)
-    const icon = (cls, col, label, svg, onClick) => { const x = el("button", "rig-prof-icon " + cls); x.innerHTML = svg; x.dataset.col = col; x.title = label; x.setAttribute("aria-label", label); x.addEventListener("click", onClick); return x; };
+    const icon = (cls, col, label, svg, onClick) => { const x = el("button", "rig-prof-icon " + cls); x.innerHTML = svg; x.dataset.col = col; x.dataset.key = label.replace(/^\S+ "|"$/g, ""); x.title = label; x.setAttribute("aria-label", label); x.addEventListener("click", onClick); return x; };
     d.profiles.forEach((p) => {
       const row = el("div", "rig-prof-row" + (p.inUse ? " on" : ""));
       const it = el("button", "rig-prof-item");
-      it.setAttribute("role", "menuitem"); it.dataset.col = "0";
+      it.setAttribute("role", "menuitem"); it.dataset.col = "0"; it.dataset.key = p.name;
       it.append(el("b", "", p.name), el("span", "", plural(p.cameras, "camera", "cameras") + (p.inUse ? " · in use" : "")));
       it.addEventListener("click", () => { if (!p.inUse) rigProfLoad(p.name); });
       row.append(it,
@@ -10124,9 +10125,10 @@
         const text = el("div", "rig-prof-part-text");
         text.append(el("b", "", RIG_PARTS[p.key]), el("span", "", p.status === "none" ? "not in this profile" : (p.status === "changed" ? "changed since " : "saved ") + p.savedAt));
         const acts = el("div", "rig-prof-part-acts");
-        const act = (label, op, cls, col) => { const x = el("button", "rig-prof-act" + (cls ? " " + cls : ""), label); x.dataset.col = col; x.addEventListener("click", () => rigProfPart(op, p.key)); return x; };
+        const act = (label, op, cls, col) => { const x = el("button", "rig-prof-act" + (cls ? " " + cls : ""), label); x.dataset.col = col; x.dataset.key = p.key; x.addEventListener("click", () => rigProfPart(op, p.key)); return x; };
+        // (Overwrite só quando há o que sobrescrever: a parte mudou no projeto; retorno do dono, 2026-11-28)
         if (p.status === "none") { const sv = act("Save", "save", "", "4"); sv.disabled = !p.exists; acts.appendChild(sv); }
-        else acts.append(act("Overwrite", "save", p.status === "changed" ? "changed" : "", "3"), act("Remove", "remove", "", "4"));
+        else { if (p.status === "changed") acts.appendChild(act("Overwrite", "save", "changed", "3")); acts.appendChild(act("Remove", "remove", "", "4")); }
         row.append(text, acts);
         right.appendChild(row);
       });
@@ -10137,7 +10139,7 @@
     const r = b.getBoundingClientRect();
     m.style.left = Math.round(Math.max(8, Math.min(r.left, window.innerWidth - m.offsetWidth - 12))) + "px";
     m.style.top = Math.round(r.top - m.offsetHeight - 6 >= 8 ? r.top - m.offsetHeight - 6 : r.bottom + 6) + "px";
-    if (had) { const list = rigProfCol(m, had.col).length ? rigProfCol(m, had.col) : rigProfCol(m, "0"); const to = list[Math.max(0, Math.min(list.length - 1, had.at))]; if (to) to.focus(); }
+    if (had) rigProfFocus(m, had);
     if (isOpen) return;
     m.anchor = b;
     openMenu = m;
@@ -10154,14 +10156,34 @@
   }
   $("rigProfileBtn").addEventListener("click", (e) => {
     e.stopPropagation();
+    if (e.detail === 0) document.documentElement.classList.add("kbd-focus");  // (clique vindo do Enter ou do espaço)
     if (openMenu && openMenu.classList.contains("rig-profile-menu")) { closeMenu(); return; }
     rigProfCall("list").then(() => {
       rigProfMenu();
+      // Aberto pelo teclado (Enter no seletor): o foco já entra no "+ New profile…" (pedido do dono)
+      if (document.documentElement.classList.contains("kbd-focus") && openMenu) { const to = rigProfCol(openMenu, "n")[0]; if (to) to.focus(); }
     });
   });
   // Teclado no menu (pedido do dono, 2026-11-28): "+ New profile…" e cinco colunas (perfis · renomear · apagar ·
   // Overwrite · Remove ou Save); Tab e Shift+Tab passam de uma parada para a outra; ↑ e ↓ andam dentro da coluna; Esc fecha (tratador geral)
   function rigProfCol(m, col) { return [...m.querySelectorAll('[data-col="' + col + '"]')].filter((x) => !x.disabled); }
+  // Onde está o foco (coluna, chave e posição), para voltar a ele depois que o menu é refeito ou uma caixa fecha
+  const rigProfSpot = (m, x) => ({ col: x.dataset.col, key: x.dataset.key || "", at: rigProfCol(m, x.dataset.col).indexOf(x) });
+  const rigProfBoxOpen = () => !$("dialogOverlay").classList.contains("hidden") || !$("promptOverlay").classList.contains("hidden");
+  function rigProfFocus(m, spot) {
+    const list = rigProfCol(m, spot.col);
+    const to = (spot.key && list.find((x) => x.dataset.key === spot.key)) || list[Math.max(0, Math.min(list.length - 1, spot.at))] || rigProfCol(m, "n")[0];
+    if (to) to.focus();
+  }
+  // (a caixa de nome, de aviso ou de confirmação abre por cima do menu: ao fechar, por Esc, Cancel ou depois da ação,
+  // o foco volta ao ponto do menu de onde ela foi aberta; pedido do dono, 2026-11-28)
+  document.addEventListener("click", (e) => { const m = openMenu; if (m && m.classList.contains("rig-profile-menu") && m.contains(e.target)) { const x = e.target.closest("[data-col]"); if (x) rigProf.back = rigProfSpot(m, x); } }, true);
+  new MutationObserver(() => {
+    const m = openMenu;
+    if (!m || !m.classList.contains("rig-profile-menu") || rigProfBoxOpen() || !rigProf.back) return;
+    if (m.contains(document.activeElement)) { rigProf.back = null; return; }  // (ação sem caixa: o foco já está no menu)
+    setTimeout(() => { if (openMenu === m && !rigProfBoxOpen() && rigProf.back && !m.contains(document.activeElement)) { const spot = rigProf.back; rigProf.back = null; rigProfFocus(m, spot); } }, 0);
+  }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["class"] });
   const rigProfRowOf = (x) => x.closest(".rig-prof-row, .rig-prof-part");
   window.addEventListener("keydown", (e) => {
     const m = openMenu;
@@ -10748,7 +10770,9 @@
     if (selectMenu) closeSelectMenu();  // lista aberta: fecha e segue para o próximo
     // Menu aberto (ex.: o do projeto): o Tab fecha o menu e segue a partir do botão que o abriu
     let fromMenu = null;
-    if (openMenu) { fromMenu = openMenu.anchor && openMenu.anchor.isConnected ? openMenu.anchor : null; closeMenu(); }
+    // (o menu do Rig profile fica aberto por baixo de uma caixa de nome ou de aviso: o Tab é da caixa)
+    const boxOverRig = openMenu && openMenu.classList.contains("rig-profile-menu") && (!$("dialogOverlay").classList.contains("hidden") || !$("promptOverlay").classList.contains("hidden"));
+    if (openMenu && !boxOverRig) { fromMenu = openMenu.anchor && openMenu.anchor.isConnected ? openMenu.anchor : null; closeMenu(); }
     const scope = tabScope();
     const list = focusables(scope);
     if (!list.length) return;
@@ -12810,7 +12834,8 @@
     // Settings ou About por cima (de qualquer janela): o Esc é deles; a janela de baixo continua como estava
     if (open !== "promptOverlay" && open !== "dialogOverlay" && ["settingsOverlay", "aboutOverlay"].some((id) => !$(id).classList.contains("hidden"))) return false;
     if (e.key === "Escape") {
-      if (open === "promptOverlay") return false;  // o campo já trata Enter/Esc
+      // O campo já trata Enter/Esc; com o foco num botão da caixa (Tab), o Esc também desiste dela
+      if (open === "promptOverlay") { if (e.target === $("promptInput")) return false; e.overlayHandled = true; e.preventDefault(); e.stopImmediatePropagation(); $("promptCancel").click(); return true; }
       // Numa caixa de número do alinhamento, o Esc só desiste do que foi digitado (a caixa trata); a tela continua
       if (e.target && e.target.classList && e.target.classList.contains("align-num")) return false;
       e.overlayHandled = true;

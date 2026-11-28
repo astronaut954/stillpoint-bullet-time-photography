@@ -2857,3 +2857,13 @@ html.kbd-focus .rig-profile-menu :focus { outline-offset: -2px; }
 .rig-profile-menu button:focus-visible:not(:hover) { background: transparent; }
 .rig-profile-menu .rig-prof-icon:focus-visible { color: var(--noct-primary); }
 .rig-profile-menu .rig-prof-act.changed:focus-visible { color: var(--noct-pending); }
+/* Aviso do projeto em grade: sem rolagem para o lado (retorno do dono, 2026-11-28). A janela cresce até caber, os
+   nomes das colunas quebram em duas linhas e as células ficam mais juntas */
+.rig-dialog:has(.rig-diff.grid) { width: min(1060px, calc(100vw - 64px)); max-width: min(1060px, calc(100vw - 64px)); }
+.rig-diff.grid { overflow-x: hidden; }
+.rig-diff.grid table { table-layout: auto; width: 100%; }
+.rig-diff.grid th { white-space: normal; padding-right: 10px; line-height: 1.3; vertical-align: bottom; }
+.rig-diff.grid td { padding-right: 10px; }
+/* Ícones do Rig profile: centrados pelo meio exato do quadrado (o Safari não centra o conteúdo de um botão flex) */
+.rig-profile-menu .rig-prof-icon { position: relative; display: block; }
+.rig-profile-menu .rig-prof-icon svg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }

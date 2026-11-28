@@ -3557,8 +3557,8 @@ def scenario_rig_profile(t, name, photos):
     t.wait(lambda: t.js("() => !!document.querySelector('.rig-profile-menu .rig-prof-part')"), 5)
     menu = t.js("() => { const m = document.querySelector('.rig-profile-menu'), r = m.getBoundingClientRect(); return { items: [...m.querySelectorAll('.rig-prof-item')].map(i => i.textContent + (i.parentElement.classList.contains('on') ? '*' : '')), parts: [...m.querySelectorAll('.rig-prof-part')].map(p => p.className.replace('rig-prof-part ', '') + ':' + p.querySelector('b').textContent + ':' + [...p.querySelectorAll('.rig-prof-act')].map(b => b.textContent + (b.disabled ? '(off)' : '')).join('/')), fits: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, cols: getComputedStyle(m).gridTemplateColumns.split(' ').length }; }")
     t.shot("rig-profile-menu")
-    check(t, "... the menu has the profiles on the left and the three parts of the profile in use on the right, each with its own buttons",
-          len(menu["items"]) == 1 and re.match(r"^Test rig\d+ cameras · in use\*$", menu["items"][0]) and menu["parts"] == ["saved:Camera order:Overwrite/Remove", "changed:Camera settings:Overwrite/Remove", "none:Alignment:Save(off)"]
+    check(t, "... the menu has the profiles on the left and the three parts of the profile in use on the right, each with its own buttons ('Overwrite' only on a part that changed)",
+          len(menu["items"]) == 1 and re.match(r"^Test rig\d+ cameras · in use\*$", menu["items"][0]) and menu["parts"] == ["saved:Camera order:Remove", "changed:Camera settings:Overwrite/Remove", "none:Camera alignment:Save(off)"]
           and menu["fits"] and menu["cols"] == 2, menu)
     t.js("() => document.querySelector('.rig-profile-menu .rig-prof-part.changed .rig-prof-act').click()")
     t.wait(lambda: part(api("list"), "settings")["status"] == "saved", 5)
@@ -3566,7 +3566,7 @@ def scenario_rig_profile(t, name, photos):
     check(t, "... 'Overwrite' on the changed part takes the project's settings into the profile; nothing is 'changed' any more",
           part(api("list"), "settings")["status"] == "saved" and button()[1] == "")
     # O menu continua aberto e o segundo clique também vale (retorno do dono: fechava e não fazia nada)
-    click_in = "() => { const m = document.querySelector('.rig-profile-menu'); const b = [...m.querySelectorAll('.rig-prof-part')][0].querySelectorAll('.rig-prof-act')[1]; b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b.click(); }"
+    click_in = "() => { const m = document.querySelector('.rig-profile-menu'); const b = [...[...m.querySelectorAll('.rig-prof-part')][0].querySelectorAll('.rig-prof-act')].pop(); b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); b.click(); }"
     t.js(click_in)
     t.wait(lambda: part(api("list"), "order")["status"] == "none", 5)
     still = t.js("() => !!document.querySelector('.rig-profile-menu')")
@@ -3580,14 +3580,19 @@ def scenario_rig_profile(t, name, photos):
     # Teclado: cinco colunas; Tab passa de uma para a outra, ↑ e ↓ andam dentro dela
     focus = lambda: t.js("() => { const a = document.activeElement; return a && a.closest('.rig-profile-menu') ? a.dataset.col + ':' + (a.getAttribute('aria-label') || a.textContent) : ''; }")
     seen = []
-    for _ in range(6):
+    t.js("() => document.getElementById('rigProfileBtn').focus()")
+    if t.js("() => !!document.querySelector('.rig-profile-menu')"): t.page.keyboard.press("Enter"); time.sleep(0.4)
+    t.js("() => { document.documentElement.classList.remove('kbd-focus'); document.getElementById('rigProfileBtn').focus(); }")
+    t.page.keyboard.press("Enter"); time.sleep(0.6)
+    seen.append(focus())
+    for _ in range(4):
         t.page.keyboard.press("Tab"); seen.append(focus())
     t.page.keyboard.press("ArrowDown"); seen.append(focus())
     bg = t.js("() => getComputedStyle(document.activeElement).backgroundColor")
     t.page.keyboard.press("Tab"); seen.append(focus())
     t.page.keyboard.press("Shift+Tab"); seen.append(focus())
-    check(t, "... keyboard: the first Tab goes to '+ New profile…', then one column at a time (profiles, rename, delete, Overwrite, Remove or Save) and round again; the arrows move inside the column",
-          seen[0] == 'n:+ New profile…' and seen[1].startswith('0:Test rig') and seen[2:] == ['1:Rename "Test rig"', '2:Delete "Test rig"', '3:Overwrite', '4:Remove', '4:Remove', 'n:+ New profile…', '4:Remove'], seen)
+    check(t, "... keyboard: Enter on the selector opens the menu on '+ New profile…'; Tab goes one column at a time (profiles, rename, delete, Overwrite, Remove or Save) and round again; the arrows move inside the column",
+          seen[0] == 'n:+ New profile…' and seen[1].startswith('0:Test rig') and seen[2:] == ['1:Rename "Test rig"', '2:Delete "Test rig"', '4:Remove', '4:Remove', 'n:+ New profile…', '4:Remove'], seen)
     check(t, "... an arrow at the end of a column leaves the focus where it is, without changing its background", bg in ("rgba(0, 0, 0, 0)", "transparent"), bg)
     icon = t.js("() => { const b = document.querySelector('.rig-profile-menu .rig-prof-icon'), r = b.getBoundingClientRect(), s = b.querySelector('svg').getBoundingClientRect(); return [Math.abs((s.left + s.right) / 2 - (r.left + r.right) / 2), Math.abs((s.top + s.bottom) / 2 - (r.top + r.bottom) / 2)]; }")
     check(t, "... the rename and delete icons sit in the middle of their squares", icon[0] < 1 and icon[1] < 1, icon)
@@ -3606,8 +3611,14 @@ def scenario_rig_profile(t, name, photos):
     t.js("() => document.getElementById('promptInput').focus()")
     t.page.keyboard.press("Escape")
     time.sleep(0.4)
-    esc = t.js("() => [document.getElementById('promptOverlay').classList.contains('hidden'), !!document.querySelector('.rig-profile-menu')]")
-    check(t, "... Esc in the rename box closes the box and leaves the menu open", esc == [True, True], esc)
+    time.sleep(0.3)
+    esc = t.js("() => [document.getElementById('promptOverlay').classList.contains('hidden'), !!document.querySelector('.rig-profile-menu'), document.activeElement.getAttribute('aria-label') || document.activeElement.textContent]")
+    check(t, "... Esc in the rename box closes the box, leaves the menu open and puts the focus back where it was (the rename icon)", esc == [True, True, 'Rename "Test rig"'], esc)
+    t.page.keyboard.press("Enter"); time.sleep(0.4)
+    t.page.keyboard.press("Tab"); t.page.keyboard.press("Tab"); time.sleep(0.3)
+    tabbed = t.js("() => [!document.getElementById('promptOverlay').classList.contains('hidden'), !!document.querySelector('.rig-profile-menu'), !!document.activeElement.closest('#promptOverlay')]")
+    check(t, "... Tab inside a box over the menu moves inside the box and does not close the menu", tabbed == [True, True, True], tabbed)
+    t.page.keyboard.press("Escape"); time.sleep(0.3)
     api("delete", "Other rig"); refresh()
     t.wait(lambda: t.js("() => document.querySelectorAll('.rig-profile-menu .rig-prof-row').length === 1"), 5)
     undo = lambda: t.page.keyboard.press("Control+z")

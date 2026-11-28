@@ -3140,4 +3140,11 @@ menos pixels: 1200 px de largura contra 1800 das outras).
 - [ ] Esc na caixa **Rename rig profile**: fecha só a caixa; o menu continua aberto.
 - [ ] Nos campos do nome do perfil e do label da sessão (**Add label…** / **Rename label…**), digitar `/` ou `:`
       não entra; aparece o aviso dos caracteres que não podem.
+- [ ] O aviso **The cameras are not as this project left them** com muitas colunas não tem mais rolagem para o lado.
+- [ ] Menu do **Rig profile**: lápis e lixeira no centro do quadrado (Mac e Windows); Enter no seletor abre com o foco
+      em **+ New profile…**; **Overwrite** só aparece na parte que mudou; a terceira parte chama **Camera alignment**.
+- [ ] Abrir pelo teclado o lápis, a lixeira ou **+ New profile…** e apertar Esc (no campo ou num botão da caixa): a
+      caixa fecha e o foco volta ao mesmo lugar do menu. Depois de renomear, o foco fica no lápis do perfil.
+- [ ] Com a caixa de **+ New profile…** ou o aviso **Start "…" from…** aberto, Tab anda pelos botões dela e o menu
+      continua aberto por trás.
 

@@ -2181,6 +2181,19 @@ Objetivo: profissionalizar o equipamento — menos travamentos, gargalos e queda
      verificações. O dono quer ver as câmeras não conectadas na lista: PROTÓTIPOS
      https://claude.ai/artifact/QSdn4kpHgzq3oKxs5nKGLG (L1 na própria lista, contagem "8 / 15"; L2 grupo que abre
      e fecha; L3 faixa com um quadro por câmera), aguardando escolha.
+     **RETORNO DO DONO (18h53), feito:** o aviso do projeto em grade sem rolagem para o lado (janela até 1060 px,
+     nomes das colunas quebram); ícones centrados por posição absoluta (o Safari não centra conteúdo de botão flex;
+     a primeira correção só valia no Chromium dos testes); Enter no seletor abre o menu com o foco em "+ New
+     profile…"; ao fechar uma caixa aberta do menu (renomear, apagar, novo perfil, carregar), por Esc, Cancel ou
+     depois da ação, o foco volta ao ponto de onde ela foi aberta (antes ia para o seletor de projeto); o Tab dentro
+     dessas caixas não fecha mais o menu por trás; Esc na caixa de nome com o foco num botão dela também fecha a
+     caixa (valia para todas as caixas de nome do app); **Overwrite só aparece na parte que mudou**; parte renomeada
+     para **Camera alignment** (decisão). Cenário com 32 verificações.
+     **DECISÕES (18h53):** L2 escolhido para as câmeras não conectadas, mas no TOPO da lista e com "Remove all"
+     (tira do projeto as que continuarem não conectadas; a que voltou não sai); perfil sem projeto: LIBERAR; perfis
+     ficam na pasta de dados do app. EM ABERTO, levantado pelo dono: o Project também guarda ordem, configurações e
+     alinhamento (stillpoint-rig.json), o que se sobrepõe ao Rig profile; e uma experiência que lembre de salvar o
+     perfil. Antes de fazer L2 e "sem projeto", decidir como Project e Rig profile convivem (ver resposta de 28/11).
      Teste do dono (2026-11-26): seção 68 aprovada ("os testes deu tudo certo").
      **Pedidos do dono (2026-11-26), feitos (seção 69):** o tocador do Align cameras também no Align photos do
      Export (mesma barra, mesmo comportamento; estado em `exp.play`, funções `expPlay`/`expPlayOff`); a mão de
