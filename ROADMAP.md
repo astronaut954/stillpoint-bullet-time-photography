@@ -2136,6 +2136,10 @@ Objetivo: profissionalizar o equipamento — menos travamentos, gargalos e queda
      **16h44, DECISÕES DO DONO: G1 (seletor no cabeçalho) e o nome "Rig profile"**; pediu outras variações do G1:
      https://claude.ai/artifact/JMAh2fW8ooTFCq9yBWhdNj (A o G1 original; B "Save changes" no topo e partes em linhas curtas; C lista de perfis à esquerda e
      partes à direita; D estado das três partes dentro do seletor e ações num menu ao lado), aguardando escolha.
+     **16h48: o dono escolheu a variação C** (menu em duas colunas: perfis à esquerda, partes do perfil em uso à
+     direita) e pediu alternativas para o ícone do seletor: https://claude.ai/artifact/S6c5NetLajwZzypTktn9JT (I1
+     bookmark, I2 arco de câmeras, I3 anel visto de cima, I4 três camadas, I5 câmera, I6 câmera no tripé, I7
+     disquete, I8 três câmeras em fila), aguardando escolha. Ainda NÃO implementado.
      Teste do dono (2026-11-26): seção 68 aprovada ("os testes deu tudo certo").
      **Pedidos do dono (2026-11-26), feitos (seção 69):** o tocador do Align cameras também no Align photos do
      Export (mesma barra, mesmo comportamento; estado em `exp.play`, funções `expPlay`/`expPlayOff`); a mão de
