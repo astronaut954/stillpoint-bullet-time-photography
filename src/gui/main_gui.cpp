@@ -4311,6 +4311,21 @@ namespace
             rigSave();
             return "null";
         });
+        const auto rigHiddenRead = [](const std::filesystem::path& folder)
+        {
+            std::set<std::string> out;
+            std::ifstream in(folder / "stillpoint-rig-hidden.txt", std::ios::binary);
+            std::string line;
+            while (std::getline(in, line)) { while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back(); if (!line.empty()) out.insert(line); }
+            return out;
+        };
+        const auto rigHiddenWrite = [](const std::filesystem::path& folder, const std::set<std::string>& list)
+        {
+            std::error_code ec;
+            if (list.empty()) { std::filesystem::remove(folder / "stillpoint-rig-hidden.txt", ec); return; }
+            std::ofstream out(folder / "stillpoint-rig-hidden.txt", std::ios::binary | std::ios::trunc);
+            for (const auto& serial : list) out << serial << "\n";
+        };
         // ---- Rig profiles (ver rig_profile.h; decisões do dono em 2026-11-28) ----
         // rigProfile(op, a, b): "list" · "new", nome · "save", parte (guarda ou sobrescreve a parte no perfil em uso)
         // · "remove", parte · "rename", nome novo · "delete", nome · "load", nome · "none" (o Project deixa de usar um
@@ -4416,6 +4431,15 @@ namespace
             }
             else if (op == "none" && hasProject) { RigProfile::SetInUse(rigFolder, ""); current.clear(); }
             else if (op == "use" && hasProject) { current = RigProfile::Exists(root, a) ? a : std::string(); RigProfile::SetInUse(rigFolder, current); if (!current.empty()) rigLegacy = false; }
+            // "hide"/"unhide", serial...: as câmeras do perfil que não estão ligadas saem do grupo da lista (Remove e
+            // Remove all) até voltarem a ligar; não mudam o perfil (pedido do dono, 2026-11-29). Ficam no projeto, em
+            // stillpoint-rig-hidden.txt
+            else if ((op == "hide" || op == "unhide") && hasProject)
+            {
+                std::set<std::string> hidden = rigHiddenRead(rigFolder);
+                for (size_t i = 1; i < args.size(); ++i) { if (op == "hide") hidden.insert(args[i]); else hidden.erase(args[i]); }
+                rigHiddenWrite(rigFolder, hidden);
+            }
             // "forget", serial, serial...: as câmeras saem do rig de trabalho (Remove all do grupo das não conectadas)
             else if (op == "forget" && hasProject)
             {
@@ -4516,8 +4540,11 @@ namespace
             bool unsaved = false;
             if (!current.empty())
                 for (const char* part : kParts) unsaved = unsaved || RigProfile::PartStatus(part, cur, rigState) == "changed";
+            std::string hiddenJson = "[";
+            if (hasProject)
+                for (const auto& serial : rigHiddenRead(rigFolder)) hiddenJson += (hiddenJson.size() > 1 ? ",\"" : "\"") + serial + "\"";
             return Json("rigProfiles").Add("hasProject", hasProject).Add("current", current).Add("error", error).Add("blob", blob)
-                .Add("unsaved", unsaved).Add("legacy", hasProject && current.empty() && rigLegacy).Raw("rigCameras", rigCams + "]")
+                .Raw("hidden", hiddenJson + "]").Add("unsaved", unsaved).Add("legacy", hasProject && current.empty() && rigLegacy).Raw("rigCameras", rigCams + "]")
                 .Raw("profiles", profiles + "]").Raw("parts", parts + "]").Str();
         });
         // rigCheck(): a página chama quando o Project muda e quando as câmeras ficam prontas. Põe a ordem guardada,
@@ -4562,6 +4589,59 @@ namespace
                 rigOrderApplied = true;
                 rigNoteOrder();
                 const auto now = rigReading(all);
+                // STILLPOINT_FAKE_RIG_DEMO=1 (só simulação; pedido do dono, 2026-11-29): na primeira conferência, monta o
+                // perfil "Test Rig" com as primeiras 200 câmeras ligadas (várias com outras configurações), mais 20
+                // câmeras que não estão ligadas; as outras ligadas ficam como novas. Com STILLPOINT_FAKE_CAMERAS=235 dá o
+                // caso extremo da janela The cameras changed (200 · 20 · 35).
+                static bool rigDemoDone = false;
+                if (!rigDemoDone && std::getenv("STILLPOINT_FAKE_RIG_DEMO") && now.size() > 1)
+                {
+                    rigDemoDone = true;
+                    std::vector<Rig::Camera> sorted = now;
+                    std::sort(sorted.begin(), sorted.end(), [](const Rig::Camera& x, const Rig::Camera& y) { return x.order < y.order; });
+                    const size_t keep = std::min<size_t>(200, sorted.size() > 35 ? sorted.size() - 35 : sorted.size() - 1);
+                    RigProfile::Profile demo;
+                    demo.name = "Test Rig";
+                    demo.hasOrder = demo.hasSettings = true;
+                    demo.orderAt = demo.settingsAt = "29 Nov, 00:00";
+                    const auto change = [](Rig::Camera& c, const std::string& key, long long value, const std::string& label)
+                    {
+                        const auto it = c.settings.find(key);
+                        if (it == c.settings.end() || it->second.value == value) return;
+                        it->second.value = value; it->second.label = label;
+                    };
+                    int ghost = 0;
+                    for (size_t i = 0; i < keep; ++i)
+                    {
+                        Rig::Camera c = sorted[i];
+                        if (i % 3 == 0) change(c, "iso", i % 2 ? 800 : 1600, i % 2 ? "ISO 800" : "ISO 1600");
+                        if (i % 5 == 0) change(c, "wb", i % 2 ? 2 : 1, i % 2 ? "Cloudy" : "Daylight");
+                        if (i % 7 == 0) change(c, "tv", 60, "1/60");
+                        if (i % 11 == 0) change(c, "av", 56, "f/5.6");
+                        demo.state.order.push_back(c.serial);
+                        demo.state.cameras[c.serial] = c;
+                        if ((i + 1) % 10 == 0 && ghost < 20)
+                        {
+                            Rig::Camera g = sorted[0];
+                            ++ghost;
+                            g.serial = "ghost" + std::to_string(ghost);
+                            g.name = "R6_" + std::to_string(ghost);
+                            g.model = "Canon EOS R6";
+                            demo.state.order.push_back(g.serial);
+                            demo.state.cameras[g.serial] = g;
+                        }
+                    }
+                    int n = 0;
+                    for (const auto& serial : demo.state.order) demo.state.cameras[serial].order = ++n;
+                    const std::filesystem::path profRoot = RigProfile::Root(Platform::AppDataFolder());
+                    RigProfile::Remove(profRoot, demo.name);
+                    RigProfile::Save(profRoot, demo);
+                    RigProfile::SetInUse(rigFolder, demo.name);
+                    rigState.order = demo.state.order;
+                    rigState.cameras = demo.state.cameras;
+                    rigSave();
+                    rigMemory.Clear();
+                }
                 const Rig::Check check = Rig::Compare(rigState, now, rigMemory);
                 // O que há de diferente no rig (câmera faltando ou nova); só o que ainda não foi dito vira recado
                 std::string signature;

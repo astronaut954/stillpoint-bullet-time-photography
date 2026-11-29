@@ -1058,8 +1058,8 @@
   }
 
   // As câmeras do perfil em uso que não estão ligadas: um grupo no topo da lista, que abre e fecha, com Remove all
-  // (protótipo T5 / L2, aprovado em 2026-11-28). Remove all tira do rig as que continuarem não ligadas (fica como
-  // mudança não salva no perfil); a que voltar a ligar sai do grupo sozinha.
+  // (protótipo T5 / L2, aprovado em 2026-11-28). Remove (de cada uma) e Remove all só escondem a câmera do grupo até
+  // ela voltar a ligar; o perfil não muda (pedido do dono, 2026-11-29). Ficam guardadas no projeto e entram no ⌘Z.
   let rigMissOpen = true;
   let renderCamerasTimer = 0;
   function renderCamerasSoon() { clearTimeout(renderCamerasTimer); renderCamerasTimer = setTimeout(renderCameras, 50); }
@@ -1068,7 +1068,26 @@
     try { d = rigProf.data; } catch (e) { return []; }  // (antes de o Rig profile existir na página)
     if (!d || !d.current || !d.rigCameras) return [];
     const known = new Set(cameras.map((c) => c.name));
-    return d.rigCameras.filter((c) => !known.has(c.name));
+    const hidden = new Set(d.hidden || []);
+    // A escondida que voltou a ligar deixa de estar escondida
+    const back = d.rigCameras.filter((c) => hidden.has(c.serial) && known.has(c.name)).map((c) => c.serial);
+    if (back.length && !rigMissBack) { rigMissBack = true; rigProfCall("unhide", ...back).then(() => { rigMissBack = false; }); }
+    return d.rigCameras.filter((c) => !known.has(c.name) && !hidden.has(c.serial));
+  }
+  let rigMissBack = false;
+  function rigMissHiddenNames() {
+    let d = null;
+    try { d = rigProf.data; } catch (e) { return new Set(); }
+    const hidden = new Set((d && d.hidden) || []);
+    return new Set(((d && d.rigCameras) || []).filter((c) => hidden.has(c.serial)).map((c) => c.name));
+  }
+  function rigMissHide(list) {
+    if (!list.length) return;
+    const serials = list.map((c) => c.serial), names = list.map((c) => c.name).join(", ");
+    const label = (list.length === 1 ? list[0].name : plural(list.length, "camera", "cameras")) + " removed from the list";
+    const hide = () => rigProfCall("hide", ...serials).then(() => log("Removed from the list until it connects again: " + names, "tech"));
+    hide().then(() => toast(label + " until it connects again"));
+    recordAction({ label, undo: () => rigProfCall("unhide", ...serials), redo: hide });
   }
   function rigMissingGroup() {
     const miss = rigMissingNow();
@@ -1078,14 +1097,8 @@
     toggle.setAttribute("aria-expanded", rigMissOpen ? "true" : "false");
     toggle.addEventListener("click", () => { rigMissOpen = !rigMissOpen; renderCameras(); });
     const all = el("button", "rig-miss-all", "Remove all");
-    all.addEventListener("click", () => {
-      const now = rigMissingNow();
-      if (!now.length) return;
-      rigProfCall("forget", ...now.map((c) => c.serial)).then(() => {
-        log("Removed from the rig: " + now.map((c) => c.name).join(", "), "tech");
-        toast(plural(now.length, "camera", "cameras") + " removed from the rig · save the profile to keep it");
-      });
-    });
+    all.dataset.itip = "Takes these cameras off the list until they connect again. The rig profile does not change.";
+    all.addEventListener("click", () => rigMissHide(rigMissingNow()));
     head.append(toggle, el("span", "rig-miss-line"), all);
     ui.cameraList.appendChild(head);
     if (rigMissOpen)
@@ -1094,6 +1107,10 @@
         li.innerHTML = "<div class='camera-order'>" + pad(c.order) + "</div><div style='min-width:0'><div class='camera-model'><span class='dot dot-disconnected'></span></div><div class='camera-meta'><span></span> · <span class='state-disconnected'>Not connected</span></div></div>";
         li.querySelector(".camera-model").appendChild(document.createTextNode(c.model || c.name));
         li.querySelector(".camera-meta span").textContent = c.name;
+        const rm = el("button", "rig-miss-one", "Remove");
+        rm.dataset.itip = "Takes this camera off the list until it connects again. The rig profile does not change.";
+        rm.addEventListener("click", () => rigMissHide([c]));
+        li.appendChild(rm);
         ui.cameraList.appendChild(li);
       });
     ui.cameraList.appendChild(el("li", "rig-miss-sep"));
@@ -12974,6 +12991,8 @@
     // painel Bullet time mostra o que ele guardou (sem Project: o padrão de fábrica) e as câmeras são conferidas
     const rigNow = p.open ? String(p.folder || "") : "";
     if (rigNow !== rigFolder) { rigFolder = rigNow; rigPanelApply(p.open ? p.rigPanel : ""); rigCheckSoon(500); }
+    // O Rig profile acompanha o projeto (abrir um projeto sem sessões também libera o seletor)
+    try { rigProfRefreshSoon(100); } catch (e) {}
     renderProjectBar();
     renderSessionList();
     if (!$("projectOverlay").classList.contains("hidden")) renderProjectWindow();
@@ -13079,7 +13098,8 @@
   // o projeto) pergunta Keep ou Apply; depois de trocar de perfil (os ajustes já foram aplicados) só informa.
   function rigCamerasWindow(e) {
     const box = el("div", "rig-diff grid rig-cams");
-    const missing = e.missing || [], fresh = e.fresh || [];
+    const hiddenNames = rigMissHiddenNames();
+    const missing = (e.missing || []).filter((c) => !hiddenNames.has(c.name)), fresh = e.fresh || [];
     const freshNames = new Set(fresh.map((c) => c.name));
     const here = placedCameras().filter((c) => !freshNames.has(c.name) && c.connected !== false);
     const group = (title, cls, list, mark) => {

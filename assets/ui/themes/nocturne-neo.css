@@ -2880,4 +2880,7 @@ html.kbd-focus .rig-profile-menu :focus { outline-offset: -2px; }
 .rig-miss-head .rig-miss-line { flex: 1; height: 1px; background: var(--noct-danger); opacity: .4; }
 .rig-miss-head .rig-miss-all { border: 1px solid var(--noct-danger); background: transparent; color: var(--noct-danger); font: 700 10px var(--noct-font-mono); letter-spacing: .1em; text-transform: uppercase; padding: 5px 10px; cursor: pointer; white-space: nowrap; }
 .rig-miss-head .rig-miss-all:hover { background: rgba(var(--noct-danger-rgb), .12); }
+.rig-miss-row { position: relative; }
+.rig-miss-row .rig-miss-one { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); border: 1px solid var(--noct-danger); background: transparent; color: var(--noct-danger); font: 700 10px var(--noct-font-mono); letter-spacing: .1em; text-transform: uppercase; padding: 4px 8px; cursor: pointer; opacity: 1; }
+.rig-miss-row .rig-miss-one:hover { background: rgba(var(--noct-danger-rgb), .12); }
 .rig-miss-sep { list-style: none; height: 1px; background: var(--noct-border); margin: 6px 0 10px; }
