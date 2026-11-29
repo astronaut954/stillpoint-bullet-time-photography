@@ -1040,6 +1040,7 @@
     ui.searching.classList.toggle("hidden", !empty || !stillSearching());
     ui.noCameras.classList.toggle("hidden", !empty || stillSearching());
 
+    rigMissingGroup();
     placed.forEach((cam, index) => ui.cameraList.appendChild(cameraRow(cam, index, placed.length)));
     cameras.filter((c) => c.order === 0).forEach((cam) => ui.cameraList.appendChild(cameraRow(cam, -1, placed.length)));
     camRoving();
@@ -1056,6 +1057,47 @@
     updateButtons();
   }
 
+  // As câmeras do perfil em uso que não estão ligadas: um grupo no topo da lista, que abre e fecha, com Remove all
+  // (protótipo T5 / L2, aprovado em 2026-11-28). Remove all tira do rig as que continuarem não ligadas (fica como
+  // mudança não salva no perfil); a que voltar a ligar sai do grupo sozinha.
+  let rigMissOpen = true;
+  let renderCamerasTimer = 0;
+  function renderCamerasSoon() { clearTimeout(renderCamerasTimer); renderCamerasTimer = setTimeout(renderCameras, 50); }
+  function rigMissingNow() {
+    let d = null;
+    try { d = rigProf.data; } catch (e) { return []; }  // (antes de o Rig profile existir na página)
+    if (!d || !d.current || !d.rigCameras) return [];
+    const known = new Set(cameras.map((c) => c.name));
+    return d.rigCameras.filter((c) => !known.has(c.name));
+  }
+  function rigMissingGroup() {
+    const miss = rigMissingNow();
+    if (!miss.length) return;
+    const head = el("li", "rig-miss-head" + (rigMissOpen ? " open" : ""));
+    const toggle = el("button", "rig-miss-toggle", (rigMissOpen ? "▾ " : "▸ ") + "In the profile, not connected · " + miss.length);
+    toggle.setAttribute("aria-expanded", rigMissOpen ? "true" : "false");
+    toggle.addEventListener("click", () => { rigMissOpen = !rigMissOpen; renderCameras(); });
+    const all = el("button", "rig-miss-all", "Remove all");
+    all.addEventListener("click", () => {
+      const now = rigMissingNow();
+      if (!now.length) return;
+      rigProfCall("forget", ...now.map((c) => c.serial)).then(() => {
+        log("Removed from the rig: " + now.map((c) => c.name).join(", "), "tech");
+        toast(plural(now.length, "camera", "cameras") + " removed from the rig · save the profile to keep it");
+      });
+    });
+    head.append(toggle, el("span", "rig-miss-line"), all);
+    ui.cameraList.appendChild(head);
+    if (rigMissOpen)
+      miss.forEach((c) => {
+        const li = el("li", "camera is-disconnected rig-miss-row");
+        li.innerHTML = "<div class='camera-order'>" + pad(c.order) + "</div><div style='min-width:0'><div class='camera-model'><span class='dot dot-disconnected'></span></div><div class='camera-meta'><span></span> · <span class='state-disconnected'>Not connected</span></div></div>";
+        li.querySelector(".camera-model").appendChild(document.createTextNode(c.model || c.name));
+        li.querySelector(".camera-meta span").textContent = c.name;
+        ui.cameraList.appendChild(li);
+      });
+    ui.cameraList.appendChild(el("li", "rig-miss-sep"));
+  }
   // Lista que rola: espaço entre a barra de rolagem e as câmeras
   function fitCameraList() {
     const list = ui.cameraList;
@@ -9896,7 +9938,12 @@
         ]);
       }
     },
-    confirmExit(e) { confirmExit(e.unsavedSessions); },
+    confirmExit(e) {
+      // (perfil com mudanças não salvas: pergunta primeiro; depois segue o fechar como antes; protótipo T2)
+      if (!e.rigUnsaved) { confirmExit(e.unsavedSessions); return; }
+      const next = () => (e.unsavedSessions ? confirmExit(e.unsavedSessions) : window.exitApp(false));
+      rigProfCall("list").then(() => rigProfGuard("Stillpoint closes", next));
+    },
 
     log(e) {
       const text = plainText(e.text);
@@ -9940,16 +9987,16 @@
         return;
       }
       if (!e.applied) {
-        log("Cameras kept as they are; the project keeps its settings.");
+        log(ask && ask.profile ? 'Cameras kept as they are; rig profile "' + ask.profile + '" shows them as unsaved changes.' : "Cameras kept as they are; the project keeps its settings.");
         // ⌘Z do Keep: o aviso volta para a pessoa escolher de novo (decisão do dono, 2026-11-11)
         if (ask) recordAction({ label: "Keep the cameras as they are", undo: () => { window.rigAnswer("reask", String(e.id)); rigAsk(ask); return false; }, redo: () => false });
         return;
       }
-      const text = "Project settings applied to " + plural(e.cameras, "camera", "cameras");
+      const text = (ask && ask.profile ? "Profile settings" : "Project settings") + " applied to " + plural(e.cameras, "camera", "cameras");
       if (e.failed) { toast(text + " · " + plural(e.failed, "setting", "settings") + " not accepted", 9000, { warn: true }); log(text + ". Not accepted: " + e.error, "warn"); }
       else { toast(text); log(text); }
       // ⌘Z do Apply: as câmeras voltam ao que tinham (o Project não muda); ⇧⌘Z aplica de novo
-      if (e.cameras) recordAction({ label: "Apply the project settings (" + plural(e.cameras, "camera", "cameras") + ")", camera: true,
+      if (e.cameras) recordAction({ label: "Apply the " + (ask && ask.profile ? "profile" : "project") + " settings (" + plural(e.cameras, "camera", "cameras") + ")", camera: true,
         undo: () => window.rigAnswer("revert", String(e.id)), redo: () => window.rigAnswer("reapply", String(e.id)) });
     },
     cameraSettingResult(e) {
@@ -9984,8 +10031,8 @@
     b.disabled = !open;
     b.classList.toggle("on", open && !!d.current);
     $("rigProfileName").textContent = open && d.current ? d.current : "No rig profile";
-    const changed = open && d.current && d.parts.some((p) => p.status === "changed");
-    $("rigProfileState").textContent = changed ? "changed" : "";
+    // (caminho 1: o que mudou nas câmeras e ainda não foi salvo no perfil aparece como "● unsaved"; protótipo T1)
+    $("rigProfileState").textContent = open && d.current && d.unsaved ? "● unsaved" : "";
     b.dataset.itip = open ? "" : "Open a project to use rig profiles.";
     if (!b.dataset.itip) delete b.dataset.itip;
   }
@@ -9994,6 +10041,8 @@
     return Promise.resolve(window.rigProfile(...args)).then((d) => {
       if (d) {
         rigProf.data = d; rigProfShow();
+        if (d.legacy) setTimeout(rigProfLegacy, 400);
+        renderCamerasSoon();
         if (d.error) toast(d.error, 0, { warn: true });
         if (openMenu && openMenu.classList.contains("rig-profile-menu")) rigProfMenu();
       }
@@ -10009,20 +10058,41 @@
   const rigProfBlob = (op, name) => rigProfCall(op, name || "").then((d) => (d && d.blob) || "");
   // Carregar pede confirmação (decisão do dono, 2026-11-28) e entra no ⌘Z: desfazer devolve ao Project, e às câmeras,
   // a ordem, as configurações e o alinhamento de antes
+  // Guarda as partes que mudaram no perfil em uso (o "Save and go on" das perguntas e o fechar o programa)
+  function rigProfSaveAll() {
+    const d = rigProf.data;
+    if (!d || !d.current) return Promise.resolve();
+    return d.parts.filter((p) => p.status === "changed").reduce((pr, p) => pr.then(() => rigProfCall("save", p.key)), Promise.resolve()).then(() => rigProfCall("list"));
+  }
+  // Antes de trocar de perfil ou de projeto, com mudanças não salvas no perfil em uso: pergunta (protótipo T2).
+  // go() segue; devolve false se a pessoa desistiu
+  function rigProfGuard(what, go, onCancel) {
+    const d = rigProf.data;
+    if (!d || !d.current || !d.unsaved) { go(); return; }
+    const parts = d.parts.filter((p) => p.status === "changed").map((p) => RIG_PARTS[p.key].toLowerCase());
+    const list = parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : parts[0] || "rig";
+    dialog('Save the changes to "' + d.current + '"?',
+      "The " + list + " changed and " + (parts.length > 1 ? "are" : "is") + " not saved in the profile. If you go on without saving, " + what + " and these changes are lost.",
+      [{ label: "Cancel", onClick: () => onCancel && onCancel() }, { label: "Don't save", onClick: go }, { label: "Save and go on", primary: true, onClick: () => rigProfSaveAll().then(go) }]);
+  }
   function rigProfLoad(name) {
+    // (com mudanças não salvas, a pergunta T2 já diz o que acontece: não pergunta duas vezes)
+    if (rigProf.data && rigProf.data.unsaved) { rigProfGuard('"' + name + '" is loaded', () => rigProfDoLoad(name)); return; }
     dialog('Load rig profile "' + name + '"?',
       "The cameras that are in this profile get its camera order and camera settings, and this project gets its alignment. The cameras that are not in it stay as they are.",
-      [{ label: "Cancel" }, { label: "Load profile", primary: true, onClick: () => {
+      [{ label: "Cancel" }, { label: "Load profile", primary: true, onClick: () => rigProfDoLoad(name) }]);
+  }
+  function rigProfDoLoad(name) {
         const before = rigProf.data ? rigProf.data.current : "";
         rigProfBlob("snapshot").then((snap) => rigProfCall("load", name).then((d) => {
           if (!d || d.error) return;
           log('Rig profile "' + name + '" loaded', "tech");
           rigProfApplied();
           recordAction({ label: 'Load rig profile "' + name + '"', camera: true,
-            undo: () => rigProfCall("restore", snap, before).then(rigProfApplied),
-            redo: () => rigProfCall("load", name).then(rigProfApplied) });
+            // (desfazer e refazer não mostram de novo a janela das câmeras: ela já foi vista ao carregar)
+            undo: () => { rigProf.quietUntil = Date.now() + 10000; return rigProfCall("restore", snap, before).then(rigProfApplied); },
+            redo: () => { rigProf.quietUntil = Date.now() + 10000; return rigProfCall("load", name).then(rigProfApplied); } });
         }));
-      } }]);
   }
   // O nome tem de poder virar pasta e não pode repetir o de outro perfil (maiúsculas e minúsculas não distinguem)
   const rigProfNameProblem = (v, except) => (!v ? "Type a name." : v[0] === "." ? "The name cannot start with a dot."
@@ -10117,13 +10187,13 @@
     left.appendChild(add);
     // À direita: as partes do perfil em uso
     const right = el("div", "rig-prof-right");
-    right.appendChild(el("span", "project-menu-label", d.current ? 'In "' + d.current + '"' : "No profile in use"));
+    right.appendChild(el("span", "project-menu-label", d.current ? 'In "' + d.current + '"' + (d.unsaved ? " · unsaved changes" : "") : "No profile in use"));
     if (!d.current) right.appendChild(el("p", "rig-prof-empty", "Choose a profile on the left to load it, or make a new one."));
     else {
       d.parts.forEach((p) => {
         const row = el("div", "rig-prof-part " + p.status);
         const text = el("div", "rig-prof-part-text");
-        text.append(el("b", "", RIG_PARTS[p.key]), el("span", "", p.status === "none" ? "not in this profile" : (p.status === "changed" ? "changed since " : "saved ") + p.savedAt));
+        text.append(el("b", "", RIG_PARTS[p.key]), el("span", "", p.status === "none" ? "not in this profile" : (p.status === "changed" ? "not saved · last saved " : "saved ") + p.savedAt));
         const acts = el("div", "rig-prof-part-acts");
         const act = (label, op, cls, col) => { const x = el("button", "rig-prof-act" + (cls ? " " + cls : ""), label); x.dataset.col = col; x.dataset.key = p.key; x.addEventListener("click", () => rigProfPart(op, p.key)); return x; };
         // (Overwrite só quando há o que sobrescrever: a parte mudou no projeto; retorno do dono, 2026-11-28)
@@ -10210,6 +10280,8 @@
     if (to) to.focus();
   }, true);
   handlers.rigProfileLoaded = (e) => {
+    // (as câmeras ligadas não são as do perfil: a janela das câmeras, só para informar; os ajustes já foram aplicados)
+    if (((e.missing || []).length || (e.fresh || []).length) && !(rigProf.quietUntil > Date.now())) rigCamerasWindow({ profile: rigProf.data ? rigProf.data.current : "", missing: e.missing || [], fresh: e.fresh || [], diffs: [], loaded: true });
     const some = (list, one, many) => (!list.length ? [] : list.length <= 3 ? list.map((c) => c.name + one)
       : [list.length + many + " (" + list.slice(0, 3).map((c) => c.name).join(", ") + " and " + (list.length - 3) + " more)"]);
     const others = some(e.missing || [], " not connected", " cameras of the profile not connected").concat(some(e.fresh || [], " is not in the profile", " cameras not in the profile"));
@@ -10226,6 +10298,31 @@
     if (RIG_PROF_EVENTS[event.type]) rigProfRefreshSoon();
   };
   rigProfRefreshSoon(600);
+  // Trocar, criar ou fechar o projeto com mudanças não salvas no perfil: pergunta antes (protótipo T2)
+  ["projectOpen", "projectClose", "projectCreateAt"].forEach((fn) => {
+    const native = window[fn];
+    if (typeof native !== "function") return;
+    window[fn] = (...args) => new Promise((resolve) => {
+      if (fn === "projectOpen" && project.open && args[0] === project.folder) { resolve(native(...args)); return; }
+      rigProfGuard(fn === "projectClose" ? "the project is closed" : "another project is opened",
+        () => Promise.resolve(native(...args)).then(resolve), () => resolve({ cancelled: true }));
+    });
+  });
+  // Projeto de antes do Rig profile, com o rig dele e nenhum perfil: oferece salvar como perfil, uma vez por projeto
+  // (protótipo T3)
+  const rigLegacyAsked = new Set();
+  function rigProfLegacy() {
+    const d = rigProf.data;
+    if (!d || !d.legacy || !project.open || rigLegacyAsked.has(project.folder) || window.stillpointNoRigOffer) return;
+    if (!$("dialogOverlay").classList.contains("hidden") || !$("promptOverlay").classList.contains("hidden")) { setTimeout(rigProfLegacy, 1500); return; }
+    rigLegacyAsked.add(project.folder);
+    dialog("This project keeps its own rig",
+      'The camera order, the camera settings and the alignment now live in rig profiles, which any project can use. Save the rig of "' + project.name + '" as a profile to keep it; this project will use that profile.',
+      [{ label: "Not now" }, { label: "Save as a rig profile…", primary: true, onClick: () => setTimeout(() => {
+        $("promptInput").dataset.folderName = "profile";
+        promptDialog("New rig profile", "", project.name, "Save", rigProfNameProblem, (v) => rigProfCall("new", v, "current").then((r) => { if (r && !r.error) log('Rig profile "' + v + '" created from the project', "ok"); }));
+      }, 0) }]);
+  }
 
   // Só com câmeras simuladas (STILLPOINT_FAKE_CAMERAS), para testar sem gastar bateria: Ctrl + Alt + número
   // (no Mac, Control + Option + número) desliga a câmera dessa posição; de novo, liga. Com câmeras de verdade
@@ -12925,6 +13022,9 @@
   const rigAsks = {};  // as perguntas já feitas, pelo número (para o ⌘Z do Keep mostrar o aviso de novo)
   function rigAsk(e) {
     rigAsks[e.id] = e;
+    // (a oferta de salvar o rig como perfil, se estava aberta, volta depois deste aviso)
+    try { if ($("dialogTitle").textContent === "This project keeps its own rig" && !$("dialogOverlay").classList.contains("hidden")) { rigLegacyAsked.delete(project.folder); setTimeout(rigProfLegacy, 1500); } } catch (err) {}
+    if (e.profile) { rigCamerasWindow(e); return; }
     // Sempre o modelo com o nome (como no protótipo): a câmera que falta não está na lista para desempatar
     const label = (name, model) => model ? model + " (" + name + ")" : name;
     // Layout R2 + M2 (protótipos aprovados pelo dono, 2026-11-28): uma grade com as câmeras nas linhas e um ajuste por
@@ -12973,6 +13073,66 @@
       e.project + " was saved with other settings on " + e.differing + " of the " + plural(e.connected, "camera", "cameras") + " connected now.",
       [{ label: "Keep the cameras as they are", onClick: () => window.rigAnswer("keep", String(e.id)) },
        { label: "Apply the project settings", primary: true, onClick: () => window.rigAnswer("apply", String(e.id)) }], box);
+  }
+  // A janela das câmeras ao carregar um Rig profile (protótipo T4, aprovado em 2026-11-28): as do perfil que estão
+  // ligadas, as do perfil que não estão, as novas e, se houver, a grade dos ajustes diferentes. Ao abrir o programa (ou
+  // o projeto) pergunta Keep ou Apply; depois de trocar de perfil (os ajustes já foram aplicados) só informa.
+  function rigCamerasWindow(e) {
+    const box = el("div", "rig-diff grid rig-cams");
+    const missing = e.missing || [], fresh = e.fresh || [];
+    const freshNames = new Set(fresh.map((c) => c.name));
+    const here = placedCameras().filter((c) => !freshNames.has(c.name) && c.connected !== false);
+    const group = (title, cls, list, mark) => {
+      if (!list.length) return;
+      const g = el("div", "rig-cams-group " + cls);
+      g.appendChild(el("div", "rig-missing-title", title + " · " + list.length));
+      const w = el("div", "rig-missing-list");
+      list.forEach((c) => { const chip = el("span", "rig-miss-cam"); chip.append(el("span", "n", mark || pad(c.order)), el("span", "", c.name)); w.appendChild(chip); });
+      g.appendChild(w); box.appendChild(g);
+    };
+    group("In the profile and connected", "ok", here);
+    group("In the profile, not connected", "gone", missing);
+    group("New, not in the profile", "new", fresh, "+");
+    const diffs = e.diffs || [];
+    if (diffs.length) {
+      const KEY_ORDER = ["iso", "tv", "av", "expcomp", "metering", "quality", "aspect", "wb", "kelvin", "shiftab", "shiftgm", "style", "contrast", "saturation", "colortone"];
+      const SHORT = { aspect: "Ratio", wb: "White bal.", shiftab: "WB A/B", shiftgm: "WB G/M", style: "Style" };
+      const keys = [...new Set(diffs.map((d) => d.key))].sort((a, b) => (KEY_ORDER.indexOf(a) + 99) % 99 - (KEY_ORDER.indexOf(b) + 99) % 99);
+      const settingOf = (key) => (diffs.find((d) => d.key === key) || {}).setting || key;
+      const bare = (key, text) => { const pre = settingOf(key) + " "; return String(text).indexOf(pre) === 0 ? String(text).slice(pre.length) : String(text); };
+      const cams = [...new Set(diffs.map((d) => d.camera))];
+      box.appendChild(el("div", "rig-missing-title rig-cams-diff", "Settings that differ from the profile · " + plural(cams.length, "camera", "cameras")));
+      const table = document.createElement("table"), hr = document.createElement("tr");
+      [["", "num"], ["Camera", ""]].concat(keys.map((k) => [SHORT[k] || settingOf(k), ""])).forEach(([text, cls]) => { const th = document.createElement("th"); if (cls) th.className = cls; th.textContent = text; hr.appendChild(th); });
+      const thead = document.createElement("thead"); thead.appendChild(hr); table.appendChild(thead);
+      const body = document.createElement("tbody");
+      cams.forEach((camera) => {
+        const mine = diffs.filter((d) => d.camera === camera), tr = document.createElement("tr");
+        const num = document.createElement("td"); num.className = "num"; num.textContent = pad(mine[0].order);
+        const name = document.createElement("td"); name.className = "cam"; name.textContent = camera;
+        tr.append(num, name);
+        keys.forEach((k) => {
+          const td = document.createElement("td"), d = mine.find((x) => x.key === k);
+          if (d) { td.className = "diff"; td.dataset.setting = SHORT[k] || d.setting; td.append(el("s", "", bare(k, d.now)), el("span", "proj", bare(k, d.want))); }
+          else { td.className = "same"; td.textContent = "·"; }
+          tr.appendChild(td);
+        });
+        body.appendChild(tr);
+      });
+      table.appendChild(body); box.appendChild(table);
+      const legend = el("p", "rig-legend"); legend.append(el("s", "", "on the camera now"), el("span", "proj", "in the profile")); box.appendChild(legend);
+    }
+    const bits = [];
+    if (missing.length) bits.push(plural(missing.length, "camera of the profile is", "cameras of the profile are") + " not connected");
+    if (fresh.length) bits.push(plural(fresh.length, "camera is", "cameras are") + " new");
+    if (diffs.length) bits.push(plural([...new Set(diffs.map((d) => d.camera))].length, "camera has", "cameras have") + " other settings");
+    const text = (e.loaded ? "Loaded. " : "") + (bits.length ? bits.join(", ").replace(/^./, (c) => c.toUpperCase()) + "." : "");
+    log('The cameras changed since rig profile "' + e.profile + '" was saved: ' + bits.join(", "), "warn");
+    const buttons = e.loaded || !diffs.length
+      ? [{ label: "OK", primary: true, onClick: () => { if (!e.loaded) window.rigAnswer("keep", String(e.id)); } }]
+      : [{ label: "Keep the cameras as they are", onClick: () => window.rigAnswer("keep", String(e.id)) },
+         { label: "Apply the profile settings", primary: true, onClick: () => window.rigAnswer("apply", String(e.id)) }];
+    dialog('The cameras changed since "' + e.profile + '" was saved', text, buttons, box);
   }
   function fmtBytes(b) {
     if (!(b > 0)) return "";

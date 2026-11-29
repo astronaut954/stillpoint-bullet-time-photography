@@ -172,7 +172,10 @@ namespace RigProfile
         if (part == "settings")
         {
             if (!profile.hasSettings) return "none";
-            // Só as câmeras que o perfil guardou contam (uma câmera a mais no Project não é mudança do perfil)
+            // Uma câmera do rig que o perfil não tem é mudança a salvar (decisão do dono, 2026-11-28: o perfil acusa a
+            // diferença até a pessoa salvar e ele passar a ter a câmera nova)
+            for (const auto& [serial, cam] : project.cameras)
+                if (!cam.settings.empty() && (!profile.state.cameras.count(serial) || profile.state.cameras.at(serial).settings.empty())) return "changed";
             for (const auto& [serial, cam] : profile.state.cameras)
             {
                 if (cam.settings.empty()) continue;

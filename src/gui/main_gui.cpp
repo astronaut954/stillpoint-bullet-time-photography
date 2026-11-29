@@ -1388,6 +1388,7 @@ namespace
         bool rigHadCameras = false;            // o Project já tinha câmeras guardadas ao abrir (senão, nada a avisar)
         Rig::Check rigAsked;                   // as diferenças perguntadas, esperando a resposta
         bool rigAutoApply = false;             // um Rig profile acabou de ser carregado: a próxima conferência aplica sem perguntar
+        bool rigLegacy = false;                // projeto de antes do Rig profile, com o rig dele e nenhum perfil (oferecer salvar como perfil)
         std::map<int, Rig::Check> rigHistory;  // as perguntas já feitas neste Project, pelo número (para o ⌘Z da resposta)
         int rigAskId = 0;
         std::vector<std::string> rigConnectOrder;  // números de série na ordem em que as câmeras apareceram (sem Project)
@@ -1524,6 +1525,30 @@ namespace
                 closed = folder.empty();
                 rigFolder = folder;
                 rigState = folder.empty() ? Rig::State() : Rig::Load(Rig::FileIn(folder));
+                // Caminho 1 (decisão do dono, 2026-11-28): o rig mora no Rig profile. Se o projeto usa um perfil, a ordem,
+                // as configurações e o alinhamento vêm dele (o que não foi salvo nele antes de fechar não volta). Sem
+                // perfil, o projeto antigo continua com o rig dele até a pessoa salvá-lo como perfil ("legacy").
+                rigLegacy = false;
+                if (!folder.empty())
+                {
+                    const std::filesystem::path profRoot = RigProfile::Root(Platform::AppDataFolder());
+                    const std::string inUse = RigProfile::InUse(folder);
+                    if (!inUse.empty() && RigProfile::Exists(profRoot, inUse))
+                    {
+                        const RigProfile::Profile p = RigProfile::Load(profRoot, inUse);
+                        rigState.order.clear();
+                        for (auto& [serial, cam] : rigState.cameras) cam.settings.clear();
+                        if (p.hasOrder) RigProfile::CopyPart("order", p.state, rigState);
+                        if (p.hasSettings) RigProfile::CopyPart("settings", p.state, rigState);
+                        rigState.alignment.clear(); rigState.alignMarks.clear();
+                        if (p.hasAlignment) RigProfile::CopyPart("alignment", p.state, rigState);
+                        // (as câmeras que só o projeto conhecia saem: o perfil diz quais são as do rig)
+                        for (auto it = rigState.cameras.begin(); it != rigState.cameras.end();)
+                            if (!p.state.cameras.count(it->first)) it = rigState.cameras.erase(it); else ++it;
+                        rigSave();
+                    }
+                    else rigLegacy = !rigState.cameras.empty();
+                }
                 rigHadCameras = !rigState.cameras.empty();
                 rigMemory.Clear();
                 rigAsked = Rig::Check();
@@ -4359,7 +4384,7 @@ namespace
                     if (b != "blank")
                         for (const char* part : kParts)
                             if (RigProfile::PartExists(part, rigState)) { RigProfile::CopyPart(part, rigState, p.state); setPart(p, part, true); }
-                    if (RigProfile::Save(root, p)) { RigProfile::SetInUse(rigFolder, a); current = a; }
+                    if (RigProfile::Save(root, p)) { RigProfile::SetInUse(rigFolder, a); current = a; rigLegacy = false; }
                     else error = "The profile could not be saved.";
                 }
             }
@@ -4390,7 +4415,17 @@ namespace
                 else if (a == current) { RigProfile::SetInUse(rigFolder, ""); current.clear(); }
             }
             else if (op == "none" && hasProject) { RigProfile::SetInUse(rigFolder, ""); current.clear(); }
-            else if (op == "use" && hasProject) { current = RigProfile::Exists(root, a) ? a : std::string(); RigProfile::SetInUse(rigFolder, current); }
+            else if (op == "use" && hasProject) { current = RigProfile::Exists(root, a) ? a : std::string(); RigProfile::SetInUse(rigFolder, current); if (!current.empty()) rigLegacy = false; }
+            // "forget", serial, serial...: as câmeras saem do rig de trabalho (Remove all do grupo das não conectadas)
+            else if (op == "forget" && hasProject)
+            {
+                for (size_t i = 1; i < args.size(); ++i)
+                {
+                    rigState.cameras.erase(args[i]);
+                    rigState.order.erase(std::remove(rigState.order.begin(), rigState.order.end(), args[i]), rigState.order.end());
+                }
+                rigSave();
+            }
             else if (op == "export")
             {
                 if (RigProfile::Exists(root, a))
@@ -4423,6 +4458,8 @@ namespace
                 std::error_code ec;
                 std::filesystem::remove(temp, ec);
                 takeState(from);
+                for (auto it = rigState.cameras.begin(); it != rigState.cameras.end();)
+                    if (!from.cameras.count(it->first)) it = rigState.cameras.erase(it); else ++it;
                 current = RigProfile::Exists(root, b) ? b : std::string();
                 RigProfile::SetInUse(rigFolder, current);
                 afterLoad();
@@ -4436,6 +4473,10 @@ namespace
                     if (p.hasOrder) RigProfile::CopyPart("order", p.state, rigState);
                     if (p.hasSettings) RigProfile::CopyPart("settings", p.state, rigState);
                     if (p.hasAlignment) RigProfile::CopyPart("alignment", p.state, rigState);
+                    // (caminho 1: as câmeras do rig passam a ser as do perfil; as que só o rig de antes tinha saem)
+                    if (p.hasOrder || p.hasSettings)
+                        for (auto it = rigState.cameras.begin(); it != rigState.cameras.end();)
+                            if (!p.state.cameras.count(it->first)) it = rigState.cameras.erase(it); else ++it;
                     RigProfile::SetInUse(rigFolder, a);
                     current = a;
                     // A conferência seguinte põe a ordem e aplica as configurações sem perguntar
@@ -4458,7 +4499,25 @@ namespace
                     .Add("savedAt", key == "order" ? cur.orderAt : key == "settings" ? cur.settingsAt : cur.alignmentAt)
                     .Add("exists", hasProject && RigProfile::PartExists(key, rigState)).Str();
             }
+            // As câmeras do rig de trabalho, na ordem (a página separa as que não estão ligadas: grupo L2 da lista)
+            std::string rigCams = "[";
+            {
+                std::vector<std::string> serials = rigState.order;
+                for (const auto& [serial, cam] : rigState.cameras)
+                    if (std::find(serials.begin(), serials.end(), serial) == serials.end()) serials.push_back(serial);
+                int n = 0;
+                for (const auto& serial : serials)
+                {
+                    const auto it = rigState.cameras.find(serial);
+                    if (it == rigState.cameras.end()) continue;
+                    rigCams += (rigCams.size() > 1 ? "," : "") + Json("cam").Add("serial", serial).Add("name", it->second.name).Add("model", it->second.model).Add("order", ++n).Str();
+                }
+            }
+            bool unsaved = false;
+            if (!current.empty())
+                for (const char* part : kParts) unsaved = unsaved || RigProfile::PartStatus(part, cur, rigState) == "changed";
             return Json("rigProfiles").Add("hasProject", hasProject).Add("current", current).Add("error", error).Add("blob", blob)
+                .Add("unsaved", unsaved).Add("legacy", hasProject && current.empty() && rigLegacy).Raw("rigCameras", rigCams + "]")
                 .Raw("profiles", profiles + "]").Raw("parts", parts + "]").Str();
         });
         // rigCheck(): a página chama quando o Project muda e quando as câmeras ficam prontas. Põe a ordem guardada,
@@ -4544,7 +4603,10 @@ namespace
                     listener.Emit(Json("cameraSettings").Raw("cameras", CameraSettingsJson(controller, all)));
                     return;
                 }
-                if (!check.diffs.empty())
+                // (caminho 1: com um perfil em uso, a janela também aparece quando só mudaram as câmeras ligadas:
+                // as do perfil que não estão, ou as novas; pedido do dono, 2026-11-28)
+                const bool camerasChanged = !RigProfile::InUse(rigFolder).empty() && (!check.missing.empty() || !check.fresh.empty());
+                if (!check.diffs.empty() || camerasChanged)
                 {
                     rigAsked = check;
                     rigHistory[++rigAskId] = check;
@@ -4556,7 +4618,7 @@ namespace
                         rows += (i ? "," : "") + Json("diff").Add("camera", d.name).Add("model", d.model).Add("order", d.order)
                             .Add("key", d.key).Add("setting", Rig::KeyName(d.key)).Add("now", d.now.label).Add("want", d.want.label).Str();
                     }
-                    listener.Emit(Json("rigAsk").Add("id", rigAskId).Add("project", project.Name()).Add("differing", check.differing).Add("connected", check.connected)
+                    listener.Emit(Json("rigAsk").Add("id", rigAskId).Add("project", project.Name()).Add("profile", RigProfile::InUse(rigFolder)).Add("differing", check.differing).Add("connected", check.connected)
                         .Raw("diffs", rows + "]").Raw("missing", camerasJson(check.missing)).Raw("fresh", camerasJson(check.fresh)));
                     return;
                 }
@@ -4625,6 +4687,9 @@ namespace
                         // mexer no Project; daqui em diante o Project acompanha o que mudar
                         const auto now = rigReading(all);
                         Rig::Keep(rigMemory, Rig::Compare(rigState, now, rigMemory), now);
+                        // Caminho 1 (decisão do dono, 2026-11-28): com um Rig profile em uso, o rig de trabalho acompanha
+                        // as câmeras como ficaram (Keep): o perfil passa a mostrar mudanças não salvas até a pessoa salvar
+                        if (mode == "keep" && !RigProfile::InUse(rigFolder).empty()) rigMemory.kept.clear();
                         if (Rig::Absorb(rigState, now, rigMemory)) rigSave();
                         rigHadCameras = true;
                     }
@@ -7348,10 +7413,23 @@ namespace
                 if (allowClose)
                     return true;
                 const int unsaved = store.CountUnsaved();
-                if (unsaved == 0)
+                // Rig profile com mudanças não salvas: a página pergunta antes (caminho 1, decisão do dono, 2026-11-28)
+                std::string rigUnsaved;
+                {
+                    std::lock_guard<std::mutex> lock(rigMutex);
+                    const std::string inUse = rigFolder.empty() ? std::string() : RigProfile::InUse(rigFolder);
+                    const std::filesystem::path profRoot = RigProfile::Root(Platform::AppDataFolder());
+                    if (!inUse.empty() && RigProfile::Exists(profRoot, inUse))
+                    {
+                        const RigProfile::Profile p = RigProfile::Load(profRoot, inUse);
+                        for (const char* part : { "order", "settings", "alignment" })
+                            if (RigProfile::PartStatus(part, p, rigState) == "changed") rigUnsaved = inUse;
+                    }
+                }
+                if (unsaved == 0 && rigUnsaved.empty())
                     closeNow();  // encerra as câmeras antes de fechar a janela
                 else
-                    listener.Emit(Json("confirmExit").Add("unsavedSessions", unsaved));
+                    listener.Emit(Json("confirmExit").Add("unsavedSessions", unsaved).Add("rigUnsaved", rigUnsaved));
                 return false;
             });
             // Mac: menu na barra de cima; os itens do app viram eventos para a página

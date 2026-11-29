@@ -2867,3 +2867,17 @@ html.kbd-focus .rig-profile-menu :focus { outline-offset: -2px; }
 /* Ícones do Rig profile: centrados pelo meio exato do quadrado (o Safari não centra o conteúdo de um botão flex) */
 .rig-profile-menu .rig-prof-icon { position: relative; display: block; }
 .rig-profile-menu .rig-prof-icon svg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+/* Caminho 1 (protótipos T4 e T5, aprovados em 2026-11-28) */
+.rig-cams .rig-cams-group { margin: 0 0 14px; }
+.rig-cams .rig-cams-group .rig-missing-list { margin-top: 8px; }
+.rig-cams .rig-cams-group.ok .rig-missing-title { color: var(--noct-primary); }
+.rig-cams .rig-cams-group.ok .rig-miss-cam { border: 1px solid var(--noct-border); color: var(--noct-primary); }
+.rig-cams .rig-cams-group.gone .rig-missing-title { color: var(--noct-danger); }
+.rig-cams .rig-cams-group.gone .rig-miss-cam { border-color: var(--noct-danger); color: var(--noct-danger); }
+.rig-cams .rig-cams-diff { margin: 4px 0 8px; padding-top: 12px; border-top: 1px solid var(--noct-border); color: var(--noct-text-muted); }
+.rig-miss-head { list-style: none; display: flex; align-items: center; gap: 10px; padding: 2px 2px 8px; }
+.rig-miss-head .rig-miss-toggle { border: 0; background: transparent; padding: 0; cursor: pointer; color: var(--noct-danger); font: 700 10px var(--noct-font-mono); letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; }
+.rig-miss-head .rig-miss-line { flex: 1; height: 1px; background: var(--noct-danger); opacity: .4; }
+.rig-miss-head .rig-miss-all { border: 1px solid var(--noct-danger); background: transparent; color: var(--noct-danger); font: 700 10px var(--noct-font-mono); letter-spacing: .1em; text-transform: uppercase; padding: 5px 10px; cursor: pointer; white-space: nowrap; }
+.rig-miss-head .rig-miss-all:hover { background: rgba(var(--noct-danger-rgb), .12); }
+.rig-miss-sep { list-style: none; height: 1px; background: var(--noct-border); margin: 6px 0 10px; }

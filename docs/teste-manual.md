@@ -3148,3 +3148,21 @@ menos pixels: 1200 px de largura contra 1800 das outras).
 - [ ] Com a caixa de **+ New profile…** ou o aviso **Start "…" from…** aberto, Tab anda pelos botões dela e o menu
       continua aberto por trás.
 
+## 88. Rig profile no lugar do rig do projeto (caminho 1, 2026-11-28)
+
+- [ ] Com um perfil em uso, mudar um ajuste de câmera: o seletor mostra **● unsaved**; no menu, **In "…" · unsaved
+      changes** e a parte como "not saved · last saved …", com **Overwrite**.
+- [ ] Com mudanças não salvas, clicar em outro perfil: **Save the changes to "…"?** com **Cancel**, **Don't save** e
+      **Save and go on**. O mesmo ao abrir, criar ou fechar um projeto, e ao fechar o Stillpoint.
+- [ ] Fechar o Stillpoint com **Don't save** e abrir de novo: o perfil volta como estava salvo e, se as câmeras
+      estiverem diferentes, aparece **The cameras changed since "…" was saved**.
+- [ ] Essa janela mostra **In the profile and connected**, **In the profile, not connected**, **New, not in the
+      profile** e a grade dos ajustes diferentes, com **Keep the cameras as they are** e **Apply the profile settings**
+      (ou só **OK**, se não houver ajustes diferentes). **Keep** deixa o perfil com **● unsaved**.
+- [ ] Câmera do perfil desligada: no topo da lista **Cameras**, **▾ In the profile, not connected · N**, que abre e
+      fecha, com as câmeras em vermelho e **Remove all**. **Remove all** tira as que continuarem desligadas e o perfil
+      fica com **● unsaved**; uma câmera que voltar a ligar sai do grupo sozinha.
+- [ ] Câmera nova ligada: o perfil fica com **● unsaved** até salvar.
+- [ ] Projeto antigo, com rig próprio e sem perfil: depois do aviso do projeto (se houver), aparece **This project
+      keeps its own rig** com **Not now** e **Save as a rig profile…** (o nome sugerido é o do projeto).
+

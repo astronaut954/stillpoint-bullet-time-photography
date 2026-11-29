@@ -45,7 +45,9 @@ Manter esta lista em dia sempre que algo entrar, sair ou for publicado.
   afastadas, licença de cada modelo, tamanho, necessidade de placa de vídeo e tempo por sessão.
 - **Agrupar câmeras por modelo e/ou marca na janela Camera settings** (pedido do dono, 2026-11-14): explorar junto com
   o dono quais são os ganhos (por exemplo, mudar uma configuração para todas do mesmo modelo de uma vez, ver as
-  diferenças entre modelos, a calibração por modelo da cartela). Ainda sem desenho.
+  diferenças entre modelos, a calibração por modelo da cartela). Ainda sem desenho. **2026-11-28:** o dono reforçou o
+  pedido também para a lista Cameras e os Rig profiles: agrupar por marca e modelo para reduzir a lista em rigs com
+  MUITAS câmeras.
 - **Ease in e ease out na sequência, com grupos como keyframes** (pedido do dono, 2026-11-14): efeitos de aceleração e
   desaceleração no vídeo, editados por uma curva (gráfico) ou por linhas simples. Como as fotos podem ser tiradas em
   grupos, os grupos serviriam de keyframes. Ainda sem desenho.
@@ -2202,6 +2204,23 @@ Objetivo: profissionalizar o equipamento — menos travamentos, gargalos e queda
      de fazê-las…". PROTÓTIPOS do caminho 1: https://claude.ai/artifact/9kSCf14gTZaaqHeHNFCHRV (T1 mudanças não
      salvas; T2 pergunta antes de perder; T3 projeto antigo vira perfil; T4 janela das câmeras ao carregar; T5 L2 no
      topo com Remove all), aguardando aprovação. Ainda NÃO implementado.
+     **21h58, RESPOSTAS DO DONO e IMPLEMENTADO (T1 a T5):** câmera nova: o perfil acusa a diferença (mudança não
+     salva) até a pessoa salvar (`PartStatus` de settings conta câmera do rig que o perfil não tem); Remove all fica
+     como mudança não salva (toda mudança se salva por Save/Overwrite, New profile ou uma pergunta); o painel Bullet
+     time continua no projeto. FEITO: abrir um projeto que usa um perfil carrega o rig DO PERFIL (`rigProjectChanged`;
+     o que não foi salvo antes de fechar não volta) e as câmeras do rig passam a ser as dele (também no load e no ⌘Z);
+     seletor "● unsaved" e partes "not saved · last saved …" (T1); pergunta Save the changes… antes de trocar de
+     perfil, trocar/criar/fechar projeto (os `window.projectOpen/projectClose/projectCreateAt` passam pela pergunta) e
+     fechar o programa (`confirmExit` com `rigUnsaved`) (T2); oferta "This project keeps its own rig" para projeto
+     com rig próprio e sem perfil, uma vez por projeto por execução, depois do aviso do projeto (T3, flag `rigLegacy`);
+     janela das câmeras (T4, `rigCamerasWindow`): ao abrir com perfil pergunta Keep/Apply (ou só OK, sem ajustes
+     diferentes), depois de trocar de perfil só informa; Keep com perfil faz o rig de trabalho acompanhar as câmeras
+     (mudança não salva); grupo das câmeras do perfil não conectadas no topo da lista, abre e fecha, com Remove all
+     (op `forget`) (T5). Cenário rig_profile com 41 verificações (inclui o caminho 1). AINDA NÃO: perfil sem projeto
+     aberto (liberado pelo dono em 18h53); a feature de perguntar ao fim de cada etapa (ver abaixo).
+     **ANOTADO PARA O FIM (pedido do dono, 21h58):** ao terminar uma mudança no Camera settings, na ordem das câmeras
+     ou no Align cameras, o programa pergunta se salva essa mudança no Rig profile em uso; decidir com o dono o que
+     fazer quando não há perfil em uso ou nenhum perfil existe.
      Teste do dono (2026-11-26): seção 68 aprovada ("os testes deu tudo certo").
      **Pedidos do dono (2026-11-26), feitos (seção 69):** o tocador do Align cameras também no Align photos do
      Export (mesma barra, mesmo comportamento; estado em `exp.play`, funções `expPlay`/`expPlayOff`); a mão de

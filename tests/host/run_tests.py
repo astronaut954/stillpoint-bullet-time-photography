@@ -98,7 +98,7 @@ class T:
         self.browser = pw.chromium.launch()
         self.page = self.browser.new_page(viewport={"width": 1440, "height": 900})
         # (a prévia do Framing abre tocando; nos testes abre parada, para a foto na tela não mudar no meio de uma conferência)
-        self.page.add_init_script("window.stillpointQuietPreview = true;")
+        self.page.add_init_script("window.stillpointQuietPreview = true; window.stillpointNoRigOffer = true;")
         self.errors = []
         self.page.on("pageerror", lambda e: self.errors.append(str(e)))
         for _ in range(100):
@@ -3517,7 +3517,7 @@ def scenario_rig_profile(t, name, photos):
         except (OSError, ValueError):
             return {}
     iso = lambda serial: next((c for c in rig().get("cameras", []) if c["serial"] == serial), {"settings": {}})["settings"].get("iso", {}).get("value")
-    on_screen = lambda: t.js("() => [...document.querySelectorAll('li.camera')].map(li => (li.textContent.match(/(SL3|T7)_\\d+/) || [''])[0])")
+    on_screen = lambda: t.js("() => [...document.querySelectorAll('li.camera:not(.rig-miss-row)')].map(li => (li.textContent.match(/(SL3|T7)_\\d+/) || [''])[0])")
     api = lambda *args: t.js("(args) => window.rigProfile(...args)", list(args))
     part = lambda d, key: next(p for p in d["parts"] if p["key"] == key)
     button = lambda: t.js("() => [document.getElementById('rigProfileName').textContent, document.getElementById('rigProfileState').textContent, document.getElementById('rigProfileBtn').disabled]")
@@ -3548,10 +3548,10 @@ def scenario_rig_profile(t, name, photos):
     # O Project muda: o perfil fica como estava e a parte aparece como "changed"
     t.js("() => window.setCameraSetting('SL3_1', 'iso', '400')")
     t.wait(lambda: iso("fake1") == 400, 10)
-    t.wait(lambda: button()[1] == "changed", 6)
+    t.wait(lambda: button()[1] == "● unsaved", 6)
     d = api("list")
-    check(t, "... a setting changed in the project does not change the profile: the part shows 'changed', and so does the selector",
-          part(d, "settings")["status"] == "changed" and part(d, "order")["status"] == "saved" and button()[1] == "changed", (d["parts"], button()))
+    check(t, "... a setting changed on the cameras does not change the profile: the part shows 'not saved' and the selector '● unsaved'",
+          part(d, "settings")["status"] == "changed" and part(d, "order")["status"] == "saved" and button()[1] == "● unsaved", (d["parts"], button()))
     # O menu (variação C): os perfis à esquerda, as partes à direita
     t.js("() => document.getElementById('rigProfileBtn').click()")
     t.wait(lambda: t.js("() => !!document.querySelector('.rig-profile-menu .rig-prof-part')"), 5)
@@ -3684,6 +3684,88 @@ def scenario_rig_profile(t, name, photos):
     t.wait(lambda: button()[0] == "No rig profile", 5)
     check(t, "... deleting the profile in use leaves the project with no profile; the cameras and the project stay as they are",
           d["current"] == "" and api("list")["profiles"] == [] and button()[0] == "No rig profile" and iso("fake1") == 400, (d, button()))
+
+
+    # ---- Caminho 1 (decisão do dono, 2026-11-28): o rig mora no perfil; o projeto só lembra qual usa ----
+    dlg_buttons = lambda: t.js("() => [...document.querySelectorAll('#dialogActions button')].map(b => b.textContent)")
+    dlg_click = lambda label: t.js("(l) => [...document.querySelectorAll('#dialogActions button')].find(b => b.textContent === l).click()", label)
+    t.js("() => window.setOrder('SL3_1', 'T7_1', 'SL3_2', 'T7_2')")
+    t.wait(lambda: rig().get("order", [])[:4] == ["fake1", "fake2", "fake3", "fake4"], 10)
+    time.sleep(1.0)
+    api("new", "Path rig"); api("new", "Other path rig", "blank"); api("use", "Path rig"); refresh()
+    t.js("() => window.setCameraSetting('SL3_1', 'iso', '1600')")
+    t.wait(lambda: button()[1] == "● unsaved", 10)
+    t.js("() => document.getElementById('rigProfileBtn').click()")
+    t.wait(lambda: t.js("() => document.querySelectorAll('.rig-profile-menu .rig-prof-row').length === 2"), 5)
+    pick_other = "() => [...document.querySelectorAll('.rig-profile-menu .rig-prof-item')].find(i => i.textContent.startsWith('Other path rig')).click()"
+    t.js(pick_other)
+    t.wait(lambda: (t.dialog_title() or "").startswith("Save the changes"), 5)
+    asked = (t.dialog_title(), dlg_buttons())
+    check(t, "path 1: with unsaved changes, loading another profile first asks to save them (Cancel · Don't save · Save and go on)",
+          asked == ('Save the changes to "Path rig"?', ["Cancel", "Don't save", "Save and go on"]), asked)
+    dlg_click("Cancel")
+    time.sleep(0.5)
+    check(t, "... Cancel: nothing changes, the profile still has unsaved changes", api("list")["current"] == "Path rig" and button()[1] == "● unsaved")
+    t.js(pick_other)
+    t.wait(lambda: (t.dialog_title() or "").startswith("Save the changes"), 5)
+    dlg_click("Save and go on")
+    t.wait(lambda: api("list")["current"] == "Other path rig", 10)
+    api("use", "Path rig"); refresh()
+    time.sleep(0.6)
+    d = api("list")
+    check(t, "... Save and go on: the changes are saved in the profile, then the other profile is loaded",
+          d["current"] == "Path rig" and part(d, "settings")["status"] == "saved" and not d["unsaved"], d["parts"])
+    # Fechar o programa com mudanças não salvas: a mesma pergunta antes
+    t.js("() => window.setCameraSetting('SL3_1', 'iso', '800')")
+    t.wait(lambda: button()[1] == "● unsaved", 10)
+    t.js("() => window.onCoreEvent({ type: 'confirmExit', unsavedSessions: 0, rigUnsaved: 'Path rig' })")
+    t.wait(lambda: (t.dialog_title() or "").startswith("Save the changes"), 5)
+    text = t.js("() => document.getElementById('dialogText').textContent")
+    check(t, "... closing Stillpoint with unsaved changes asks the same, before closing", "Stillpoint closes" in text, text)
+    dlg_click("Cancel")
+    time.sleep(0.4)
+    api("save", "settings"); refresh()
+    # Abrir com uma câmera do perfil desligada: a janela das câmeras (T4) e o grupo no topo da lista (T5)
+    t.env["STILLPOINT_FAKE_CAMERAS"] = "3"
+    t.restart_app()
+    t.wait(lambda: (t.dialog_title() or "").startswith("The cameras changed since"), 25)
+    win = t.js("() => [document.getElementById('dialogTitle').textContent, [...document.querySelectorAll('#dialogOverlay .rig-cams-group')].map(g => g.className.replace('rig-cams-group ', '') + ':' + [...g.querySelectorAll('.rig-miss-cam')].map(c => c.textContent).join(','))]")
+    cell = t.js("() => [...document.querySelectorAll('#dialogOverlay td.diff')].map(td => td.textContent)")
+    check(t, "... and the grid of the settings that differ from the profile (how the camera is now, how the profile has it)", "400800" in cell or "100800" in cell or any(c.endswith("800") and len(c) > 3 for c in cell), cell)
+    check(t, "path 1: opening with a camera of the profile not connected shows the cameras window: the ones connected, and the one not connected",
+          win[0] == 'The cameras changed since "Path rig" was saved' and win[1][0] == "ok:01SL3_1,02T7_1,03SL3_2" and win[1][1].startswith("gone:04T7_2"), win)
+    t.shot("path1-cameras-window")
+    labels = dlg_buttons()
+    dlg_click("Apply the profile settings" if "Apply the profile settings" in labels else "OK")
+    time.sleep(1.5)
+    t.dismiss()
+    refresh()
+    t.wait(lambda: t.js("() => !!document.querySelector('.rig-miss-head')"), 10)
+    grp = t.js("() => [document.querySelector('.rig-miss-head .rig-miss-toggle').textContent, [...document.querySelectorAll('li.rig-miss-row')].map(li => li.textContent.match(/T7_2|SL3_\\d|T7_\\d/)[0]), document.querySelector('#cameraList').firstElementChild.classList.contains('rig-miss-head')]")
+    check(t, "... at the top of the camera list, the group of the profile's cameras that are not connected",
+          grp[0].startswith("▾ In the profile, not connected · ") and grp[1][0] == "T7_2" and grp[2], grp)
+    t.shot("path1-missing-group")
+    t.js("() => document.querySelector('.rig-miss-head .rig-miss-all').click()")
+    t.wait(lambda: not t.js("() => !!document.querySelector('.rig-miss-head')"), 10)
+    d = api("list")
+    check(t, "... 'Remove all' takes it out of the rig: the group goes, and the profile shows unsaved changes until it is saved",
+          not t.js("() => !!document.querySelector('.rig-miss-head')") and d["unsaved"] and all(c["name"] != "T7_2" for c in d["rigCameras"]), d["rigCameras"])
+    # Projeto antigo, com o rig dele e sem perfil: oferece salvar o rig como perfil (T3)
+    api("none")
+    t.restart_app()
+    t.dismiss()
+    t.js("() => { window.stillpointNoRigOffer = false; window.onCoreEvent({ type: 'rigProfilesChanged' }); }")
+    # (o aviso do rig do projeto, se vier, aparece antes; a oferta espera ele ser respondido)
+    t.wait(lambda: t.dialog_title() in ("This project keeps its own rig", "The cameras are not as this project left them"), 15)
+    if t.dialog_title() == "The cameras are not as this project left them":
+        dlg_click("Keep the cameras as they are")
+    t.wait(lambda: t.dialog_title() == "This project keeps its own rig", 10)
+    check(t, "path 1: a project with its own rig and no profile offers to save the rig as a profile (Not now · Save as a rig profile…)",
+          t.dialog_title() == "This project keeps its own rig" and dlg_buttons() == ["Not now", "Save as a rig profile…"], (t.dialog_title(), dlg_buttons()))
+    dlg_click("Not now")
+    for n in ("Path rig", "Other path rig"):
+        api("delete", n)
+    t.env["STILLPOINT_FAKE_CAMERAS"] = "4"
 
 
 def scenario_resolution(t, name, photos):
