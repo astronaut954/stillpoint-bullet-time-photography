@@ -3524,6 +3524,12 @@ def scenario_rig_profile(t, name, photos):
     t.dismiss()
     t.env["STILLPOINT_FAKE_CAMERAS"] = "4"
     t.env.pop("STILLPOINT_FAKE_SMALL", None)
+    # O rig do projeto começa limpo: os cenários anteriores deixam nele câmeras (até 200) que não estão ligadas aqui
+    for f in ("stillpoint-rig.json", "stillpoint-rig-hidden.txt", "stillpoint-rig-profile.txt"):
+        try:
+            os.remove(os.path.join(t.project, f))
+        except OSError:
+            pass
     t.restart_app()
     t.dismiss()
     t.wait(lambda: len(rig().get("cameras", [])) >= 4 and not button()[2], 20)
