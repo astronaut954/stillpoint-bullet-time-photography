@@ -4311,21 +4311,6 @@ namespace
             rigSave();
             return "null";
         });
-        const auto rigHiddenRead = [](const std::filesystem::path& folder)
-        {
-            std::set<std::string> out;
-            std::ifstream in(folder / "stillpoint-rig-hidden.txt", std::ios::binary);
-            std::string line;
-            while (std::getline(in, line)) { while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back(); if (!line.empty()) out.insert(line); }
-            return out;
-        };
-        const auto rigHiddenWrite = [](const std::filesystem::path& folder, const std::set<std::string>& list)
-        {
-            std::error_code ec;
-            if (list.empty()) { std::filesystem::remove(folder / "stillpoint-rig-hidden.txt", ec); return; }
-            std::ofstream out(folder / "stillpoint-rig-hidden.txt", std::ios::binary | std::ios::trunc);
-            for (const auto& serial : list) out << serial << "\n";
-        };
         // ---- Rig profiles (ver rig_profile.h; decisões do dono em 2026-11-28) ----
         // rigProfile(op, a, b): "list" · "new", nome · "save", parte (guarda ou sobrescreve a parte no perfil em uso)
         // · "remove", parte · "rename", nome novo · "delete", nome · "load", nome · "none" (o Project deixa de usar um
@@ -4431,15 +4416,6 @@ namespace
             }
             else if (op == "none" && hasProject) { RigProfile::SetInUse(rigFolder, ""); current.clear(); }
             else if (op == "use" && hasProject) { current = RigProfile::Exists(root, a) ? a : std::string(); RigProfile::SetInUse(rigFolder, current); if (!current.empty()) rigLegacy = false; }
-            // "hide"/"unhide", serial...: as câmeras do perfil que não estão ligadas saem do grupo da lista (Remove e
-            // Remove all) até voltarem a ligar; não mudam o perfil (pedido do dono, 2026-11-29). Ficam no projeto, em
-            // stillpoint-rig-hidden.txt
-            else if ((op == "hide" || op == "unhide") && hasProject)
-            {
-                std::set<std::string> hidden = rigHiddenRead(rigFolder);
-                for (size_t i = 1; i < args.size(); ++i) { if (op == "hide") hidden.insert(args[i]); else hidden.erase(args[i]); }
-                rigHiddenWrite(rigFolder, hidden);
-            }
             // "forget", serial, serial...: as câmeras saem do rig de trabalho (Remove all do grupo das não conectadas)
             else if (op == "forget" && hasProject)
             {
@@ -4540,11 +4516,8 @@ namespace
             bool unsaved = false;
             if (!current.empty())
                 for (const char* part : kParts) unsaved = unsaved || RigProfile::PartStatus(part, cur, rigState) == "changed";
-            std::string hiddenJson = "[";
-            if (hasProject)
-                for (const auto& serial : rigHiddenRead(rigFolder)) hiddenJson += (hiddenJson.size() > 1 ? ",\"" : "\"") + serial + "\"";
             return Json("rigProfiles").Add("hasProject", hasProject).Add("current", current).Add("error", error).Add("blob", blob)
-                .Raw("hidden", hiddenJson + "]").Add("unsaved", unsaved).Add("legacy", hasProject && current.empty() && rigLegacy).Raw("rigCameras", rigCams + "]")
+                .Add("unsaved", unsaved).Add("legacy", hasProject && current.empty() && rigLegacy).Raw("rigCameras", rigCams + "]")
                 .Raw("profiles", profiles + "]").Raw("parts", parts + "]").Str();
         });
         // rigCheck(): a página chama quando o Project muda e quando as câmeras ficam prontas. Põe a ordem guardada,

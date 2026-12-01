@@ -2216,7 +2216,10 @@ Objetivo: profissionalizar o equipamento — menos travamentos, gargalos e queda
      janela das câmeras (T4, `rigCamerasWindow`): ao abrir com perfil pergunta Keep/Apply (ou só OK, sem ajustes
      diferentes), depois de trocar de perfil só informa; Keep com perfil faz o rig de trabalho acompanhar as câmeras
      (mudança não salva); grupo das câmeras do perfil não conectadas no topo da lista, abre e fecha, com Remove all
-     (op `forget`) (T5). Cenário rig_profile com 41 verificações (inclui o caminho 1). AINDA NÃO: perfil sem projeto
+     (op `forget`) (T5); em 2026-12-01 cada câmera do grupo ganhou **Remove** (mesmo efeito: sai do rig, perfil
+     "unsaved", e se voltar a ligar é reconhecida de novo); Remove e Remove all entram no ⌘Z (snapshot/restore);
+     segundo clique no seletor fecha o menu; `STILLPOINT_FAKE_RIG_DEMO=1` + 235 câmeras simula o caso extremo
+     (200 ligadas, 20 desligadas, 35 novas). Cenário rig_profile com 41 verificações (inclui o caminho 1). AINDA NÃO: perfil sem projeto
      aberto (liberado pelo dono em 18h53); a feature de perguntar ao fim de cada etapa (ver abaixo).
      **ANOTADO PARA O FIM (pedido do dono, 21h58):** ao terminar uma mudança no Camera settings, na ordem das câmeras
      ou no Align cameras, o programa pergunta se salva essa mudança no Rig profile em uso; decidir com o dono o que

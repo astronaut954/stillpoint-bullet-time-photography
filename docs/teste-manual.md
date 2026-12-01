@@ -3160,8 +3160,10 @@ menos pixels: 1200 px de largura contra 1800 das outras).
       profile** e a grade dos ajustes diferentes, com **Keep the cameras as they are** e **Apply the profile settings**
       (ou só **OK**, se não houver ajustes diferentes). **Keep** deixa o perfil com **● unsaved**.
 - [ ] Câmera do perfil desligada: no topo da lista **Cameras**, **▾ In the profile, not connected · N**, que abre e
-      fecha, com as câmeras em vermelho e **Remove all**. **Remove all** tira as que continuarem desligadas e o perfil
-      fica com **● unsaved**; uma câmera que voltar a ligar sai do grupo sozinha.
+      fecha, com as câmeras em vermelho, **Remove** em cada uma e **Remove all**. **Remove** e **Remove all** tiram a
+      câmera do rig e o perfil fica com **● unsaved**; ⌘Z traz de volta e ⌘⇧Z tira de novo; uma câmera tirada que
+      voltar a ligar é reconhecida de novo; uma que voltar a ligar sem ter sido tirada sai do grupo sozinha.
+- [ ] Segundo clique no seletor do Rig profile fecha o menu.
 - [ ] Câmera nova ligada: o perfil fica com **● unsaved** até salvar.
 - [ ] Projeto antigo, com rig próprio e sem perfil: depois do aviso do projeto (se houver), aparece **This project
       keeps its own rig** com **Not now** e **Save as a rig profile…** (o nome sugerido é o do projeto).

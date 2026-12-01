@@ -1058,8 +1058,9 @@
   }
 
   // As câmeras do perfil em uso que não estão ligadas: um grupo no topo da lista, que abre e fecha, com Remove all
-  // (protótipo T5 / L2, aprovado em 2026-11-28). Remove (de cada uma) e Remove all só escondem a câmera do grupo até
-  // ela voltar a ligar; o perfil não muda (pedido do dono, 2026-11-29). Ficam guardadas no projeto e entram no ⌘Z.
+  // (protótipo T5 / L2, aprovado em 2026-11-28). Remove (de cada uma) e Remove all tiram a câmera do rig: o perfil
+  // fica "unsaved"; se ela voltar a ligar, o programa a reconhece de novo (como câmera nova). Entram no ⌘Z (pedido do
+  // dono, 2026-12-01).
   let rigMissOpen = true;
   let renderCamerasTimer = 0;
   function renderCamerasSoon() { clearTimeout(renderCamerasTimer); renderCamerasTimer = setTimeout(renderCameras, 50); }
@@ -1068,26 +1069,20 @@
     try { d = rigProf.data; } catch (e) { return []; }  // (antes de o Rig profile existir na página)
     if (!d || !d.current || !d.rigCameras) return [];
     const known = new Set(cameras.map((c) => c.name));
-    const hidden = new Set(d.hidden || []);
-    // A escondida que voltou a ligar deixa de estar escondida
-    const back = d.rigCameras.filter((c) => hidden.has(c.serial) && known.has(c.name)).map((c) => c.serial);
-    if (back.length && !rigMissBack) { rigMissBack = true; rigProfCall("unhide", ...back).then(() => { rigMissBack = false; }); }
-    return d.rigCameras.filter((c) => !known.has(c.name) && !hidden.has(c.serial));
+    return d.rigCameras.filter((c) => !known.has(c.name));
   }
-  let rigMissBack = false;
-  function rigMissHiddenNames() {
-    let d = null;
-    try { d = rigProf.data; } catch (e) { return new Set(); }
-    const hidden = new Set((d && d.hidden) || []);
-    return new Set(((d && d.rigCameras) || []).filter((c) => hidden.has(c.serial)).map((c) => c.name));
-  }
-  function rigMissHide(list) {
+  function rigMissRemove(list) {
     if (!list.length) return;
     const serials = list.map((c) => c.serial), names = list.map((c) => c.name).join(", ");
-    const label = (list.length === 1 ? list[0].name : plural(list.length, "camera", "cameras")) + " removed from the list";
-    const hide = () => rigProfCall("hide", ...serials).then(() => log("Removed from the list until it connects again: " + names, "tech"));
-    hide().then(() => toast(label + " until it connects again"));
-    recordAction({ label, undo: () => rigProfCall("unhide", ...serials), redo: hide });
+    const label = "Remove " + (list.length === 1 ? list[0].name : plural(list.length, "camera", "cameras")) + " from the rig";
+    const forget = () => rigProfCall("forget", ...serials).then(() => log("Removed from the rig: " + names, "tech"));
+    rigProfBlob("snapshot").then((snap) => {
+      const before = rigProf.data ? rigProf.data.current : "";
+      forget().then(() => toast((list.length === 1 ? list[0].name : plural(list.length, "camera", "cameras")) + " removed from the rig · save the profile to keep it"));
+      recordAction({ label,
+        undo: () => { rigProf.quietUntil = Date.now() + 10000; return rigProfCall("restore", snap, before).then(rigProfApplied); },
+        redo: forget });
+    });
   }
   function rigMissingGroup() {
     const miss = rigMissingNow();
@@ -1097,8 +1092,8 @@
     toggle.setAttribute("aria-expanded", rigMissOpen ? "true" : "false");
     toggle.addEventListener("click", () => { rigMissOpen = !rigMissOpen; renderCameras(); });
     const all = el("button", "rig-miss-all", "Remove all");
-    all.dataset.itip = "Takes these cameras off the list until they connect again. The rig profile does not change.";
-    all.addEventListener("click", () => rigMissHide(rigMissingNow()));
+    all.dataset.itip = "Takes these cameras out of the rig. Save the profile to keep it. A camera that connects again is recognised again.";
+    all.addEventListener("click", () => rigMissRemove(rigMissingNow()));
     head.append(toggle, el("span", "rig-miss-line"), all);
     ui.cameraList.appendChild(head);
     if (rigMissOpen)
@@ -1108,8 +1103,8 @@
         li.querySelector(".camera-model").appendChild(document.createTextNode(c.model || c.name));
         li.querySelector(".camera-meta span").textContent = c.name;
         const rm = el("button", "rig-miss-one", "Remove");
-        rm.dataset.itip = "Takes this camera off the list until it connects again. The rig profile does not change.";
-        rm.addEventListener("click", () => rigMissHide([c]));
+        rm.dataset.itip = "Takes this camera out of the rig. Save the profile to keep it. If it connects again, it is recognised again.";
+        rm.addEventListener("click", () => rigMissRemove([c]));
         li.appendChild(rm);
         ui.cameraList.appendChild(li);
       });
@@ -10234,7 +10229,8 @@
     setTimeout(() => {
       const away = (e) => {
         if (openMenu !== m) { document.removeEventListener("pointerdown", away, true); b.setAttribute("aria-expanded", "false"); return; }
-        if (m.contains(e.target) || (e.target.closest && e.target.closest("#dialogOverlay, #promptOverlay, #toast"))) return;
+        // (o clique no próprio seletor fica com o tratador dele, que fecha o menu: segundo clique fecha)
+        if (m.contains(e.target) || b.contains(e.target) || (e.target.closest && e.target.closest("#dialogOverlay, #promptOverlay, #toast"))) return;
         closeMenu(); b.setAttribute("aria-expanded", "false");
         document.removeEventListener("pointerdown", away, true);
       };
@@ -13098,8 +13094,7 @@
   // o projeto) pergunta Keep ou Apply; depois de trocar de perfil (os ajustes já foram aplicados) só informa.
   function rigCamerasWindow(e) {
     const box = el("div", "rig-diff grid rig-cams");
-    const hiddenNames = rigMissHiddenNames();
-    const missing = (e.missing || []).filter((c) => !hiddenNames.has(c.name)), fresh = e.fresh || [];
+    const missing = e.missing || [], fresh = e.fresh || [];
     const freshNames = new Set(fresh.map((c) => c.name));
     const here = placedCameras().filter((c) => !freshNames.has(c.name) && c.connected !== false);
     const group = (title, cls, list, mark) => {
