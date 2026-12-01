@@ -1512,9 +1512,24 @@ body.mod-keys .folder-add { cursor: default; }
 .topbar.fit-2 #projectBarMeta,
 .topbar.fit-3 #brandVersion,
 .topbar.fit-4 #updateChipText,
-.topbar.fit-5 .status .st-full:has(+ .st-short),
+.topbar.fit-6 .status .st-full:has(+ .st-short),
 .status .st-short { display: none !important; }
-.topbar.fit-5 .status .st-short { display: inline !important; }
+.topbar.fit-6 .status .st-short { display: inline !important; }
+/* Live view: na janela estreita, só o ícone L1 (decisão do dono, 2026-12-01) */
+#liveBtn .lv-icon { display: none; }
+.topbar.fit-5 #liveBtn .lv-full { display: none; }
+.topbar.fit-5 #liveBtn .lv-icon { display: block; }
+.topbar.fit-5 #liveBtn { width: 34px; padding: 0; justify-content: center; }
+/* Andamento com muitas câmeras (P1 + W1, 2026-12-01): círculo girando e "feitas/total"; o fundo enche */
+.work-status { position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 8px; cursor: help; }
+.work-status.hidden { display: none; }
+.work-status .work-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(var(--noct-success-rgb), .2); transition: width 160ms linear; }
+.work-status .work-spin, .work-status .work-count { position: relative; }
+.work-status .work-spin { flex: none; animation: work-spin 900ms linear infinite; }
+@keyframes work-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .work-status .work-spin { animation-duration: 2400ms; } }
+.cs-head #csWork { margin-left: auto; font-weight: 400; }
+#csBody tr.cs-unread { opacity: .35; }
 .topbar-right { padding-left: 12px; }  /* janela estreita: a lixeira não encosta no status das câmeras */
 /* Aspect ratio fixo (a câmera não aceita mudar pelo USB): a linha fica apagada, a explicação no title */
 .cs-pop-row.cs-pop-fixed { opacity: .55; }

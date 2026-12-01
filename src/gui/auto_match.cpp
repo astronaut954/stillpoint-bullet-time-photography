@@ -16,6 +16,11 @@
 #include <sstream>
 #include <thread>
 
+namespace AutoMatch
+{
+    std::function<void(int, int, const std::string&)> RestoreProgress;
+}
+
 namespace
 {
     using AutoMatch::Result;
@@ -259,8 +264,13 @@ namespace
     void Restore(CameraFleet& controller, const std::vector<std::string>& names,
                  const std::map<std::string, CameraSettings>& before)
     {
+        const int total = static_cast<int>(names.size());
+        int done = 0;
+        if (AutoMatch::RestoreProgress) AutoMatch::RestoreProgress(0, total, "");
         for (const auto& name : names)
         {
+            ++done;
+            if (AutoMatch::RestoreProgress) AutoMatch::RestoreProgress(done, total, name);
             const CameraContext* ctx = Find(controller, name);
             if (!ctx)
                 continue;

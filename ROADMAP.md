@@ -2221,6 +2221,11 @@ Objetivo: profissionalizar o equipamento — menos travamentos, gargalos e queda
      segundo clique no seletor fecha o menu; `STILLPOINT_FAKE_RIG_DEMO=1` + 235 câmeras simula o caso extremo
      (200 ligadas, 20 desligadas, 35 novas). Cenário rig_profile com 41 verificações (inclui o caminho 1). AINDA NÃO: perfil sem projeto
      aberto (liberado pelo dono em 18h53); a feature de perguntar ao fim de cada etapa (ver abaixo).
+     **ANDAMENTO (2026-12-01, protótipo P1 aprovado com mudanças):** evento `workProgress` (read, apply, write,
+     restore; no máximo a cada 100 ms) → círculo girando e "feitas/total" no lugar do indicador do alto, sem texto,
+     dica com o resumo; no Camera settings o mesmo ao lado do título (W1), linhas não lidas apagadas; Live view vira o
+     ícone L1 na janela estreita (fit-5; o "N cameras ready" curto passou a fit-6); a volta das câmeras ao cancelar
+     o Match automatically (e no modo revisão) conta "N of M cameras restored". `STILLPOINT_FAKE_SLOW_SETTINGS=ms`.
      **ANOTADO PARA O FIM (pedido do dono, 21h58):** ao terminar uma mudança no Camera settings, na ordem das câmeras
      ou no Align cameras, o programa pergunta se salva essa mudança no Rig profile em uso; decidir com o dono o que
      fazer quando não há perfil em uso ou nenhum perfil existe.

@@ -63,6 +63,9 @@ namespace AutoMatch
     };
     // Nome da proporção de uma foto (3:2, 4:3, 16:9, 1:1), a mais perto de largura/altura
     std::string RatioName(int width, int height);
+    // Andamento da volta das configurações (cancelar, modo revisão): câmeras feitas, total e a da vez.
+    // Quem chama liga isto para mostrar na tela (pedido do dono, 2026-12-01)
+    extern std::function<void(int done, int total, const std::string& camera)> RestoreProgress;
 
     // Como o ajuste fino de um modelo mexe na foto, medido pelo app (2 fotos de teste nos
     // extremos) e guardado no computador: sentido de cada eixo (1 = + âmbar / + verde,

@@ -3507,6 +3507,40 @@ def scenario_align_tools(t, name, photos):
         t.restart_app()
 
 
+
+def scenario_work_progress(t, name, photos):
+    """Operações longas com muitas câmeras (P1 + W1, 2026-12-01): círculo e feitas/total no alto e no Camera settings."""
+    t.dismiss()
+    t.env["STILLPOINT_FAKE_CAMERAS"] = "40"
+    t.env["STILLPOINT_FAKE_SLOW_SETTINGS"] = "60"
+    try:
+        t.restart_app()
+        t.dismiss()
+        time.sleep(4)
+        t.dismiss()
+        shown = lambda id_: not t.js("(id) => document.getElementById(id).classList.contains('hidden')", id_)
+        t.js("() => window.readCameraSettings()")
+        t.wait(lambda: shown("workStatus"), 10)
+        d = t.js("() => [document.querySelector('#workStatus .work-count').textContent, document.getElementById('status').classList.contains('hidden'), document.getElementById('workStatus').dataset.itip]")
+        check(t, "work progress: reading many cameras shows the spinning circle and done/total in place of the status, with a summary in the tip",
+              "/40" in d[0] and d[1] and d[2].startswith("Reading the settings of each camera."), d)
+        t.wait(lambda: not shown("workStatus"), 20)
+        check(t, "... when it ends, the status comes back", not shown("workStatus") and shown("status"))
+        t.js("() => document.getElementById('camSettingsBtn').click()")
+        t.wait(lambda: shown("csWork"), 10)
+        unread = t.js("() => document.querySelectorAll('#csBody tr.cs-unread').length")
+        check(t, "... in Camera settings the same indicator sits next to the title and the cameras not read yet are faded", shown("csWork"), unread)
+        t.wait(lambda: not shown("csWork"), 20)
+        t.page.keyboard.press("Escape"); time.sleep(0.5)
+        t.page.set_viewport_size({"width": 760, "height": 800}); time.sleep(1)
+        icon = t.js("() => [getComputedStyle(document.querySelector('#liveBtn .lv-icon')).display, getComputedStyle(document.querySelector('#liveBtn .lv-full')).display]")
+        check(t, "... in a narrow window Live view shows only its icon", icon == ["block", "none"], icon)
+    finally:
+        t.page.set_viewport_size({"width": 1440, "height": 900})
+        t.env.pop("STILLPOINT_FAKE_SLOW_SETTINGS", None)
+        t.restart_app()
+        t.dismiss()
+
 def scenario_rig_profile(t, name, photos):
     line("\n== 31. Rig profiles: camera order, camera settings and alignment saved under a name, outside the projects")
     rig_file = os.path.join(t.project, "stillpoint-rig.json")
@@ -4006,7 +4040,7 @@ def main():
                 only = os.environ.get("STILLPOINT_TEST_ONLY", "")  # para depurar: só os cenários com este nome
                 for sc in [x for x in (scenario_cleared, scenario_delete_edit_undo, scenario_photo_delete_restore,
                            scenario_remove_from_collection, scenario_delete_session, scenario_cancel, scenario_rapid_in_lightroom, scenario_crop_before_lightroom,
-                           scenario_export_edit, scenario_export_trash, scenario_lightroom_crop, scenario_undo_own_item, scenario_orientation, scenario_selection_kept, scenario_align_undo, scenario_flip, scenario_photoshop, scenario_rig_state, scenario_align_marks, scenario_align_cameras, scenario_camera_tags, scenario_guided_aim, scenario_live_many, scenario_custom_drag, scenario_align_gone, scenario_align_uneven, scenario_align_tools, scenario_align_drag, scenario_align_entry, scenario_resolution, scenario_rig_profile) if any(o in x.__name__ for o in only.split(","))]:  # vários, separados por vírgula
+                           scenario_export_edit, scenario_export_trash, scenario_lightroom_crop, scenario_undo_own_item, scenario_orientation, scenario_selection_kept, scenario_align_undo, scenario_flip, scenario_photoshop, scenario_rig_state, scenario_align_marks, scenario_align_cameras, scenario_camera_tags, scenario_guided_aim, scenario_live_many, scenario_custom_drag, scenario_align_gone, scenario_align_uneven, scenario_align_tools, scenario_align_drag, scenario_align_entry, scenario_resolution, scenario_rig_profile, scenario_work_progress) if any(o in x.__name__ for o in only.split(","))]:  # vários, separados por vírgula
                     try:
                         sc(t, name, photos)
                     except Exception:  # noqa: BLE001

@@ -493,6 +493,14 @@ namespace
     // Disparo único silencioso também vale (uma foto).
     bool IsSingleShot(long long drive) { return drive == 0x00 || drive == 0x06 || drive == 0x13; }
 
+    // Andamento das operações longas com muitas câmeras (ler, aplicar, mudar em todas, voltar): a página mostra um
+    // círculo girando e "feitas/total" no indicador do alto e no Camera settings (protótipo P1, aprovado 2026-12-01)
+    std::function<void(const char* what, int done, int total, const std::string& camera)> g_workProgress;
+    void WorkProgress(const char* what, int done, int total, const std::string& camera)
+    {
+        if (g_workProgress) g_workProgress(what, done, total, camera);
+    }
+
     // Configurações de todas as câmeras conectadas, na ordem do app
     std::vector<CameraSettings> ReadAllSettings(CameraFleet& controller)
     {
@@ -503,8 +511,13 @@ namespace
         std::sort(ordered.begin(), ordered.end(),
             [](const CameraContext* a, const CameraContext* b) { return a->orderPrefix < b->orderPrefix; });
         std::vector<CameraSettings> all;
+        const int total = static_cast<int>(ordered.size());
+        WorkProgress("read", 0, total, "");
         for (const CameraContext* cam : ordered)
+        {
             all.push_back(controller.ReadSettings(*cam));
+            WorkProgress("read", static_cast<int>(all.size()), total, cam->shortName);
+        }
         return all;
     }
 
@@ -1507,6 +1520,16 @@ namespace
             rigSave();
         };
         rigAfterTask = [&] { std::lock_guard<std::mutex> lock(rigMutex); rigNoteOrder(); };
+        // Andamento para a página: no máximo a cada 100 ms (com 200 câmeras seriam 200 mensagens), mais o começo e o fim
+        g_workProgress = [&](const char* what, int done, int total, const std::string& camera)
+        {
+            static auto last = std::chrono::steady_clock::now();
+            const auto now = std::chrono::steady_clock::now();
+            if (done > 0 && done < total && now - last < std::chrono::milliseconds(100)) return;
+            last = now;
+            listener.Emit(Json("workProgress").Add("what", std::string(what)).Add("done", done).Add("total", total).Add("camera", camera));
+        };
+        AutoMatch::RestoreProgress = [&](int done, int total, const std::string& camera) { WorkProgress("restore", done, total, camera); };
         g_onSettingsRead = [&](const std::vector<CameraSettings>& all)
         {
             std::lock_guard<std::mutex> lock(rigMutex);
@@ -4717,6 +4740,9 @@ namespace
                 }
                 std::vector<std::string> errors;
                 std::set<std::string> touched;
+                const int total = write ? static_cast<int>(asked.diffs.size()) : 0;
+                int done = 0;
+                if (write) WorkProgress("apply", 0, total, "");
                 if (write)
                     for (const std::string& key : Rig::Keys())  // na ordem certa (balanço de branco antes da temperatura...)
                         for (const Rig::Diff& d : asked.diffs)
@@ -4729,6 +4755,7 @@ namespace
                                 if (controller.WriteSetting(cam, key, mode == "revert" ? d.now.value : d.want.value, error)) touched.insert(d.serial);
                                 else errors.push_back(cam.shortName + " · " + Rig::KeyName(key) + ": " + error);
                             }
+                            WorkProgress("apply", ++done, total, d.name);
                         }
                 auto all = ReadAllSettings(controller);
                 EnsureSingleShot(controller, all, singleShotWarned);
@@ -4778,10 +4805,15 @@ namespace
                     return;
                 }
                 std::vector<std::string> errors;
+                int total = 0, done = 0;
+                for (const auto& cam : controller.GetCameras())
+                    if (cam.sessionOpen && (target == "*" || cam.shortName == target)) ++total;
+                if (target == "*") WorkProgress("write", 0, total, "");
                 for (const auto& cam : controller.GetCameras())
                 {
                     if (!cam.sessionOpen || (target != "*" && cam.shortName != target))
                         continue;
+                    if (target == "*") WorkProgress("write", ++done, total, cam.shortName);
                     if (target == "*" && !controller.ReadSettings(cam).adjustable)
                         continue;
                     std::string error;

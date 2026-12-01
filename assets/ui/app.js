@@ -188,6 +188,53 @@
     ui.status.className = "status status-" + (kind || "idle");
   }
 
+  // Andamento das operações longas com muitas câmeras (protótipo P1, aprovado em 2026-12-01): um círculo girando e
+  // "feitas/total" no lugar do indicador do alto e no título do Camera settings (W1); o fundo enche conforme anda; a
+  // caixa de dica resume o que está acontecendo. Só aparece se a operação passar de meio segundo.
+  const work = { what: "", done: 0, total: 0, camera: "", since: 0, shown: false, timer: 0 };
+  const WORK_TEXT = {
+    read: ["Reading the settings of each camera.", "cameras read"],
+    apply: ["Applying the profile settings to the cameras.", "changes done"],
+    write: ["Changing the setting on every camera.", "cameras done"],
+    restore: ["Putting the camera settings back as they were.", "cameras restored"],
+  };
+  function workTip() {
+    const t = WORK_TEXT[work.what] || ["Working with the cameras.", "done"];
+    const left = work.done > 0 && work.done < work.total ? Math.round((Date.now() - work.since) / work.done * (work.total - work.done) / 1000) : 0;
+    return t[0] + "\n" + work.done + " of " + work.total + " " + t[1] + (work.camera ? " · now " + work.camera : "") + (left >= 2 ? " · about " + left + " seconds left" : "") + "."
+      + (work.what === "read" && $("camSettingsOverlay") && !$("camSettingsOverlay").classList.contains("hidden") ? "\nThe faded rows are not read yet." : "");
+  }
+  function workRender() {
+    const on = work.shown;
+    ui.status.classList.toggle("hidden", on);
+    ["workStatus", "csWork"].forEach((id) => {
+      const b = $(id);
+      if (!b) return;
+      b.classList.toggle("hidden", !on);
+      if (!on) return;
+      b.querySelector(".work-count").textContent = work.done + "/" + work.total;
+      b.querySelector(".work-fill").style.width = (work.total ? work.done / work.total * 100 : 0) + "%";
+      b.dataset.itip = workTip();
+      try { if (itipOn === b) itip.textContent = b.dataset.itip; } catch (e) {}  // (a caixa aberta acompanha)
+    });
+    // Camera settings: as câmeras ainda não lidas ficam apagadas
+    const reading = on && work.what === "read";
+    document.querySelectorAll("#csBody tr[data-cam]").forEach((tr, i) => tr.classList.toggle("cs-unread", reading && i >= work.done));
+  }
+  function workProgress(e) {
+    if (!e.total || e.total < 2) return;
+    if (e.done <= 0 || e.what !== work.what || !work.since) { work.since = Date.now(); }
+    Object.assign(work, { what: e.what, done: e.done, total: e.total, camera: e.camera || "" });
+    if (e.done >= e.total) {
+      clearTimeout(work.timer); work.timer = 0;
+      work.since = 0;
+      if (work.shown) { work.shown = false; workRender(); }
+      return;
+    }
+    if (work.shown) { workRender(); return; }
+    if (!work.timer) work.timer = setTimeout(() => { work.timer = 0; if (work.since && work.done < work.total) { work.shown = true; workRender(); } }, 500);
+  }
+
   function stillSearching() {
     return Date.now() - startedAt < SEARCH_GRACE_MS;
   }
@@ -3334,7 +3381,7 @@
     if (!g || !g.total) { bar.style.width = "0"; line.textContent = ""; return; }
     bar.style.width = (g.done / g.total * 100) + "%";
     const left = g.done > 0 && g.done < g.total ? Math.round((Date.now() - g.since) / g.done * (g.total - g.done) / 1000) : 0;
-    line.innerHTML = "<b>" + g.done + " of " + g.total + "</b> " + (g.total === 1 ? "photo" : "photos") + (left >= 2 ? " · about " + left + " seconds left" : "");
+    line.innerHTML = "<b>" + g.done + " of " + g.total + "</b> " + (g.unit || (g.total === 1 ? "photo" : "photos")) + (left >= 2 ? " · about " + left + " seconds left" : "");
   }
   function alWaitShow() {
     const finding = al.busy;
@@ -3344,10 +3391,12 @@
       finding ? "Finding the marks" : csTest.wait && csTest.wait.title || "Taking a photo with each camera", finding ? al.progress : csTest.wait);
   }
   // O andamento das fotos do Test shot (também o do Fire e do Fire again do Align cameras)
-  function csWaitSet(title, done, total) {
+  function csWaitSet(title, done, total, unit) {
     if (!csTest.capturing) return;
     const w = csTest.wait || (csTest.wait = { title: "", done: 0, total: 0, since: 0 });
     w.title = title;
+    // Outra contagem (as fotos, depois a volta das câmeras): o tempo que falta recomeça
+    if ((unit || "") !== (w.unit || "")) { w.unit = unit || ""; w.since = 0; w.done = 0; w.total = 0; }
     if (total) { if (!w.since) w.since = Date.now(); w.done = done; w.total = total; }
     waitFill($("csWaitTitle"), $("csWaitBar"), $("csWaitLine"), w.title, w);
     if (al.open && al.firing && !al.busy) alWaitShow();
@@ -9561,6 +9610,12 @@
   const handlers = {
     // Etapa 20: fotos que entraram no Lightroom Classic (ou saíram com "Done editing")
     adobeEditing(e) { setAdobeEditing(e.sessions); },
+    workProgress(e) {
+      workProgress(e);
+      // Volta das configurações no Match automatically (cancelar ou modo revisão): a contagem na tela de espera
+      if (e.what === "restore" && csTest.capturing)
+        csWaitSet(csTest.cancelling ? "Cancelling" : "Putting the cameras back as they were", e.done, e.total, "cameras restored");
+    },
     busy(e) {
       busy = e.busy;
       busyAction = e.busy ? e.action : "";
@@ -11582,6 +11637,7 @@
 
     camSettings.forEach((c) => {
       const tr = document.createElement("tr");
+      tr.dataset.cam = c.camera;
       const name = el("td", "name", pad(c.order) + " " + c.camera);
       // Etiquetas ao lado do nome. Foco (só leitura): MF verde; AF âmbar com o aviso. Avisos em âmbar: aparece o
       // primeiro e, havendo mais, um contador ("+3") que abre a lista inteira (decisão do dono, 2026-11-17, opção B).
@@ -15457,7 +15513,7 @@
   // (1 tamanho da lixeira, 2 números do projeto, 3 versão do app, 4 texto do "Update", 5 só o número
   // de câmeras)
   const topbar = document.querySelector(".topbar");
-  const FIT_STEPS = 5;  // 5: "30 cameras ready" vira só "30"
+  const FIT_STEPS = 6;  // 5: Live view vira só o ícone; 6: "30 cameras ready" vira só "30"
   let fitting = false, fitQueued = false;
   function fitTopbar() {
     fitQueued = false;

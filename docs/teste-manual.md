@@ -3168,3 +3168,13 @@ menos pixels: 1200 px de largura contra 1800 das outras).
 - [ ] Projeto antigo, com rig próprio e sem perfil: depois do aviso do projeto (se houver), aparece **This project
       keeps its own rig** com **Not now** e **Save as a rig profile…** (o nome sugerido é o do projeto).
 
+
+## 89. Andamento com muitas câmeras (2026-12-01, câmeras simuladas servem)
+
+Rodar com `STILLPOINT_FAKE_CAMERAS=120` e `STILLPOINT_FAKE_SLOW_SETTINGS=60` (cada leitura e mudança de uma câmera simulada demora 60 ms).
+
+- [ ] Abrir **Camera settings**: no alto à direita da janela, ao lado do título, um círculo girando e "feitas/total"; o fundo enche; as linhas ainda não lidas ficam apagadas; o mouse em cima mostra o resumo na caixa de dica.
+- [ ] Fechar a janela e mudar algo que leia todas as câmeras: o indicador do alto (onde fica "120 cameras ready") vira o círculo com "feitas/total"; ao terminar volta ao normal.
+- [ ] Mudar um valor em **All cameras**, carregar um Rig profile com **Apply the profile settings**: o mesmo indicador.
+- [ ] **Match automatically** e **Cancel** no meio: a tela de espera mostra **Cancelling** com "N of 120 cameras restored" e a barra andando.
+- [ ] Janela estreita: o **Live view** vira só o ícone de monitor com play.

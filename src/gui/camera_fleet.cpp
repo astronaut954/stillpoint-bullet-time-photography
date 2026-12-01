@@ -526,10 +526,21 @@ bool CameraFleet::WaitReply(Worker& w, const std::string& name, std::vector<std:
     }
 }
 
+// STILLPOINT_FAKE_SLOW_SETTINGS=ms (só simulação): cada leitura e cada mudança de configuração de uma câmera
+// simulada demora esse tempo, para ver o indicador de andamento com muitas câmeras
+static void FakeSettingsDelay()
+{
+    static const int ms = [] { const char* v = std::getenv("STILLPOINT_FAKE_SLOW_SETTINGS"); return v ? std::atoi(v) : 0; }();
+    if (ms > 0) std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+}
+
 CameraSettings CameraFleet::ReadSettings(const CameraContext& camera)
 {
     if (camera.fake)
+    {
+        FakeSettingsDelay();
         return CameraSettingsCanon::Read(camera);
+    }
     CameraSettings s;
     s.camera = camera.shortName;
     s.model = camera.modelName;
@@ -558,7 +569,10 @@ CameraSettings CameraFleet::ReadSettings(const CameraContext& camera)
 bool CameraFleet::WriteSetting(const CameraContext& camera, const std::string& key, long long value, std::string& error)
 {
     if (camera.fake)
+    {
+        FakeSettingsDelay();
         return CameraSettingsCanon::Write(camera, key, value, error);
+    }
     Worker* w = WorkerFor(camera.shortName);
     if (!w)
     {
