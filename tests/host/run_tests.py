@@ -3810,7 +3810,11 @@ def scenario_rig_profile(t, name, photos):
     t.dismiss()
     t.wait(lambda: len(rig().get("cameras", [])) >= 4, 20)
     check(t, "... when that camera connects again the program recognises it again", any(c.get("name") == "T7_2" for c in rig().get("cameras", [])), rig().get("cameras"))
-    # Segundo clique no seletor fecha o menu (pedido do dono, 2026-12-01)
+    # Segundo clique no seletor fecha o menu (pedido do dono, 2026-12-01). (A janela das câmeras pode chegar um pouco
+    # depois de religar: fecha antes de clicar)
+    t.wait(lambda: t.dialog_title(), 4)
+    t.dismiss()
+    t.wait(lambda: t.js("() => document.getElementById('dialogOverlay').classList.contains('hidden')"), 10)
     t.page.click("#rigProfileBtn")
     t.wait(lambda: t.js("() => !!document.querySelector('.rig-profile-menu')"), 5)
     t.page.click("#rigProfileBtn")
