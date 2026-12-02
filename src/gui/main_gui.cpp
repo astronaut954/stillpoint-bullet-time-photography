@@ -4681,7 +4681,10 @@ namespace
                 }
                 // (caminho 1: com um perfil em uso, a janela também aparece quando só mudaram as câmeras ligadas:
                 // as do perfil que não estão, ou as novas; pedido do dono, 2026-11-28)
-                const bool camerasChanged = !RigProfile::InUse(rigFolder).empty() && (!check.missing.empty() || !check.fresh.empty());
+                // Só com novidade: câmera que falta ou nova que ainda não foi dita. Sem isso, cada conferência depois do OK
+                // perguntava de novo pelas mesmas câmeras, e com muitas câmeras o programa ficava em loop (lia todas,
+                // perguntava, OK, lia de novo...; vídeo do dono, 2026-12-01)
+                const bool camerasChanged = !RigProfile::InUse(rigFolder).empty() && news;
                 if (!check.diffs.empty() || camerasChanged)
                 {
                     rigAsked = check;
