@@ -514,7 +514,10 @@ namespace
     // Configurações de todas as câmeras conectadas, na ordem do app. reuseMs > 0: se a última leitura tem menos que
     // isso, das mesmas câmeras e sem mudança pedida desde então, serve ela (com 100+ câmeras cada leitura demora; a
     // conferência do rig e o Keep liam tudo de novo logo depois da leitura da entrada; pedido do dono, 2026-12-02)
-    std::vector<CameraSettings> ReadAllSettings(CameraFleet& controller, int reuseMs = 0)
+    // cancel/notRead: a leitura do Camera settings pode ser cancelada (X1, 2026-12-02); as câmeras que faltavam vão
+    // para notRead e a leitura incompleta não fica guardada
+    std::vector<CameraSettings> ReadAllSettings(CameraFleet& controller, int reuseMs = 0, const std::atomic<bool>* cancel = nullptr,
+                                                std::vector<std::string>* notRead = nullptr)
     {
         std::vector<const CameraContext*> ordered;
         for (const auto& cam : controller.GetCameras())
@@ -547,8 +550,18 @@ namespace
         WorkProgress("read", 0, total, "");
         for (const CameraContext* cam : ordered)
         {
+            if (cancel && cancel->load())
+            {
+                if (notRead) notRead->push_back(cam->shortName);
+                continue;
+            }
             all.push_back(controller.ReadSettings(*cam));
             WorkProgress("read", static_cast<int>(all.size()), total, cam->shortName);
+        }
+        if (static_cast<int>(all.size()) < total)
+        {
+            WorkProgress("read", total, total, "");  // (fim: o indicador some)
+            return all;
         }
         g_lastReading.cameras = key;
         g_lastReading.writes = writesBefore;
@@ -714,12 +727,24 @@ namespace
     std::function<void(const std::vector<CameraSettings>&)> g_onSettingsRead;
 
     // Lê tudo uma vez, confere o disparo único e manda para a página
-    void EmitCameraSettings(CameraFleet& controller, GuiListener& listener, std::map<std::string, bool>& warned)
+    void EmitCameraSettings(CameraFleet& controller, GuiListener& listener, std::map<std::string, bool>& warned,
+                            const std::atomic<bool>* cancel = nullptr)
     {
-        auto all = ReadAllSettings(controller);
+        std::vector<std::string> notRead;
+        auto all = ReadAllSettings(controller, 0, cancel, &notRead);
         EnsureSingleShot(controller, all, warned);
-        if (g_onSettingsRead) g_onSettingsRead(all);
-        listener.Emit(Json("cameraSettings").Raw("cameras", CameraSettingsJson(controller, all)));
+        if (notRead.empty() && g_onSettingsRead) g_onSettingsRead(all);  // (leitura incompleta não muda o rig)
+        std::string list = CameraSettingsJson(controller, all);
+        // As câmeras que a leitura cancelada não alcançou: a página mostra "Not read" e um traço no lugar dos valores (U2)
+        for (const auto& name : notRead)
+            for (const auto& cam : controller.GetCameras())
+                if (cam.shortName == name)
+                {
+                    const std::string item = Json("camera").Add("camera", name).Add("model", cam.modelName).Add("order", cam.orderPrefix)
+                        .Add("adjustable", false).Add("notRead", true).Raw("settings", "{}").Str();
+                    list = list.substr(0, list.size() - 1) + (list.size() > 2 ? "," : "") + item + "]";
+                }
+        listener.Emit(Json("cameraSettings").Raw("cameras", list).Add("notRead", static_cast<int>(notRead.size())));
     }
 
     Json CamerasSnapshot(CameraFleet& controller)
@@ -4351,13 +4376,21 @@ namespace
         // Um pedido de leitura por vez: com muitas câmeras uma leitura demora mais que os 3 s da releitura do Camera
         // settings, e os pedidos se acumulavam na fila (lia sem parar; pedido do dono, 2026-12-02)
         static std::atomic<bool> settingsReadQueued{false};
+        static std::atomic<bool> settingsReadCancel{false};
+        // cancelSettingsRead(): o Cancel ao lado do indicador do Camera settings (X1, 2026-12-02)
+        window.bind("cancelSettingsRead", [&](const std::string&) -> std::string
+        {
+            settingsReadCancel = true;
+            return "null";
+        });
         window.bind("readCameraSettings", [&](const std::string&) -> std::string
         {
             if (settingsReadQueued.exchange(true)) return "null";
             cameras.Post([&]
             {
+                settingsReadCancel = false;
                 if (!busy && !controller.HasPendingConnections())
-                    EmitCameraSettings(controller, listener, singleShotWarned);
+                    EmitCameraSettings(controller, listener, singleShotWarned, &settingsReadCancel);
                 settingsReadQueued = false;
             });
             return "null";
@@ -5237,6 +5270,16 @@ namespace
 
         // takeOrderPhotos(espera de download): uma foto de cada câmera, sem som,
         // guardada à parte (não vira sessão)
+        // cancelOrderPhotos(): o Cancel do Reorder by photo enquanto tira e recebe as fotos para também as câmeras
+        // (antes só fechava a janela; retorno do dono, 2026-12-02)
+        static std::atomic<bool> orderCancel{false};
+        window.bind("cancelOrderPhotos", [&](const std::string&) -> std::string
+        {
+            orderCancel = true;
+            fakeCancel = true;
+            controller.RequestCancel();
+            return "null";
+        });
         window.bind("takeOrderPhotos", [&](const std::string& request) -> std::string
         {
             const auto values = ParseIntArgs(request);
@@ -5250,6 +5293,7 @@ namespace
                 if (cameraConnecting())
                     return;
                 orderStore.DeleteAll();
+                orderCancel = false;
                 EnsureSingleShot(controller, singleShotWarned);  // uma foto por câmera
                 const std::string previous = controller.GetOutputFolder();
                 controller.SetOutputFolder(orderStore.Root().string());
@@ -5258,6 +5302,12 @@ namespace
                 else
                     controller.RunSequence(settings);
                 controller.SetOutputFolder(previous);
+                if (orderCancel)
+                {
+                    orderStore.DeleteAll();  // cancelado: as fotos que chegaram não servem
+                    orderCancel = false;
+                    return;
+                }
                 if (debugMode)
                 {
                     const auto sessions = orderStore.ListSessions();

@@ -2899,3 +2899,15 @@ html.kbd-focus .rig-profile-menu :focus { outline-offset: -2px; }
 .rig-miss-row .rig-miss-one { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); border: 1px solid var(--noct-danger); background: transparent; color: var(--noct-danger); font: 700 10px var(--noct-font-mono); letter-spacing: .1em; text-transform: uppercase; padding: 4px 8px; cursor: pointer; opacity: 1; }
 .rig-miss-row .rig-miss-one:hover { background: rgba(var(--noct-danger-rgb), .12); }
 .rig-miss-sep { list-style: none; height: 1px; background: var(--noct-border); margin: 6px 0 10px; }
+/* Rig profile: botão desligado não reage ao mouse (retorno do dono, 2026-12-02) */
+.rig-profile-menu .rig-prof-act:disabled:hover { color: var(--noct-primary); border-color: var(--noct-border); background: transparent; }
+/* Camera settings: Cancel da leitura ao lado do indicador (X1) e as câmeras não lidas (U2), 2026-12-02 */
+.cs-head #csReadCancel { flex: none; padding: 6px 12px; font-size: 11px; }
+.cs-head #csReadCancel.hidden, .cs-head #csNotRead.hidden { display: none; }
+.cs-head #csNotRead { margin: 0 0 0 auto; padding: 6px 10px; font-weight: 400; letter-spacing: .14em; cursor: help; }
+#csBody tr.not-read td.name { color: var(--noct-text-dim); }
+#csBody tr.not-read td.name small { opacity: .6; }
+#csBody tr.not-read .cs-not-read { margin: 0 0 0 10px; vertical-align: 2px; cursor: help; }
+#csBody tr.not-read td.cs-dash { color: var(--noct-text-dim); font: 13px var(--noct-font-mono); }
+/* Lendo as câmeras: o que mexe com as câmeras fica bloqueado até terminar (decisão do dono, 2026-12-02) */
+body.cams-reading :is(#camSettingsBtn, #orderBtn, #alignBtn, #shootBtn, #liveBtn, #rigProfileBtn) { opacity: .4; pointer-events: none; }  /* (sem reagir ao mouse) */

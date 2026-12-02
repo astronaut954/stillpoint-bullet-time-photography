@@ -204,8 +204,23 @@
     return t[0] + "\n" + work.done + " of " + work.total + " " + t[1] + (work.camera ? " · now " + work.camera : "") + (left >= 2 ? " · about " + left + " seconds left" : "") + "."
       + (work.what === "read" && $("camSettingsOverlay") && !$("camSettingsOverlay").classList.contains("hidden") ? "\nThe faded rows are not read yet." : "");
   }
+  // Enquanto o programa lê as câmeras (fora do Camera settings), o que mostra, usa ou muda as câmeras fica bloqueado
+  // até a leitura terminar: Camera settings, Reorder by photo, Align cameras, It's bullet time, Live view e Rig profile
+  // (decisão do dono, 2026-12-02)
+  const CAMS_LOCKED = ["camSettingsBtn", "orderBtn", "alignBtn", "shootBtn", "liveBtn", "rigProfileBtn"];
+  function camsReadingLock() {
+    return work.shown && work.what === "read" && $("camSettingsOverlay").classList.contains("hidden");
+  }
+  document.addEventListener("click", (e) => {
+    if (!camsReadingLock()) return;
+    const hit = CAMS_LOCKED.some((id) => { const b = $(id); return b && b.contains(e.target); });
+    if (!hit) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
   function workRender() {
     const on = work.shown;
+    document.body.classList.toggle("cams-reading", camsReadingLock());
     ui.status.classList.toggle("hidden", on);
     ["workStatus", "csWork"].forEach((id) => {
       const b = $(id);
@@ -217,8 +232,11 @@
       b.dataset.itip = workTip();
       try { if (itipOn === b) itip.textContent = b.dataset.itip; } catch (e) {}  // (a caixa aberta acompanha)
     });
-    // Camera settings: as câmeras ainda não lidas ficam apagadas
+    // Camera settings: as câmeras ainda não lidas ficam apagadas; Cancel ao lado do indicador (X1, 2026-12-02)
     const reading = on && work.what === "read";
+    const rc = $("csReadCancel");
+    if (rc) { rc.classList.toggle("hidden", !reading); if (!reading) rc.disabled = false; }
+    if (reading) { const nr = $("csNotRead"); if (nr) nr.classList.add("hidden"); }
     document.querySelectorAll("#csBody tr[data-cam]").forEach((tr, i) => tr.classList.toggle("cs-unread", reading && i >= work.done));
   }
   let csReadAsked = false;
@@ -4592,6 +4610,7 @@
       applyCameraOrder(names, "Camera order from photos");
       log("Camera order updated from photos", "ok");
     }
+    if (order.capturing) { window.cancelOrderPhotos(); log("Reorder by photo cancelled: the cameras stopped", "tech"); }
     order.open = false;
     order.capturing = false;
     ui.orderOverlay.classList.add("hidden");
@@ -10047,6 +10066,14 @@
     // Configurações das câmeras (lidas quando as câmeras mudam ou depois de uma mudança)
     cameraSettings(e) {
       csReadState(false);
+      // Leitura cancelada: quantas câmeras ficaram sem ler, no alto da janela (U2, 2026-12-02)
+      const nr = $("csNotRead");
+      if (nr) {
+        const n = e.notRead || 0, total = (e.cameras || []).length;
+        nr.classList.toggle("hidden", !n);
+        nr.textContent = n + " not read";
+        nr.dataset.itip = "Reading stopped: " + n + " of " + total + " cameras were not read, so their values are not shown. Read again reads every camera.";
+      }
       const next = e.cameras || [];
       const same = JSON.stringify(next) === JSON.stringify(camSettings);
       camSettings = next;
@@ -11675,8 +11702,20 @@
       ["zoom changed", "moved", "low battery", "card almost full", "lens cap on", "overheating", "firmware old", "clock not set"].slice(0, c.testTags || 0)
         .forEach((t) => tags.push({ text: t, warn: true, title: "Test tag (STILLPOINT_FAKE_TAGS): not a real warning." }));
       csNameTags(name, tags);
+      if (c.notRead) {
+        const nt = el("span", "cs-tag diff cs-not-read", "Not read");
+        nt.dataset.itip = "Reading stopped before this camera, so its values are not shown. Read again reads it.";
+        name.appendChild(nt);
+      }
       name.appendChild(el("small", "", c.model + (c.mode ? " · " + c.mode : "")));
       tr.appendChild(name);
+      // Câmera que a leitura cancelada não alcançou: um traço no lugar de cada valor, sem controles (U2)
+      if (c.notRead) {
+        tr.className = "not-read";
+        CS_COLS.forEach(() => tr.appendChild(el("td", "cs-dash", "—")));
+        table.appendChild(tr);
+        return;
+      }
       if (!c.adjustable) {
         tr.className = "locked";
         const msg = el("td", "msg", "⚠  " + (c.reason || "Settings can only be changed on the camera."));
@@ -12942,13 +12981,22 @@
     csStickAllRow();
     requestAnimationFrame(csSnapBody);
     setTimeout(csSnapBody, 260);  // depois da animação de entrada da janela
-    window.readCameraSettings();
+    // Com mais de 20 câmeras abre com a leitura que já foi feita (a da entrada); Read again lê de novo. Até 20, lê
+    // sempre ao abrir (decisão do dono, 2026-12-02)
+    const conn = cameras.filter((c) => c.connected).length;
+    const have = camSettings.filter((c) => !c.notRead).length;
+    if (conn <= CS_POLL_MAX || have < conn) window.readCameraSettings();
     clearInterval(csPoll);
     csPoll = setInterval(csPollTick, 3000);
   });
   $("csTest").addEventListener("click", () => csTakeTest());
   $("csDone").addEventListener("click", closeCamSettings);
   // Read again fica desligado enquanto as câmeras estão sendo lidas (pedido do dono, 2026-12-02)
+  $("csReadCancel").addEventListener("click", () => {
+    $("csReadCancel").disabled = true;
+    window.cancelSettingsRead();
+    log("Camera settings: reading cancelled", "tech");
+  });
   $("csRead").addEventListener("click", () => {
     csReadState(true);
     window.readCameraSettings();
@@ -14949,7 +14997,7 @@
   // Folha de teste do lenticular direto da tela principal (sem abrir a janela de salvar)
   $("pitchBtn").innerHTML = icon("lens", 15);
   $("pitchBtn").addEventListener("click", () => openPitchTest(null));
-  window.liveShootRequest = () => { if (!ui.shootBtn.disabled && !(busy && busyAction === "shoot")) ui.shootBtn.click(); };
+  window.liveShootRequest = () => { if (!camsReadingLock() && !ui.shootBtn.disabled && !(busy && busyAction === "shoot")) ui.shootBtn.click(); };
   window.liveCancelRequest = () => cancelShoot();
   // Som do disparo (contagem, "it's bullet time", bip dos grupos): ajuste do app, guardado em
   // settings.txt (live=); o botão da barra de cima e o das janelas Live mudam o mesmo valor

@@ -3184,3 +3184,11 @@ Rodar com `STILLPOINT_FAKE_CAMERAS=120` e `STILLPOINT_FAKE_SLOW_SETTINGS=60` (ca
 - [ ] Com 120 câmeras simuladas (`STILLPOINT_FAKE_SLOW_SETTINGS=60`) e um Rig profile com outra ordem: ao entrar, uma leitura só antes da janela **The cameras changed since...**; depois do **OK**, nenhuma.
 - [ ] **Camera settings** com mais de 20 câmeras: lê ao abrir e no **Read again**; não relê sozinho. Com até 20, relê a cada 3 s como antes.
 - [ ] Projeto com várias sessões de proporções misturadas: a Activity mostra uma linha só ("N sessions have mixed ratios."); com **Show technical details**, uma linha por sessão, com o nome dela.
+
+## 91. Cancel da leitura, bloqueio enquanto lê, Reorder by photo (2026-12-02)
+
+- [ ] Ao entrar com muitas câmeras: enquanto o círculo do alto gira, Camera settings, Reorder by photo, Align cameras, It's bullet time, Live view e o seletor do Rig profile ficam apagados e não respondem; liberam quando a leitura acaba.
+- [ ] Camera settings com mais de 20 câmeras: abre com a leitura feita (sem ler de novo); até 20, lê ao abrir.
+- [ ] **Read again** e, durante a leitura, **Cancel** ao lado do indicador (X1): as câmeras não lidas ficam com **NOT READ** e um traço no lugar dos valores (U2); no alto, "N not read" com a dica; **Read again** lê todas e tira as marcas.
+- [ ] **Reorder by photo** e **Cancel** enquanto tira as fotos: as câmeras param (não ficam recebendo fotos).
+- [ ] Menu do Rig profile: o **Save** desligado não muda de cor com o mouse.
