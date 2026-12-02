@@ -2924,6 +2924,8 @@ def scenario_align_gone(t, name, photos):
         # (depois de um cenário com 200 câmeras o aviso "The rig is not the one of this project" lista todas e cobre a foto)
         t.js("() => document.querySelectorAll('.toast').forEach((e) => e.remove())")
         box = t.page.locator("#csAlignMain .ma-row > .al-photo").bounding_box()
+        if not box:
+            line("DEBUG align_gone: " + str(t.js("() => [document.getElementById('dialogOverlay').classList.contains('hidden') ? '' : document.getElementById('dialogTitle').textContent, document.querySelector('#csAlignMain') ? document.querySelector('#csAlignMain').innerHTML.slice(0, 600) : 'no main', [...document.querySelectorAll('.toast')].map(x => x.textContent).join('|')]")))
         for k in range(3):
             t.page.mouse.click(box["x"] + centers[k][0] * box["width"], box["y"] + centers[k][1] * box["height"])
             time.sleep(0.25)
@@ -3540,6 +3542,12 @@ def scenario_work_progress(t, name, photos):
         # Com mais de 20 câmeras a janela não relê sozinha (decisão C, 2026-12-02)
         time.sleep(8)
         check(t, "... with more than 20 cameras the window does not read again by itself", not shown("csWork"))
+        t.js("() => document.getElementById('csRead').click()")
+        t.wait(lambda: shown("csWork"), 10)
+        off = t.js("() => document.getElementById('csRead').disabled")
+        t.wait(lambda: not shown("csWork"), 20)
+        time.sleep(0.5)
+        check(t, "... 'Read again' is off while the cameras are being read, and on again after", off and not t.js("() => document.getElementById('csRead').disabled"), off)
         t.page.keyboard.press("Escape"); time.sleep(0.5)
         mixed = t.js("() => [...document.querySelectorAll('#logList li')].map(li => [li.className, li.textContent]).filter(x => /Mixed ratios|mixed ratios/.test(x[1]))")
         plain = [m for m in mixed if "tech" not in m[0]]

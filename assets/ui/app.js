@@ -221,10 +221,18 @@
     const reading = on && work.what === "read";
     document.querySelectorAll("#csBody tr[data-cam]").forEach((tr, i) => tr.classList.toggle("cs-unread", reading && i >= work.done));
   }
+  let csReadAsked = false;
+  function csReadState(asked) {
+    if (asked !== undefined) csReadAsked = asked;
+    const b = $("csRead");
+    if (b) b.disabled = csReadAsked || (work.what === "read" && !!work.since);
+  }
   function workProgress(e) {
     if (!e.total || e.total < 2) return;
     if (e.done <= 0 || e.what !== work.what || !work.since) { work.since = Date.now(); }
     Object.assign(work, { what: e.what, done: e.done, total: e.total, camera: e.camera || "" });
+    if (e.what === "read" && e.done >= e.total) csReadAsked = false;
+    if (e.what === "read") setTimeout(() => csReadState(), 0);
     if (e.done >= e.total) {
       clearTimeout(work.timer); work.timer = 0;
       work.since = 0;
@@ -10038,6 +10046,7 @@
     stats(e) { renderStats(e); },
     // Configurações das câmeras (lidas quando as câmeras mudam ou depois de uma mudança)
     cameraSettings(e) {
+      csReadState(false);
       const next = e.cameras || [];
       const same = JSON.stringify(next) === JSON.stringify(camSettings);
       camSettings = next;
@@ -12939,7 +12948,13 @@
   });
   $("csTest").addEventListener("click", () => csTakeTest());
   $("csDone").addEventListener("click", closeCamSettings);
-  $("csRead").addEventListener("click", () => window.readCameraSettings());
+  // Read again fica desligado enquanto as câmeras estão sendo lidas (pedido do dono, 2026-12-02)
+  $("csRead").addEventListener("click", () => {
+    csReadState(true);
+    window.readCameraSettings();
+    // (se o programa estava ocupado e não leu, o botão volta)
+    setTimeout(() => { if (csReadAsked && !(work.what === "read" && work.since)) csReadState(false); }, 3000);
+  });
   $("csCopy").addEventListener("change", (e) => { if (e.target.value) copyFromCamera(e.target.value); });
   appSelect($("csCopy"));
 
