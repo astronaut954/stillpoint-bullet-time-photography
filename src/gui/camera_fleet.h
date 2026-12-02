@@ -61,6 +61,8 @@ public:
     // --- Configurações (o que CameraSettingsCanon fazia; simuladas continuam lá) ---
     CameraSettings ReadSettings(const CameraContext& camera);
     bool WriteSetting(const CameraContext& camera, const std::string& key, long long value, std::string& error);
+    // Quantas mudanças de configuração já foram pedidas (quem guarda uma leitura sabe se ela ficou velha)
+    unsigned SettingsWrites() const { return settingsWrites.load(); }
 
     // --- Imagem ao vivo (etapa 21, parte 6b) ---
     // Liga a imagem ao vivo dessa câmera: o processo dela passa a gravar cada quadro (JPEG) em `file`.
@@ -85,6 +87,7 @@ public:
     }
 
 private:
+    std::atomic<unsigned> settingsWrites{0};
     struct Worker
     {
         std::unique_ptr<Platform::ChildProcess> process;

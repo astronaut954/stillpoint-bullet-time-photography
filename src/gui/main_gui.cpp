@@ -501,8 +501,20 @@ namespace
         if (g_workProgress) g_workProgress(what, done, total, camera);
     }
 
-    // Configurações de todas as câmeras conectadas, na ordem do app
-    std::vector<CameraSettings> ReadAllSettings(CameraFleet& controller)
+    // A última leitura de todas as câmeras: quais câmeras, quantas mudanças já tinham sido pedidas e quando
+    struct SettingsReading
+    {
+        std::string cameras;
+        unsigned writes = 0;
+        std::chrono::steady_clock::time_point at;
+        std::map<std::string, CameraSettings> byCamera;
+    };
+    SettingsReading g_lastReading;
+
+    // Configurações de todas as câmeras conectadas, na ordem do app. reuseMs > 0: se a última leitura tem menos que
+    // isso, das mesmas câmeras e sem mudança pedida desde então, serve ela (com 100+ câmeras cada leitura demora; a
+    // conferência do rig e o Keep liam tudo de novo logo depois da leitura da entrada; pedido do dono, 2026-12-02)
+    std::vector<CameraSettings> ReadAllSettings(CameraFleet& controller, int reuseMs = 0)
     {
         std::vector<const CameraContext*> ordered;
         for (const auto& cam : controller.GetCameras())
@@ -510,6 +522,22 @@ namespace
                 ordered.push_back(&cam);
         std::sort(ordered.begin(), ordered.end(),
             [](const CameraContext* a, const CameraContext* b) { return a->orderPrefix < b->orderPrefix; });
+        std::string key;
+        for (const CameraContext* cam : ordered) key += cam->shortName + "@" + cam->portName + ";";
+        const auto now = std::chrono::steady_clock::now();
+        if (reuseMs > 0 && key == g_lastReading.cameras && controller.SettingsWrites() == g_lastReading.writes
+            && now - g_lastReading.at < std::chrono::milliseconds(reuseMs))
+        {
+            std::vector<CameraSettings> again;
+            for (const CameraContext* cam : ordered)
+            {
+                const auto it = g_lastReading.byCamera.find(cam->shortName);
+                if (it == g_lastReading.byCamera.end()) { again.clear(); break; }
+                again.push_back(it->second);
+            }
+            if (again.size() == ordered.size()) return again;
+        }
+        const unsigned writesBefore = controller.SettingsWrites();
         std::vector<CameraSettings> all;
         const int total = static_cast<int>(ordered.size());
         WorkProgress("read", 0, total, "");
@@ -518,6 +546,11 @@ namespace
             all.push_back(controller.ReadSettings(*cam));
             WorkProgress("read", static_cast<int>(all.size()), total, cam->shortName);
         }
+        g_lastReading.cameras = key;
+        g_lastReading.writes = writesBefore;
+        g_lastReading.at = std::chrono::steady_clock::now();
+        g_lastReading.byCamera.clear();
+        for (const auto& s : all) g_lastReading.byCamera[s.camera] = s;
         return all;
     }
 
@@ -4311,13 +4344,17 @@ namespace
         });
 
         // readCameraSettings(): lê de novo as configurações de todas as câmeras
+        // Um pedido de leitura por vez: com muitas câmeras uma leitura demora mais que os 3 s da releitura do Camera
+        // settings, e os pedidos se acumulavam na fila (lia sem parar; pedido do dono, 2026-12-02)
+        static std::atomic<bool> settingsReadQueued{false};
         window.bind("readCameraSettings", [&](const std::string&) -> std::string
         {
+            if (settingsReadQueued.exchange(true)) return "null";
             cameras.Post([&]
             {
-                if (busy || controller.HasPendingConnections())
-                    return;
-                EmitCameraSettings(controller, listener, singleShotWarned);
+                if (!busy && !controller.HasPendingConnections())
+                    EmitCameraSettings(controller, listener, singleShotWarned);
+                settingsReadQueued = false;
             });
             return "null";
         });
@@ -4579,7 +4616,7 @@ namespace
                     controller.SetCameraOrder(names);
                     listener.Emit(CamerasSnapshot(controller));
                 }
-                auto all = ReadAllSettings(controller);
+                auto all = ReadAllSettings(controller, 60000);
                 std::lock_guard<std::mutex> lock(rigMutex);
                 if (rigFolder.empty()) return;
                 rigOrderApplied = true;
@@ -4760,7 +4797,8 @@ namespace
                             }
                             WorkProgress("apply", ++done, total, d.name);
                         }
-                auto all = ReadAllSettings(controller);
+                // (Keep não muda nada: serve a leitura da conferência; com mudança, a contagem de mudanças obriga a ler)
+                auto all = ReadAllSettings(controller, 60000);
                 EnsureSingleShot(controller, all, singleShotWarned);
                 {
                     std::lock_guard<std::mutex> lock(rigMutex);

@@ -568,6 +568,7 @@ CameraSettings CameraFleet::ReadSettings(const CameraContext& camera)
 
 bool CameraFleet::WriteSetting(const CameraContext& camera, const std::string& key, long long value, std::string& error)
 {
+    ++settingsWrites;
     if (camera.fake)
     {
         FakeSettingsDelay();
