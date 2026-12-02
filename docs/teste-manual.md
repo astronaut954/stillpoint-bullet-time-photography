@@ -3178,3 +3178,9 @@ Rodar com `STILLPOINT_FAKE_CAMERAS=120` e `STILLPOINT_FAKE_SLOW_SETTINGS=60` (ca
 - [ ] Mudar um valor em **All cameras**, carregar um Rig profile com **Apply the profile settings**: o mesmo indicador.
 - [ ] **Match automatically** e **Cancel** no meio: a tela de espera mostra **Cancelling** com "N of 120 cameras restored" e a barra andando.
 - [ ] Janela estreita: o **Live view** vira só o ícone de monitor com play.
+
+## 90. Leituras com muitas câmeras e avisos Mixed ratios (2026-12-02)
+
+- [ ] Com 120 câmeras simuladas (`STILLPOINT_FAKE_SLOW_SETTINGS=60`) e um Rig profile com outra ordem: ao entrar, uma leitura só antes da janela **The cameras changed since...**; depois do **OK**, nenhuma.
+- [ ] **Camera settings** com mais de 20 câmeras: lê ao abrir e no **Read again**; não relê sozinho. Com até 20, relê a cada 3 s como antes.
+- [ ] Projeto com várias sessões de proporções misturadas: a Activity mostra uma linha só ("N sessions have mixed ratios."); com **Show technical details**, uma linha por sessão, com o nome dela.

@@ -2221,6 +2221,10 @@ Objetivo: profissionalizar o equipamento — menos travamentos, gargalos e queda
      segundo clique no seletor fecha o menu; `STILLPOINT_FAKE_RIG_DEMO=1` + 235 câmeras simula o caso extremo
      (200 ligadas, 20 desligadas, 35 novas). Cenário rig_profile com 41 verificações (inclui o caminho 1). AINDA NÃO: perfil sem projeto
      aberto (liberado pelo dono em 18h53); a feature de perguntar ao fim de cada etapa (ver abaixo).
+     **LEITURAS E AVISOS (2026-12-02, decisões do dono):** a conferência do rig e o Keep usam a leitura recente
+     (mesmas câmeras, sem mudança pedida, menos de 1 min; a ordem não conta); um pedido de leitura por vez; o Camera
+     settings só relê sozinho com até 20 câmeras (C); Mixed ratios: uma linha geral na Activity e uma por sessão em
+     Show technical details (B + A). Regra geral do dono: descrição geral na Activity, detalhe em Show technical details.
      **ANDAMENTO (2026-12-01, protótipo P1 aprovado com mudanças):** evento `workProgress` (read, apply, write,
      restore; no máximo a cada 100 ms) → círculo girando e "feitas/total" no lugar do indicador do alto, sem texto,
      dica com o resumo; no Camera settings o mesmo ao lado do título (W1), linhas não lidas apagadas; Live view vira o

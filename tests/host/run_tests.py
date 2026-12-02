@@ -3537,7 +3537,14 @@ def scenario_work_progress(t, name, photos):
         unread = t.js("() => document.querySelectorAll('#csBody tr.cs-unread').length")
         check(t, "... in Camera settings the same indicator sits next to the title and the cameras not read yet are faded", shown("csWork"), unread)
         t.wait(lambda: not shown("csWork"), 20)
+        # Com mais de 20 câmeras a janela não relê sozinha (decisão C, 2026-12-02)
+        time.sleep(8)
+        check(t, "... with more than 20 cameras the window does not read again by itself", not shown("csWork"))
         t.page.keyboard.press("Escape"); time.sleep(0.5)
+        mixed = t.js("() => [...document.querySelectorAll('#logList li')].map(li => [li.className, li.textContent]).filter(x => /Mixed ratios|mixed ratios/.test(x[1]))")
+        plain = [m for m in mixed if "tech" not in m[0]]
+        check(t, "... the mixed ratios warnings make one line in the Activity; each session is in the technical details",
+              len(plain) <= 1 and all(("session" in m[1]) for m in mixed), mixed)
         t.page.set_viewport_size({"width": 760, "height": 800}); time.sleep(1)
         icon = t.js("() => [getComputedStyle(document.querySelector('#liveBtn .lv-icon')).display, getComputedStyle(document.querySelector('#liveBtn .lv-full')).display]")
         check(t, "... in a narrow window Live view shows only its icon", icon == ["block", "none"], icon)

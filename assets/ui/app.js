@@ -2241,6 +2241,21 @@
   const ratioPending = {};       // sessão → Promise da medida em andamento
   let ratioWarned = {};          // sessão → assinatura já avisada (só em memória: ao reabrir o app avisa de novo)
   const ratioLogged = new Set(); // sessões já anotadas na Activity neste uso do app
+  // Activity (decisão do dono, 2026-12-02): uma linha só com quantas sessões têm proporções misturadas; cada sessão,
+  // com o nome e as câmeras, fica em Show technical details (regra: descrição geral na Activity, detalhe nos técnicos)
+  const ratioBatch = [];
+  let ratioBatchTimer = 0;
+  function ratioLogSoon(session, info) {
+    ratioBatch.push(session.name);
+    log("Mixed ratios in session " + sessionTitle(session) + ": " + ratioText(info, session), "tech");
+    clearTimeout(ratioBatchTimer);
+    ratioBatchTimer = setTimeout(() => {
+      const n = ratioBatch.length;
+      const one = n === 1 ? sessions.find((s) => s.name === ratioBatch[0]) : null;
+      ratioBatch.length = 0;
+      log(one ? "Mixed ratios in session " + sessionTitle(one) + "." : n + " sessions have mixed ratios.", "warn", "Open Camera settings to match the cameras, or crop on export.");
+    }, 800);
+  }
   let sessionCrop = {};          // sessão → proporção escolhida para o Export ("Crop on export")
   try { sessionCrop = JSON.parse(localStorage.getItem("stillpoint.sessionCrop") || "{}") || {}; } catch (e) {}
   function saveSessionCrop() { try { localStorage.setItem("stillpoint.sessionCrop", JSON.stringify(sessionCrop)); } catch (e) {} }
@@ -2284,7 +2299,7 @@
       RATIO_ORDER.forEach((t) => { keepTurned[t] = groups.length ? Math.round(groups.reduce((sum, g) => sum + 1 / ((RATIOS[found[g]] || 1) * RATIOS[t]), 0) / groups.length * 100) : 100; });
       const info = { key, done: true, byGroup: found, counts, present, common, marked, keep, keepTurned, natural, suggest, mixed: present.length > 1 };
       ratioInfo[session.name] = info;
-      if (info.mixed && !ratioLogged.has(session.name)) { ratioLogged.add(session.name); log("Mixed ratios: " + ratioText(info, session), "warn", "Open Camera settings to match the cameras, or crop on export."); }
+      if (info.mixed && !ratioLogged.has(session.name)) { ratioLogged.add(session.name); ratioLogSoon(session, info); }
       // Na tela: miniaturas, cabeçalho e lista
       if (currentSession && currentSession.name === session.name) { sessionGallery.refreshMarks(); if (!playTimer) sessionHead(session); }
       renderSessionListSoon();
@@ -12880,9 +12895,13 @@
   }
   // Com a janela aberta, lê as câmeras de novo a cada 3 s (mudanças feitas na própria
   // câmera aparecem sozinhas). Não lê durante fotos, mudanças ou com o app ocupado.
+  const CS_POLL_MAX = 20;
   function csPollTick() {
     if ($("camSettingsOverlay").classList.contains("hidden")) return;
     if (busy || csTest.capturing || csPending.size || !cameras.some((c) => c.connected)) return;
+    // Com mais de 20 câmeras não relê sozinho: cada releitura pergunta tudo a todas e a janela ficava lendo o tempo
+    // todo; lê ao abrir e no Read again (decisão C do dono, 2026-12-02)
+    if (cameras.filter((c) => c.connected).length > CS_POLL_MAX) return;
     window.readCameraSettings();
   }
 
