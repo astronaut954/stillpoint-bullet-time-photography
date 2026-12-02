@@ -522,8 +522,12 @@ namespace
                 ordered.push_back(&cam);
         std::sort(ordered.begin(), ordered.end(),
             [](const CameraContext* a, const CameraContext* b) { return a->orderPrefix < b->orderPrefix; });
+        // (quais câmeras, sem a ordem: a conferência do rig muda a ordem logo antes de ler)
+        std::vector<std::string> ids;
+        for (const CameraContext* cam : ordered) ids.push_back(cam->shortName + "@" + cam->portName + ";");
+        std::sort(ids.begin(), ids.end());
         std::string key;
-        for (const CameraContext* cam : ordered) key += cam->shortName + "@" + cam->portName + ";";
+        for (const auto& id : ids) key += id;
         const auto now = std::chrono::steady_clock::now();
         if (reuseMs > 0 && key == g_lastReading.cameras && controller.SettingsWrites() == g_lastReading.writes
             && now - g_lastReading.at < std::chrono::milliseconds(reuseMs))
