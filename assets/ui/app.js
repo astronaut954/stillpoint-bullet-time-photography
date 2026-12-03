@@ -10159,7 +10159,8 @@
         const wasIncomplete = !!mainNotRead;
         mainNotRead = n;
         const nrs = $("notReadStatus");
-        nrs.textContent = n + " not read";
+        // Uma etiqueta só, em âmbar, contando as lidas (V3, decisão do dono, 2026-12-03)
+        nrs.textContent = (total - n) + " of " + total + " cameras read";
         nrs.dataset.itip = "Reading stopped: " + n + " of " + total + " cameras were not read. Camera settings shows them as not read, and the rig profile check waits for a full reading (Read again in Camera settings).";
         workRender();
         // Leitura completa depois de uma cancelada: agora a conferência do Rig profile pode acontecer

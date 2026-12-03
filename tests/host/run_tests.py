@@ -3555,8 +3555,8 @@ def scenario_work_progress(t, name, photos):
         t.page.click("#workCancel")
         t.wait(lambda: not t.js("() => document.getElementById('notReadStatus').classList.contains('hidden')"), 10)
         m = t.js("() => [document.getElementById('notReadStatus').textContent, document.body.classList.contains('cams-reading'), document.getElementById('status').classList.contains('hidden'), document.getElementById('workCancel').classList.contains('hidden')]")
-        check(t, "... Cancel next to the top indicator stops the reading: 'N not read' takes its place and the areas unlock",
-              m[0].endswith(" not read") and not m[1] and m[2] and m[3], m)
+        check(t, "... Cancel next to the top indicator stops the reading: 'N of M cameras read' (amber) takes its place and the areas unlock",
+              re.match(r"\d+ of 40 cameras read$", m[0]) is not None and not m[1] and m[2] and m[3], m)
         t.js("() => window.readCameraSettings()")
         t.wait(lambda: t.js("() => document.getElementById('notReadStatus').classList.contains('hidden') && !document.getElementById('status').classList.contains('hidden')"), 20)
         check(t, "... a full reading afterwards brings the status back", not t.js("() => document.getElementById('status').classList.contains('hidden')"))

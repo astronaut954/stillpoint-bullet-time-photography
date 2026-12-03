@@ -2929,4 +2929,4 @@ body.cams-reading #cameraList button { opacity: .4; }
 /* Tela principal: Cancel da leitura ao lado do indicador (M1) e "N not read" no lugar dele (2026-12-03) */
 #workCancel { flex: none; padding: 6px 12px; font-size: 11px; position: relative; z-index: 7; }
 #workCancel.hidden, #notReadStatus.hidden { display: none; }
-#notReadStatus { align-self: center; padding: 7px 12px; letter-spacing: .14em; font-weight: 400; cursor: help; white-space: nowrap; }
+#notReadStatus { cursor: help; white-space: nowrap; }  /* (a etiqueta de estado, em âmbar: V3) */
