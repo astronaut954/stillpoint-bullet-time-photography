@@ -3192,3 +3192,6 @@ Rodar com `STILLPOINT_FAKE_CAMERAS=120` e `STILLPOINT_FAKE_SLOW_SETTINGS=60` (ca
 - [ ] **Read again** e, durante a leitura, **Cancel** ao lado do indicador (X1): as câmeras não lidas ficam com **NOT READ** e um traço no lugar dos valores (U2); no alto, "N not read" com a dica; **Read again** lê todas e tira as marcas.
 - [ ] **Reorder by photo** e **Cancel** enquanto tira as fotos: as câmeras param (não ficam recebendo fotos).
 - [ ] Menu do Rig profile: o **Save** desligado não muda de cor com o mouse.
+- [ ] (2026-12-03) Mouse sobre uma área apagada enquanto lê: a caixa de dica diz "Reading the cameras. This is available when the reading ends.".
+- [ ] (2026-12-03) Com marcas **NOT READ**, clicar em **Read again**: as marcas saem na hora.
+- [ ] (2026-12-03) **Reorder by photo** → **Cancel** durante "Receiving photos": para de receber.

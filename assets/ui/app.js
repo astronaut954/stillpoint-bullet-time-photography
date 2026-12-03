@@ -218,9 +218,30 @@
     e.preventDefault();
     e.stopImmediatePropagation();
   }, true);
+  // Por cima de cada área bloqueada, uma capa que explica com o mouse em cima (o botão em si não reage)
+  // (pedido do dono, 2026-12-03)
+  function camsLockCovers() {
+    document.querySelectorAll(".cams-lock-cover").forEach((c) => c.remove());
+    if (!camsReadingLock()) return;
+    CAMS_LOCKED.forEach((id) => {
+      const b = $(id);
+      if (!b || !b.offsetParent) return;
+      const r = b.getBoundingClientRect();
+      const c = el("div", "cams-lock-cover");
+      c.dataset.itip = "Reading the cameras. This is available when the reading ends.";
+      Object.assign(c.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
+      document.body.appendChild(c);
+    });
+  }
+  window.addEventListener("resize", () => { if (document.body.classList.contains("cams-reading")) camsLockCovers(); });
   function workRender() {
     const on = work.shown;
-    document.body.classList.toggle("cams-reading", camsReadingLock());
+    const locked = camsReadingLock();
+    if (locked !== document.body.classList.contains("cams-reading")) {
+      document.body.classList.toggle("cams-reading", locked);
+      camsLockCovers();
+      try { if (!locked && itipOn && itipOn.classList.contains("cams-lock-cover")) hideItip(); } catch (e) {}
+    }
     ui.status.classList.toggle("hidden", on);
     ["workStatus", "csWork"].forEach((id) => {
       const b = $(id);
@@ -12998,6 +13019,9 @@
     log("Camera settings: reading cancelled", "tech");
   });
   $("csRead").addEventListener("click", () => {
+    // As marcas Not read saem já no clique: a leitura nova vai tentar todas (retorno do dono, 2026-12-03)
+    document.querySelectorAll("#csBody .cs-not-read").forEach((t) => t.remove());
+    $("csNotRead").classList.add("hidden");
     csReadState(true);
     window.readCameraSettings();
     // (se o programa estava ocupado e não leu, o botão volta)

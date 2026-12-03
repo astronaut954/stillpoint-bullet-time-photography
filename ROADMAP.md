@@ -2848,6 +2848,11 @@ etapas".**
   salvas, sem mexer nos originais. Útil para câmeras que não deixam mudar as configurações pelo
   computador e para outras marcas. Em RAW não tem efeito.
 
+- **ÚLTIMA FEATURE: sistema próprio do Stillpoint nas câmeras (anotado pelo dono em 2026-12-03).** Desenvolver um
+  software autoral do Stillpoint que se instala nas próprias câmeras (Canon, Sony, Nikon, entre outras): um sistema
+  operacional próprio, com maior compatibilidade com o programa. Fica por último, depois de todas as outras. Não
+  começado; nada decidido sobre como.
+
 - **Vários SDKs da Canon ao mesmo tempo:** descartado. Os SDKs antigos não rodam em
   64 bits / Apple Silicon e versões diferentes não convivem no mesmo programa.
 

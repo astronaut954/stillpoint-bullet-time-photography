@@ -2911,3 +2911,4 @@ html.kbd-focus .rig-profile-menu :focus { outline-offset: -2px; }
 #csBody tr.not-read td.cs-dash { color: var(--noct-text-dim); font: 13px var(--noct-font-mono); }
 /* Lendo as câmeras: o que mexe com as câmeras fica bloqueado até terminar (decisão do dono, 2026-12-02) */
 body.cams-reading :is(#camSettingsBtn, #orderBtn, #alignBtn, #shootBtn, #liveBtn, #rigProfileBtn) { opacity: .4; pointer-events: none; }  /* (sem reagir ao mouse) */
+.cams-lock-cover { position: fixed; z-index: 6; background: transparent; cursor: default; }

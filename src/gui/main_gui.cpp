@@ -2134,9 +2134,11 @@ namespace
                     for (const auto& line : refusedLines)
                         out << line << "\n";
                 }
-                // "Download": depois dos disparos, para não atrasar os tempos do plano
-                for (int i = 0; i < done; ++i)
+                // "Download": depois dos disparos, para não atrasar os tempos do plano. O Cancel para aqui também
+                // (Reorder by photo seguia recebendo as fotos; retorno do dono, 2026-12-03)
+                for (int i = 0; i < done && completed; ++i)
                 {
+                    if (fakeCancel) { completed = false; break; }
                     std::this_thread::sleep_for(std::chrono::milliseconds(120));
                     listener.OnDownloadProgress(i + 1, static_cast<int>(plan.size()));
                 }
