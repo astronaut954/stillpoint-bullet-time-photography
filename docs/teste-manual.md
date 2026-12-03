@@ -3200,3 +3200,8 @@ Rodar com `STILLPOINT_FAKE_CAMERAS=120` e `STILLPOINT_FAKE_SLOW_SETTINGS=60` (ca
 - [ ] (2026-12-03) Enquanto lê, os botões da lista Cameras (Remove, Remove all, Identify, mover) não respondem.
 - [ ] (2026-12-03) **Reorder by photo** → **Cancel** logo no começo (antes de disparar): não dispara.
 - [ ] (2026-12-03, substitui o aviso da primeira ação) Camera settings lendo: só **Cancel** e **Done** respondem. Depois de um Cancel com câmeras não lidas: só **Read again** e **Done**. **Done** com câmeras não lidas abre "Not every camera was read" (**Read again** em verde, **Continue** fecha).
+
+## 92. Grupos da lista Cameras e Cancel da leitura na entrada (2026-12-03)
+
+- [ ] Grupos no alto da lista Cameras, os dois fechados no começo, com o quadrado da seta (G1): vermelho "In the profile, not connected · N" (com **Remove all** e **Remove** em cada uma) e verde "Connected, not in the profile · N" (sem botão; **NEW** em cada uma, com a dica). O verde some quando o perfil é salvo.
+- [ ] Leitura na entrada: **Cancel** ao lado do círculo do alto (M1). Depois de cancelar, "N NOT READ" no lugar do indicador, com a dica; as áreas liberam; a conferência do Rig profile espera uma leitura completa (**Read again** no Camera settings).

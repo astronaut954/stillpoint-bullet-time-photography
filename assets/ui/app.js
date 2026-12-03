@@ -236,15 +236,27 @@
     });
   }
   window.addEventListener("resize", () => { if (document.body.classList.contains("cams-reading")) camsLockCovers(); });
+  // Cancel da leitura na tela principal, ao lado do indicador (M1, 2026-12-03), e a etiqueta "N not read" no lugar do
+  // indicador depois de cancelar
+  let mainNotRead = 0;
+  $("workCancel").addEventListener("click", () => {
+    $("workCancel").disabled = true;
+    window.cancelSettingsRead();
+    log("Reading of the cameras cancelled", "tech");
+  });
   function workRender() {
     const on = work.shown;
+    const wc = $("workCancel");
+    if (wc) { wc.classList.toggle("hidden", !camsReadingLock()); if (wc.classList.contains("hidden")) wc.disabled = false; }
+    const nrs = $("notReadStatus");
+    if (nrs) nrs.classList.toggle("hidden", on || !mainNotRead);
     const locked = camsReadingLock();
     if (locked !== document.body.classList.contains("cams-reading")) {
       document.body.classList.toggle("cams-reading", locked);
       camsLockCovers();
       try { if (!locked && itipOn && itipOn.classList.contains("cams-lock-cover")) hideItip(); } catch (e) {}
     }
-    ui.status.classList.toggle("hidden", on);
+    ui.status.classList.toggle("hidden", on || !!mainNotRead);
     ["workStatus", "csWork"].forEach((id) => {
       const b = $(id);
       if (!b) return;
@@ -1159,7 +1171,7 @@
   // (protótipo T5 / L2, aprovado em 2026-11-28). Remove (de cada uma) e Remove all tiram a câmera do rig: o perfil
   // fica "unsaved"; se ela voltar a ligar, o programa a reconhece de novo (como câmera nova). Entram no ⌘Z (pedido do
   // dono, 2026-12-01).
-  let rigMissOpen = true;
+  let rigMissOpen = false, rigNewOpen = false;  // (os dois grupos começam fechados: decisão do dono, 2026-12-03)
   let renderCamerasTimer = 0;
   function renderCamerasSoon() { clearTimeout(renderCamerasTimer); renderCamerasTimer = setTimeout(renderCameras, 50); }
   function rigMissingNow() {
@@ -1182,30 +1194,69 @@
         redo: forget });
     });
   }
-  function rigMissingGroup() {
-    const miss = rigMissingNow();
-    if (!miss.length) return;
-    const head = el("li", "rig-miss-head" + (rigMissOpen ? " open" : ""));
-    const toggle = el("button", "rig-miss-toggle", (rigMissOpen ? "▾ " : "▸ ") + "In the profile, not connected · " + miss.length);
-    toggle.setAttribute("aria-expanded", rigMissOpen ? "true" : "false");
-    toggle.addEventListener("click", () => { rigMissOpen = !rigMissOpen; renderCameras(); });
-    const all = el("button", "rig-miss-all", "Remove all");
-    all.dataset.itip = "Takes these cameras out of the rig. Save the profile to keep it. A camera that connects again is recognised again.";
-    all.addEventListener("click", () => rigMissRemove(rigMissingNow()));
-    head.append(toggle, el("span", "rig-miss-line"), all);
+  // Câmeras ligadas que não estão no perfil em uso (grupo verde, 2026-12-03): só aviso; somem quando o perfil é salvo
+  function rigNewNow() {
+    let d = null;
+    try { d = rigProf.data; } catch (e) { return []; }
+    if (!d || !d.current || !d.profileCameras) return [];
+    const inProfile = new Set(d.profileCameras.map((c) => c.name));
+    return cameras.filter((c) => c.connected && !inProfile.has(c.name));
+  }
+  // Os dois grupos no alto da lista, com o mesmo visual: o quadrado com a seta abre e fecha (protótipo G1, 2026-12-03).
+  // Começam fechados.
+  const RIG_CHEV = (open) => '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" aria-hidden="true">'
+    + (open ? '<path d="M1.5 3 L5 7 L8.5 3"/>' : '<path d="M3 1.5 L7 5 L3 8.5"/>') + "</svg>";
+  function rigGroupHead(kind, text, n, open, onToggle) {
+    const head = el("li", "rig-miss-head rig-group-" + kind + (open ? " open" : ""));
+    const toggle = el("button", "rig-miss-toggle");
+    toggle.innerHTML = '<span class="rig-chev">' + RIG_CHEV(open) + "</span>";
+    toggle.appendChild(document.createTextNode(text + " · " + n));
+    toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    toggle.addEventListener("click", onToggle);
+    head.append(toggle, el("span", "rig-miss-line"));
     ui.cameraList.appendChild(head);
-    if (rigMissOpen)
-      miss.forEach((c) => {
-        const li = el("li", "camera is-disconnected rig-miss-row");
-        li.innerHTML = "<div class='camera-order'>" + pad(c.order) + "</div><div style='min-width:0'><div class='camera-model'><span class='dot dot-disconnected'></span></div><div class='camera-meta'><span></span> · <span class='state-disconnected'>Not connected</span></div></div>";
-        li.querySelector(".camera-model").appendChild(document.createTextNode(c.model || c.name));
-        li.querySelector(".camera-meta span").textContent = c.name;
-        const rm = el("button", "rig-miss-one", "Remove");
-        rm.dataset.itip = "Takes this camera out of the rig. Save the profile to keep it. If it connects again, it is recognised again.";
-        rm.addEventListener("click", () => rigMissRemove([c]));
-        li.appendChild(rm);
-        ui.cameraList.appendChild(li);
-      });
+    return head;
+  }
+  function rigMissingGroup() {
+    const miss = rigMissingNow(), fresh = rigNewNow();
+    if (!miss.length && !fresh.length) return;
+    if (miss.length) {
+      const head = rigGroupHead("miss", "In the profile, not connected", miss.length, rigMissOpen, () => { rigMissOpen = !rigMissOpen; renderCameras(); });
+      const all = el("button", "rig-miss-all", "Remove all");
+      all.dataset.itip = "Takes these cameras out of the rig. Save the profile to keep it. A camera that connects again is recognised again.";
+      all.addEventListener("click", () => rigMissRemove(rigMissingNow()));
+      head.appendChild(all);
+      if (rigMissOpen)
+        miss.forEach((c) => {
+          const li = el("li", "camera is-disconnected rig-miss-row");
+          li.innerHTML = "<div class='camera-order'>" + pad(c.order) + "</div><div style='min-width:0'><div class='camera-model'><span class='dot dot-disconnected'></span></div><div class='camera-meta'><span></span> · <span class='state-disconnected'>Not connected</span></div></div>";
+          li.querySelector(".camera-model").appendChild(document.createTextNode(c.model || c.name));
+          li.querySelector(".camera-meta span").textContent = c.name;
+          const rm = el("button", "rig-miss-one", "Remove");
+          rm.dataset.itip = "Takes this camera out of the rig. Save the profile to keep it. If it connects again, it is recognised again.";
+          rm.addEventListener("click", () => rigMissRemove([c]));
+          li.appendChild(rm);
+          ui.cameraList.appendChild(li);
+        });
+    }
+    if (fresh.length) {
+      let prof = "";
+      try { prof = rigProf.data.current; } catch (e) {}
+      rigGroupHead("new", "Connected, not in the profile", fresh.length, rigNewOpen, () => { rigNewOpen = !rigNewOpen; renderCameras(); });
+      if (rigNewOpen)
+        fresh.forEach((c) => {
+          const li = el("li", "camera rig-new-row");
+          li.innerHTML = "<div class='camera-order'>" + pad(c.order) + "</div><div style='min-width:0'><div class='camera-model'><span class='dot dot-ready'></span></div><div class='camera-meta'><span></span></div></div>";
+          li.querySelector(".camera-model").appendChild(document.createTextNode(c.model || c.name));
+          const meta = li.querySelector(".camera-meta"), nm = meta.querySelector("span");
+          nm.textContent = c.name;
+          const tag = el("span", "cs-tag rig-new-tag", "New");
+          tag.dataset.itip = "Connected, but not in the rig profile \"" + prof + "\". Save the profile to add it.";
+          nm.after(tag);
+          meta.appendChild(document.createTextNode(" · Ready"));
+          ui.cameraList.appendChild(li);
+        });
+    }
     ui.cameraList.appendChild(el("li", "rig-miss-sep"));
   }
   // Lista que rola: espaço entre a barra de rolagem e as câmeras
@@ -10102,7 +10153,18 @@
     cameraSettings(e) {
       clearTimeout(csOneTimer); csOneTimer = 0;
       csReadState(false);
-      // Leitura cancelada: quantas câmeras ficaram sem ler, no alto da janela (U2, 2026-12-02)
+      // Leitura cancelada: no alto da tela principal (M1) e, com o Camera settings aberto, no alto da janela (U2)
+      {
+        const n = e.notRead || 0, total = (e.cameras || []).length;
+        const wasIncomplete = !!mainNotRead;
+        mainNotRead = n;
+        const nrs = $("notReadStatus");
+        nrs.textContent = n + " not read";
+        nrs.dataset.itip = "Reading stopped: " + n + " of " + total + " cameras were not read. Camera settings shows them as not read, and the rig profile check waits for a full reading (Read again in Camera settings).";
+        workRender();
+        // Leitura completa depois de uma cancelada: agora a conferência do Rig profile pode acontecer
+        if (wasIncomplete && !n) { try { rigCheckSoon(500); } catch (err) {} }
+      }
       const nr = $("csNotRead");
       if (nr) {
         const n = e.notRead || 0, total = (e.cameras || []).length;

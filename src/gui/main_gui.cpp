@@ -501,6 +501,11 @@ namespace
         if (g_workProgress) g_workProgress(what, done, total, camera);
     }
 
+    // Cancel da leitura (Camera settings: X1; tela principal: M1, 2026-12-03) e se a última leitura ficou incompleta
+    // (aí a conferência do Rig profile espera uma leitura completa)
+    std::atomic<bool> g_readCancel{false};
+    std::atomic<bool> g_readIncomplete{false};
+
     // A última leitura de todas as câmeras: quais câmeras, quantas mudanças já tinham sido pedidas e quando
     struct SettingsReading
     {
@@ -562,9 +567,11 @@ namespace
         }
         if (static_cast<int>(all.size()) < total)
         {
+            g_readIncomplete = true;
             WorkProgress("read", total, total, "");  // (fim: o indicador some)
             return all;
         }
+        g_readIncomplete = false;
         g_lastReading.cameras = key;
         g_lastReading.writes = writesBefore;
         g_lastReading.at = std::chrono::steady_clock::now();
@@ -1421,7 +1428,8 @@ namespace
             if (connected != settingsCameras)
             {
                 settingsCameras = connected;
-                EmitCameraSettings(controller, listener, singleShotWarned);
+                g_readCancel = false;
+                EmitCameraSettings(controller, listener, singleShotWarned, &g_readCancel);  // (o Cancel da tela principal para aqui)
             }
         });
 
@@ -4389,11 +4397,10 @@ namespace
         // Um pedido de leitura por vez: com muitas câmeras uma leitura demora mais que os 3 s da releitura do Camera
         // settings, e os pedidos se acumulavam na fila (lia sem parar; pedido do dono, 2026-12-02)
         static std::atomic<bool> settingsReadQueued{false};
-        static std::atomic<bool> settingsReadCancel{false};
-        // cancelSettingsRead(): o Cancel ao lado do indicador do Camera settings (X1, 2026-12-02)
+        // cancelSettingsRead(): o Cancel ao lado do indicador do Camera settings (X1) e o da tela principal (M1)
         window.bind("cancelSettingsRead", [&](const std::string&) -> std::string
         {
-            settingsReadCancel = true;
+            g_readCancel = true;
             return "null";
         });
         window.bind("readCameraSettings", [&](const std::string&) -> std::string
@@ -4401,9 +4408,9 @@ namespace
             if (settingsReadQueued.exchange(true)) return "null";
             cameras.Post([&]
             {
-                settingsReadCancel = false;
+                g_readCancel = false;
                 if (!busy && !controller.HasPendingConnections())
-                    EmitCameraSettings(controller, listener, singleShotWarned, &settingsReadCancel);
+                    EmitCameraSettings(controller, listener, singleShotWarned, &g_readCancel);
                 settingsReadQueued = false;
             });
             return "null";
@@ -4623,11 +4630,15 @@ namespace
                     rigCams += (rigCams.size() > 1 ? "," : "") + Json("cam").Add("serial", serial).Add("name", it->second.name).Add("model", it->second.model).Add("order", ++n).Str();
                 }
             }
+            // As câmeras guardadas no perfil em uso (a página mostra as ligadas que não estão nele: grupo verde)
+            std::string profCams = "[";
+            for (const auto& [serial, cam] : cur.state.cameras)
+                profCams += (profCams.size() > 1 ? "," : "") + Json("cam").Add("serial", serial).Add("name", cam.name).Str();
             bool unsaved = false;
             if (!current.empty())
                 for (const char* part : kParts) unsaved = unsaved || RigProfile::PartStatus(part, cur, rigState) == "changed";
             return Json("rigProfiles").Add("hasProject", hasProject).Add("current", current).Add("error", error).Add("blob", blob)
-                .Add("unsaved", unsaved).Add("legacy", hasProject && current.empty() && rigLegacy).Raw("rigCameras", rigCams + "]")
+                .Add("unsaved", unsaved).Add("legacy", hasProject && current.empty() && rigLegacy).Raw("rigCameras", rigCams + "]").Raw("profileCameras", profCams + "]")
                 .Raw("profiles", profiles + "]").Raw("parts", parts + "]").Str();
         });
         // rigCheck(): a página chama quando o Project muda e quando as câmeras ficam prontas. Põe a ordem guardada,
@@ -4638,6 +4649,7 @@ namespace
             cameras.Post([&]
             {
                 if (busy || controller.HasPendingConnections()) { listener.Emit(Json("rigBusy")); return; }
+                if (g_readIncomplete) return;  // leitura cancelada: a conferência espera uma leitura completa (M1)
                 const auto camerasJson = [](const std::vector<Rig::Camera>& list)
                 {
                     std::string out = "[";

@@ -2918,3 +2918,15 @@ body.cams-reading #cameraList button { opacity: .4; }
 /* Camera settings lendo: só Cancel e Done; depois de cancelar com câmeras não lidas: só Read again e Done (2026-12-03) */
 #camSettingsOverlay.cs-reading :is(#csBody, .cs-foot, .cs-actions) :is(button, select, input, label, [role=button]):not(#csReadCancel, #csDone),
 #camSettingsOverlay.cs-partial :is(#csBody, .cs-foot, .cs-actions) :is(button, select, input, label, [role=button]):not(#csRead, #csDone) { opacity: .4; pointer-events: none; }
+/* Grupos da lista Cameras: o mesmo visual para as que faltam (vermelho) e as novas (verde); o quadrado com a seta
+   mostra que abre e fecha (protótipo G1, 2026-12-03) */
+.rig-miss-head .rig-miss-toggle { display: flex; align-items: center; gap: 10px; }
+.rig-miss-head .rig-chev { display: grid; place-items: center; width: 22px; height: 22px; border: 1px solid currentColor; flex: none; }
+.rig-miss-head .rig-miss-toggle:hover .rig-chev { background: color-mix(in srgb, currentColor 14%, transparent); }
+.rig-group-new .rig-miss-toggle { color: var(--noct-primary); }
+.rig-group-new .rig-miss-line { background: var(--noct-primary); }
+.rig-new-row .rig-new-tag { margin-left: 8px; color: var(--noct-primary); border-color: var(--noct-primary); font-size: 10px; padding: 1px 6px; cursor: help; }
+/* Tela principal: Cancel da leitura ao lado do indicador (M1) e "N not read" no lugar dele (2026-12-03) */
+#workCancel { flex: none; padding: 6px 12px; font-size: 11px; position: relative; z-index: 7; }
+#workCancel.hidden, #notReadStatus.hidden { display: none; }
+#notReadStatus { align-self: center; padding: 7px 12px; letter-spacing: .14em; font-weight: 400; cursor: help; white-space: nowrap; }

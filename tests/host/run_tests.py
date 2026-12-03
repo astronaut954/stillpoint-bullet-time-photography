@@ -3549,6 +3549,17 @@ def scenario_work_progress(t, name, photos):
         check(t, "... and the buttons of the Cameras list too", list_locked, list_locked)
         check(t, "... the mouse over a locked area shows that it waits for the reading", tip.startswith("Reading the cameras."), tip)
         check(t, "... when the reading ends the covers go away", not t.js("() => !!document.querySelector('.cams-lock-cover')"))
+        # Cancel da leitura na tela principal (M1): a etiqueta "N not read" fica no lugar do indicador
+        t.js("() => window.readCameraSettings()")
+        t.wait(lambda: not t.js("() => document.getElementById('workCancel').classList.contains('hidden')"), 10)
+        t.page.click("#workCancel")
+        t.wait(lambda: not t.js("() => document.getElementById('notReadStatus').classList.contains('hidden')"), 10)
+        m = t.js("() => [document.getElementById('notReadStatus').textContent, document.body.classList.contains('cams-reading'), document.getElementById('status').classList.contains('hidden'), document.getElementById('workCancel').classList.contains('hidden')]")
+        check(t, "... Cancel next to the top indicator stops the reading: 'N not read' takes its place and the areas unlock",
+              m[0].endswith(" not read") and not m[1] and m[2] and m[3], m)
+        t.js("() => window.readCameraSettings()")
+        t.wait(lambda: t.js("() => document.getElementById('notReadStatus').classList.contains('hidden') && !document.getElementById('status').classList.contains('hidden')"), 20)
+        check(t, "... a full reading afterwards brings the status back", not t.js("() => document.getElementById('status').classList.contains('hidden')"))
         # Com mais de 20 câmeras, abrir o Camera settings não lê de novo: usa a leitura feita
         t.js("() => document.getElementById('camSettingsBtn').click()")
         time.sleep(2)
@@ -3866,10 +3877,14 @@ def scenario_rig_profile(t, name, photos):
     check(t, "... checking again with the same cameras missing does not show the window again", not again, again)
     t.dismiss()
     refresh()
-    t.wait(lambda: t.js("() => !!document.querySelector('.rig-miss-head')"), 10)
+    t.wait(lambda: t.js("() => !!document.querySelector('.rig-group-miss')"), 10)
+    closed = t.js("() => [document.querySelectorAll('li.rig-miss-row').length, document.querySelector('.rig-group-miss .rig-miss-toggle').getAttribute('aria-expanded')]")
+    check(t, "... the group starts closed, with the square arrow to open it (G1)", closed == [0, "false"], closed)
+    t.js("() => document.querySelector('.rig-group-miss .rig-miss-toggle').click()")
+    t.wait(lambda: t.js("() => document.querySelectorAll('li.rig-miss-row').length > 0"), 5)
     grp = t.js("() => [document.querySelector('.rig-miss-head .rig-miss-toggle').textContent, [...document.querySelectorAll('li.rig-miss-row')].map(li => li.textContent.match(/T7_2|SL3_\\d|T7_\\d/)[0]), document.querySelector('#cameraList').firstElementChild.classList.contains('rig-miss-head')]")
     check(t, "... at the top of the camera list, the group of the profile's cameras that are not connected",
-          grp[0].startswith("▾ In the profile, not connected · ") and grp[1][0] == "T7_2" and grp[2], grp)
+          grp[0].startswith("In the profile, not connected · ") and grp[1][0] == "T7_2" and grp[2], grp)
     t.shot("path1-missing-group")
     gone = lambda: not t.js("() => !!document.querySelector('.rig-miss-head')")
     inrig = lambda: any(c["name"] == "T7_2" for c in api("list")["rigCameras"])
@@ -3896,6 +3911,18 @@ def scenario_rig_profile(t, name, photos):
     t.dismiss()
     t.wait(lambda: len(rig().get("cameras", [])) >= 4, 20)
     check(t, "... when that camera connects again the program recognises it again", any(c.get("name") == "T7_2" for c in rig().get("cameras", [])), rig().get("cameras"))
+    # Câmera ligada que não está no perfil: grupo verde, fechado, com NEW em cada uma (G1, 2026-12-03)
+    t.env["STILLPOINT_FAKE_CAMERAS"] = "5"
+    t.restart_app()
+    t.wait(lambda: t.dialog_title(), 15); t.dismiss()
+    t.wait(lambda: t.js("() => !!document.querySelector('.rig-group-new')"), 15)
+    t.js("() => document.querySelector('.rig-group-new .rig-miss-toggle').click()")
+    t.wait(lambda: t.js("() => document.querySelectorAll('li.rig-new-row').length > 0"), 5)
+    g = t.js("() => [document.querySelector('.rig-group-new .rig-miss-toggle').textContent, [...document.querySelectorAll('li.rig-new-row')].map(li => li.querySelector('.camera-meta span').textContent + '|' + li.querySelector('.rig-new-tag').textContent), !!document.querySelector('.rig-group-new .rig-miss-all')]")
+    check(t, "... a connected camera that is not in the profile shows in the green group, with New, and the group has no Remove all",
+          g[0] == "Connected, not in the profile · 1" and len(g[1]) == 1 and g[1][0].endswith("|New") and not g[2], g)
+    t.env["STILLPOINT_FAKE_CAMERAS"] = "4"
+    t.restart_app()
     # Segundo clique no seletor fecha o menu (pedido do dono, 2026-12-01). (A janela das câmeras pode chegar um pouco
     # depois de religar: fecha antes de clicar)
     t.wait(lambda: t.dialog_title(), 4)
