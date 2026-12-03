@@ -213,7 +213,9 @@
   }
   document.addEventListener("click", (e) => {
     if (!camsReadingLock()) return;
-    const hit = CAMS_LOCKED.some((id) => { const b = $(id); return b && b.contains(e.target); });
+    // (e os botões da lista Cameras: Remove, Remove all, Identify, mover... retorno do dono, 2026-12-03)
+    const hit = CAMS_LOCKED.some((id) => { const b = $(id); return b && b.contains(e.target); })
+      || !!(e.target.closest && e.target.closest("#cameraList button, #cameraList [role=button]"));
     if (!hit) return;
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -261,6 +263,7 @@
     document.querySelectorAll("#csBody tr[data-cam]").forEach((tr, i) => tr.classList.toggle("cs-unread", reading && i >= work.done));
   }
   let csReadAsked = false;
+  let csOneTimer = 0, csOneDirty = false;
   function csReadState(asked) {
     if (asked !== undefined) csReadAsked = asked;
     const b = $("csRead");
@@ -9839,7 +9842,7 @@
     sessionCompleted() {},
     sequenceCancelled() {
       ui.countdownOverlay.classList.add("hidden");
-      if (orderCapture() || oneShot()) return;
+      if (orderCapture() || oneShot() || (busy && busyAction === "orderPhotos")) return;  // (Reorder by photo fechado com Cancel)
       shootCancelled = true;
       log("Bullet time cancelled", "warn", "Photos that already arrived stay in the session.");
       ui.progress.textContent = "Cancelled.";
@@ -10085,18 +10088,31 @@
     // Uso do computador (rodapé do Activity): resposta do systemStats()
     stats(e) { renderStats(e); },
     // Configurações das câmeras (lidas quando as câmeras mudam ou depois de uma mudança)
+    // Uma câmera lida no meio da leitura do Camera settings: a linha dela já mostra o que foi lido
+    cameraSettingOne(e) {
+      const c = e.camera;
+      if (!c || !c.camera) return;
+      const i = camSettings.findIndex((x) => x.camera === c.camera);
+      if (i >= 0) camSettings[i] = c; else camSettings.push(c);
+      csOneDirty = true;
+      if ($("camSettingsOverlay").classList.contains("hidden")) return;
+      if (!csOneTimer) csOneTimer = setTimeout(() => { csOneTimer = 0; if (!csTagPop) { renderCamSettings(); workRender(); } }, 300);
+    },
     cameraSettings(e) {
+      clearTimeout(csOneTimer); csOneTimer = 0;
       csReadState(false);
       // Leitura cancelada: quantas câmeras ficaram sem ler, no alto da janela (U2, 2026-12-02)
       const nr = $("csNotRead");
       if (nr) {
         const n = e.notRead || 0, total = (e.cameras || []).length;
         nr.classList.toggle("hidden", !n);
+        if (n) csNotReadAsked = false;
         nr.textContent = n + " not read";
         nr.dataset.itip = "Reading stopped: " + n + " of " + total + " cameras were not read, so their values are not shown. Read again reads every camera.";
       }
       const next = e.cameras || [];
-      const same = JSON.stringify(next) === JSON.stringify(camSettings);
+      const same = !csOneDirty && JSON.stringify(next) === JSON.stringify(camSettings);
+      csOneDirty = false;
       camSettings = next;
       if (same) return;  // releitura sem mudança: nada a redesenhar
       renderCameras();
@@ -11723,7 +11739,7 @@
       ["zoom changed", "moved", "low battery", "card almost full", "lens cap on", "overheating", "firmware old", "clock not set"].slice(0, c.testTags || 0)
         .forEach((t) => tags.push({ text: t, warn: true, title: "Test tag (STILLPOINT_FAKE_TAGS): not a real warning." }));
       csNameTags(name, tags);
-      if (c.notRead) {
+      if (c.notRead && !(work.what === "read" && work.since)) {  // (lendo de novo: sem a marca, só apagada)
         const nt = el("span", "cs-tag diff cs-not-read", "Not read");
         nt.dataset.itip = "Reading stopped before this camera, so its values are not shown. Read again reads it.";
         name.appendChild(nt);
@@ -13013,6 +13029,26 @@
   $("csTest").addEventListener("click", () => csTakeTest());
   $("csDone").addEventListener("click", closeCamSettings);
   // Read again fica desligado enquanto as câmeras estão sendo lidas (pedido do dono, 2026-12-02)
+  // Com câmeras NOT READ, a primeira ação dentro do Camera settings pergunta antes: Read again ou Continue
+  // (pedido do dono, 2026-12-03). Uma vez por leitura incompleta.
+  let csNotReadAsked = false;
+  const csNotReadFree = "#csRead, #csReadCancel, #csDone, #csNotRead, .info-tip, .cs-not-read";
+  ["mousedown", "click", "keydown"].forEach((type) => $("camSettingsOverlay").addEventListener(type, (e) => {
+    if (csNotReadAsked || !camSettings.some((c) => c.notRead)) return;
+    if (type === "keydown" && !["Enter", " ", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+    const t = e.target.closest && e.target.closest("button, select, input, [role=button], .cs-cell, label");
+    if (!t || t.closest(csNotReadFree) || !$("camSettingsOverlay").contains(t) || t.closest("#dialogOverlay")) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (type !== "click" && type !== "keydown") return;
+    csNotReadAsked = true;
+    const n = camSettings.filter((c) => c.notRead).length;
+    dialog("Not every camera was read",
+      plural(n, "camera was", "cameras were") + " not read, so their settings are not shown and may not match the others.", [
+        { label: "Continue" },
+        { label: "Read again", primary: true, onClick: () => $("csRead").click() },
+      ]);
+  }, true));
   $("csReadCancel").addEventListener("click", () => {
     $("csReadCancel").disabled = true;
     window.cancelSettingsRead();

@@ -517,7 +517,8 @@ namespace
     // cancel/notRead: a leitura do Camera settings pode ser cancelada (X1, 2026-12-02); as câmeras que faltavam vão
     // para notRead e a leitura incompleta não fica guardada
     std::vector<CameraSettings> ReadAllSettings(CameraFleet& controller, int reuseMs = 0, const std::atomic<bool>* cancel = nullptr,
-                                                std::vector<std::string>* notRead = nullptr)
+                                                std::vector<std::string>* notRead = nullptr,
+                                                const std::function<void(const CameraSettings&)>& onEach = nullptr)
     {
         std::vector<const CameraContext*> ordered;
         for (const auto& cam : controller.GetCameras())
@@ -556,6 +557,7 @@ namespace
                 continue;
             }
             all.push_back(controller.ReadSettings(*cam));
+            if (onEach) onEach(all.back());
             WorkProgress("read", static_cast<int>(all.size()), total, cam->shortName);
         }
         if (static_cast<int>(all.size()) < total)
@@ -731,7 +733,16 @@ namespace
                             const std::atomic<bool>* cancel = nullptr)
     {
         std::vector<std::string> notRead;
-        auto all = ReadAllSettings(controller, 0, cancel, &notRead);
+        // No Camera settings (leitura que pode ser cancelada), cada câmera lida já vai para a página, que atualiza a
+        // linha dela na hora (retorno do dono, 2026-12-03)
+        std::function<void(const CameraSettings&)> onEach;
+        if (cancel)
+            onEach = [&](const CameraSettings& one)
+            {
+                const std::string list = CameraSettingsJson(controller, { one });
+                listener.Emit(Json("cameraSettingOne").Raw("camera", list.substr(1, list.size() - 2)));
+            };
+        auto all = ReadAllSettings(controller, 0, cancel, &notRead, onEach);
         EnsureSingleShot(controller, all, warned);
         if (notRead.empty() && g_onSettingsRead) g_onSettingsRead(all);  // (leitura incompleta não muda o rig)
         std::string list = CameraSettingsJson(controller, all);
@@ -5297,6 +5308,13 @@ namespace
                 orderStore.DeleteAll();
                 orderCancel = false;
                 EnsureSingleShot(controller, singleShotWarned);  // uma foto por câmera
+                // Cancel enquanto conferia as câmeras (antes de disparar): não dispara. (O disparo começa zerando o
+                // pedido de parar, então um Cancel desse momento se perdia; retorno do dono, 2026-12-03)
+                if (orderCancel)
+                {
+                    orderCancel = false;
+                    return;
+                }
                 const std::string previous = controller.GetOutputFolder();
                 controller.SetOutputFolder(orderStore.Root().string());
                 if (fakeCount)

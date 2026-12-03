@@ -3543,8 +3543,10 @@ def scenario_work_progress(t, name, photos):
         t.page.mouse.move(box["x"] + 20, box["y"] + 10); time.sleep(0.4)
         tip = t.js("() => { const b = document.querySelector('.itip'); return b && !b.classList.contains('hidden') ? b.textContent : ''; }")
         t.page.mouse.move(5, 400)
+        list_locked = t.js("() => { const li = document.querySelector('#cameraList > li'); return !!li && getComputedStyle(li).pointerEvents === 'none'; }")
         t.wait(lambda: not t.js("() => document.body.classList.contains('cams-reading')"), 20)
         check(t, "... while the cameras are read, Camera settings (and the other camera areas) stay locked until it ends", blocked)
+        check(t, "... and the buttons of the Cameras list too", list_locked, list_locked)
         check(t, "... the mouse over a locked area shows that it waits for the reading", tip.startswith("Reading the cameras."), tip)
         check(t, "... when the reading ends the covers go away", not t.js("() => !!document.querySelector('.cams-lock-cover')"))
         # Com mais de 20 câmeras, abrir o Camera settings não lê de novo: usa a leitura feita
@@ -3565,9 +3567,22 @@ def scenario_work_progress(t, name, photos):
         d = t.js("() => [document.getElementById('csNotRead').textContent, document.querySelectorAll('#csBody tr.not-read').length, document.querySelectorAll('#csBody tr.not-read .cs-not-read').length, document.querySelectorAll('#csBody tr.not-read select').length]")
         check(t, "... Cancel stops the reading: the cameras not read show Not read and no values, and the count is at the top",
               d[1] > 0 and d[1] == d[2] and d[3] == 0 and d[0] == str(d[1]) + " not read", d)
+        # A primeira ação com câmeras NOT READ pergunta antes (Read again / Continue), uma vez
+        t.js("() => document.getElementById('csTest').click()")
+        t.wait(lambda: t.dialog_title(), 5)
+        title = t.dialog_title()
+        t.dialog_click("Continue"); time.sleep(0.3)
+        t.js("() => document.getElementById('csTest').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))"); time.sleep(0.3)
+        again = t.dialog_title()
+        check(t, "... with cameras not read, the first action asks first (Read again / Continue), only once", title == "Not every camera was read" and not again, (title, again))
         t.js("() => document.getElementById('csRead').click()")
         gone_tags = t.js("() => document.querySelectorAll('#csBody .cs-not-read').length === 0 && document.getElementById('csNotRead').classList.contains('hidden')")
         check(t, "... a click on Read again takes the Not read marks off at once", gone_tags)
+        # As câmeras lidas já aparecem durante a leitura, e as que faltam não voltam a mostrar Not read
+        t.wait(lambda: shown("csWork"), 10)
+        time.sleep(1.2)
+        mid = t.js("() => [document.querySelectorAll('#csBody tr[data-cam]:not(.not-read)').length, document.querySelectorAll('#csBody .cs-not-read').length]")
+        check(t, "... during the reading, each camera read already shows its settings (no Not read marks meanwhile)", mid[0] >= 2 and mid[1] == 0, mid)
         t.wait(lambda: t.js("() => !document.querySelector('#csBody tr.not-read') && document.getElementById('csNotRead').classList.contains('hidden')"), 30)
         check(t, "... Read again reads every camera and the marks go away", not t.js("() => !!document.querySelector('#csBody tr.not-read')"))
         # Com mais de 20 câmeras a janela não relê sozinha (decisão C, 2026-12-02)

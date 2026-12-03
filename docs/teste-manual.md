@@ -3195,3 +3195,7 @@ Rodar com `STILLPOINT_FAKE_CAMERAS=120` e `STILLPOINT_FAKE_SLOW_SETTINGS=60` (ca
 - [ ] (2026-12-03) Mouse sobre uma área apagada enquanto lê: a caixa de dica diz "Reading the cameras. This is available when the reading ends.".
 - [ ] (2026-12-03) Com marcas **NOT READ**, clicar em **Read again**: as marcas saem na hora.
 - [ ] (2026-12-03) **Reorder by photo** → **Cancel** durante "Receiving photos": para de receber.
+- [ ] (2026-12-03) Com câmeras **NOT READ**, a primeira ação no Camera settings abre "Not every camera was read" com **Read again** (verde) e **Continue**; só uma vez.
+- [ ] (2026-12-03) Durante **Read again**, cada câmera lida já mostra os valores.
+- [ ] (2026-12-03) Enquanto lê, os botões da lista Cameras (Remove, Remove all, Identify, mover) não respondem.
+- [ ] (2026-12-03) **Reorder by photo** → **Cancel** logo no começo (antes de disparar): não dispara.
