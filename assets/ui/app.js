@@ -13405,7 +13405,7 @@
         body.appendChild(tr);
       });
       table.appendChild(body); box.appendChild(table);
-      const legend = el("p", "rig-legend"); legend.append(el("s", "", "on the camera now"), el("span", "proj", "in the profile")); box.appendChild(legend);
+      // (sem a legenda "on the camera now / in the profile": retorno do dono, 2026-12-03)
     }
     const bits = [];
     if (missing.length) bits.push(plural(missing.length, "camera of the profile is", "cameras of the profile are") + " not connected");
