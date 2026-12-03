@@ -2915,3 +2915,6 @@ body.cams-reading :is(#camSettingsBtn, #orderBtn, #alignBtn, #shootBtn, #liveBtn
 /* Lendo: a lista Cameras fica só para ver (rola, mas os botões e o arrastar não respondem), 2026-12-03 */
 body.cams-reading #cameraList > li { pointer-events: none; }
 body.cams-reading #cameraList button { opacity: .4; }
+/* Camera settings lendo: só Cancel e Done; depois de cancelar com câmeras não lidas: só Read again e Done (2026-12-03) */
+#camSettingsOverlay.cs-reading :is(#csBody, .cs-foot, .cs-actions) :is(button, select, input, label, [role=button]):not(#csReadCancel, #csDone),
+#camSettingsOverlay.cs-partial :is(#csBody, .cs-foot, .cs-actions) :is(button, select, input, label, [role=button]):not(#csRead, #csDone) { opacity: .4; pointer-events: none; }

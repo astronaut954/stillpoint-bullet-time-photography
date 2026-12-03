@@ -3199,3 +3199,4 @@ Rodar com `STILLPOINT_FAKE_CAMERAS=120` e `STILLPOINT_FAKE_SLOW_SETTINGS=60` (ca
 - [ ] (2026-12-03) Durante **Read again**, cada câmera lida já mostra os valores.
 - [ ] (2026-12-03) Enquanto lê, os botões da lista Cameras (Remove, Remove all, Identify, mover) não respondem.
 - [ ] (2026-12-03) **Reorder by photo** → **Cancel** logo no começo (antes de disparar): não dispara.
+- [ ] (2026-12-03, substitui o aviso da primeira ação) Camera settings lendo: só **Cancel** e **Done** respondem. Depois de um Cancel com câmeras não lidas: só **Read again** e **Done**. **Done** com câmeras não lidas abre "Not every camera was read" (**Read again** em verde, **Continue** fecha).
