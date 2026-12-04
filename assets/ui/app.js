@@ -1218,6 +1218,7 @@
     return head;
   }
   function rigMissingGroup() {
+    try { rigEquipShow(); } catch (e) {}
     const miss = rigMissingNow(), fresh = rigNewNow();
     if (!miss.length && !fresh.length) return;
     if (miss.length) {
@@ -10252,8 +10253,27 @@
     $("rigProfileName").textContent = open && d.current ? d.current : "No rig profile";
     // (caminho 1: o que mudou nas câmeras e ainda não foi salvo no perfil aparece como "● unsaved"; protótipo T1)
     $("rigProfileState").textContent = open && d.current && d.unsaved ? "● unsaved" : "";
+    rigEquipShow();
     b.dataset.itip = open ? "" : "Open a project to use rig profiles.";
     if (!b.dataset.itip) delete b.dataset.itip;
+  }
+  // Equipamento diferente do perfil (E2, decisão do dono, 2026-12-04): ao lado do nome, "−N" em vermelho (do perfil, não
+  // conectadas) e "+M" em verde (conectadas, fora do perfil). Não é mudança da pessoa: não pergunta nada ao fechar.
+  function rigEquipShow() {
+    const box = $("rigProfileEquip");
+    if (!box) return;
+    let miss = [], fresh = [];
+    try { miss = rigMissingNow(); fresh = rigNewNow(); } catch (e) {}
+    box.innerHTML = "";
+    box.classList.toggle("hidden", !miss.length && !fresh.length);
+    if (miss.length) box.appendChild(el("span", "eq-miss", "\u2212" + miss.length));
+    if (fresh.length) box.appendChild(el("span", "eq-new", "+" + fresh.length));
+    let total = 0;
+    try { total = (rigProf.data.profileCameras || []).length; } catch (e) {}
+    const conn = total - miss.length;
+    box.dataset.itip = "The cameras connected are not the ones in this rig profile: " + conn + " of its " + total + " cameras are connected"
+      + (fresh.length ? ", and " + fresh.length + " connected " + (fresh.length === 1 ? "camera is" : "cameras are") + " not in it" : "")
+      + ". This is not a change of yours: nothing is asked when you close. The lists at the top of Cameras show which ones.";
   }
   function rigProfCall(...args) {
     if (typeof window.rigProfile !== "function") return Promise.resolve(null);

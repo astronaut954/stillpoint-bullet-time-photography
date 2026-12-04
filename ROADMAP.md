@@ -2221,6 +2221,11 @@ Objetivo: profissionalizar o equipamento — menos travamentos, gargalos e queda
      segundo clique no seletor fecha o menu; `STILLPOINT_FAKE_RIG_DEMO=1` + 235 câmeras simula o caso extremo
      (200 ligadas, 20 desligadas, 35 novas). Cenário rig_profile com 41 verificações (inclui o caminho 1). AINDA NÃO: perfil sem projeto
      aberto (liberado pelo dono em 18h53); a feature de perguntar ao fim de cada etapa (ver abaixo).
+     **EQUIPAMENTO × MUDANÇAS (2026-12-04, B1 + E2):** "● unsaved" só para mudanças da pessoa (ordem e configurações
+     comparadas só entre câmeras que estão nos dois; câmera do perfil tirada do rig com Remove conta); câmera nova ou
+     desligada aparece só nos grupos e como "−N +M" ao lado do nome do perfil (sem pergunta ao fechar). Substitui a
+     decisão de 2026-11-28 (câmera nova contava como mudança). Próximo: protótipo do "Update profile" (passos: posição
+     com Reorder by photo, revisão do que aproveitar, salvar perguntando se sobrescreve ou cria um perfil novo).
      **LEITURAS E AVISOS (2026-12-02, decisões do dono):** a conferência do rig e o Keep usam a leitura recente
      (mesmas câmeras, sem mudança pedida, menos de 1 min; a ordem não conta); um pedido de leitura por vez; o Camera
      settings só relê sozinho com até 20 câmeras (C); Mixed ratios: uma linha geral na Activity e uma por sessão em

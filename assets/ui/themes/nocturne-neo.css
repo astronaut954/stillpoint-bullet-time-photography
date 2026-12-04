@@ -2930,3 +2930,8 @@ body.cams-reading #cameraList button { opacity: .4; }
 #workCancel { flex: none; padding: 6px 12px; font-size: 11px; position: relative; z-index: 7; }
 #workCancel.hidden, #notReadStatus.hidden { display: none; }
 #notReadStatus { cursor: help; white-space: nowrap; }  /* (a etiqueta de estado, em âmbar: V3) */
+/* Seletor do Rig profile: equipamento diferente do perfil, "−N +M" nas cores dos grupos (E2, 2026-12-04) */
+.rig-equip { display: inline-flex; gap: 8px; margin-left: 10px; font: 700 10px var(--noct-font-mono); letter-spacing: .1em; cursor: help; }
+.rig-equip.hidden { display: none; }
+.rig-equip .eq-miss { color: var(--noct-danger); }
+.rig-equip .eq-new { color: var(--noct-primary); }

@@ -3921,6 +3921,8 @@ def scenario_rig_profile(t, name, photos):
     g = t.js("() => [document.querySelector('.rig-group-new .rig-miss-toggle').textContent, [...document.querySelectorAll('li.rig-new-row')].map(li => li.querySelector('.camera-meta span').textContent + '|' + li.querySelector('.rig-new-tag').textContent), !!document.querySelector('.rig-group-new .rig-miss-all')]")
     check(t, "... a connected camera that is not in the profile shows in the green group, with New, and the group has no Remove all",
           g[0] == "Connected, not in the profile · 1" and len(g[1]) == 1 and g[1][0].endswith("|New") and not g[2], g)
+    eq = t.js("() => { const b = document.getElementById('rigProfileEquip'); return [b.classList.contains('hidden'), b.querySelector('.eq-new') ? b.querySelector('.eq-new').textContent : '', (b.dataset.itip || '').startsWith('The cameras connected are not the ones in this rig profile')]; }")
+    check(t, "... next to the profile name, +1 in green for the camera not in the profile, with the tip (E2)", eq == [False, "+1", True], eq)
     t.env["STILLPOINT_FAKE_CAMERAS"] = "4"
     t.restart_app()
     # Segundo clique no seletor fecha o menu (pedido do dono, 2026-12-01). (A janela das câmeras pode chegar um pouco

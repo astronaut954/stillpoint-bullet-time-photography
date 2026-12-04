@@ -164,18 +164,30 @@ namespace RigProfile
 
     std::string PartStatus(const std::string& part, const Profile& profile, const Rig::State& project)
     {
+        // "Changed" = mudança feita pela pessoa (decisão do dono, 2026-12-04, B1): câmera nova ligada ou câmera do perfil
+        // desligada não contam (aparecem nos grupos e no −N +M do seletor); uma câmera do perfil tirada do rig (Remove)
+        // conta.
+        const auto removed = [&]
+        {
+            for (const auto& [serial, cam] : profile.state.cameras)
+                if (!project.cameras.count(serial)) return true;
+            return false;
+        };
         if (part == "order")
         {
             if (!profile.hasOrder) return "none";
-            return profile.state.order == project.order ? "saved" : "changed";
+            if (removed()) return "changed";
+            // A ordem só entre as câmeras que estão nos dois
+            std::vector<std::string> a, b;
+            for (const auto& serial : profile.state.order) if (project.cameras.count(serial)) a.push_back(serial);
+            for (const auto& serial : project.order) if (profile.state.cameras.count(serial)) b.push_back(serial);
+            return a == b ? "saved" : "changed";
         }
         if (part == "settings")
         {
             if (!profile.hasSettings) return "none";
-            // Uma câmera do rig que o perfil não tem é mudança a salvar (decisão do dono, 2026-11-28: o perfil acusa a
-            // diferença até a pessoa salvar e ele passar a ter a câmera nova)
-            for (const auto& [serial, cam] : project.cameras)
-                if (!cam.settings.empty() && (!profile.state.cameras.count(serial) || profile.state.cameras.at(serial).settings.empty())) return "changed";
+            if (removed()) return "changed";
+            // (câmera nova que o perfil não tem não conta mais: B1, 2026-12-04; substitui a decisão de 2026-11-28)
             for (const auto& [serial, cam] : profile.state.cameras)
             {
                 if (cam.settings.empty()) continue;
