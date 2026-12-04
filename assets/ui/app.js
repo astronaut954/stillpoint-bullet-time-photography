@@ -10253,6 +10253,10 @@
     $("rigProfileName").textContent = open && d.current ? d.current : "No rig profile";
     // (caminho 1: o que mudou nas câmeras e ainda não foi salvo no perfil aparece como "● unsaved"; protótipo T1)
     $("rigProfileState").textContent = open && d.current && d.unsaved ? "● unsaved" : "";
+    // Por que está "unsaved": a primeira diferença, em Show technical details (para conferir; 2026-12-04)
+    const why = open && d.current && d.unsaved ? d.unsavedWhy || "" : "";
+    if (why && why !== rigProf.lastWhy) log('Rig profile "' + d.current + '" unsaved: ' + why, "tech");
+    rigProf.lastWhy = why;
     rigEquipShow();
     b.dataset.itip = open ? "" : "Open a project to use rig profiles.";
     if (!b.dataset.itip) delete b.dataset.itip;

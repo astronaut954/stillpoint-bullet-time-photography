@@ -41,7 +41,8 @@ namespace RigProfile
     // A parte existe no estado do Project? (sem câmeras não há ordem nem configurações; sem alinhamento, não há o que guardar)
     bool PartExists(const std::string& part, const Rig::State& state);
     // "saved" (igual ao que o Project tem), "changed" ou "none" (o perfil não tem a parte)
-    std::string PartStatus(const std::string& part, const Profile& profile, const Rig::State& project);
+    // why: se "changed", a primeira diferença em palavras (vai para Show technical details)
+    std::string PartStatus(const std::string& part, const Profile& profile, const Rig::State& project, std::string* why = nullptr);
 
     // O perfil em uso num Project: <Project>/stillpoint-rig-profile.txt
     std::string InUse(const std::filesystem::path& projectRoot);

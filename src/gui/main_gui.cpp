@@ -4635,10 +4635,12 @@ namespace
             for (const auto& [serial, cam] : cur.state.cameras)
                 profCams += (profCams.size() > 1 ? "," : "") + Json("cam").Add("serial", serial).Add("name", cam.name).Str();
             bool unsaved = false;
+            std::string unsavedWhy;
             if (!current.empty())
-                for (const char* part : kParts) unsaved = unsaved || RigProfile::PartStatus(part, cur, rigState) == "changed";
+                for (const char* part : kParts)
+                    if (!unsaved) unsaved = RigProfile::PartStatus(part, cur, rigState, &unsavedWhy) == "changed";
             return Json("rigProfiles").Add("hasProject", hasProject).Add("current", current).Add("error", error).Add("blob", blob)
-                .Add("unsaved", unsaved).Add("legacy", hasProject && current.empty() && rigLegacy).Raw("rigCameras", rigCams + "]").Raw("profileCameras", profCams + "]")
+                .Add("unsaved", unsaved).Add("unsavedWhy", unsavedWhy).Add("legacy", hasProject && current.empty() && rigLegacy).Raw("rigCameras", rigCams + "]").Raw("profileCameras", profCams + "]")
                 .Raw("profiles", profiles + "]").Raw("parts", parts + "]").Str();
         });
         // rigCheck(): a página chama quando o Project muda e quando as câmeras ficam prontas. Põe a ordem guardada,

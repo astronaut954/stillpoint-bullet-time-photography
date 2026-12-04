@@ -162,15 +162,16 @@ namespace RigProfile
         return !state.alignment.empty();
     }
 
-    std::string PartStatus(const std::string& part, const Profile& profile, const Rig::State& project)
+    std::string PartStatus(const std::string& part, const Profile& profile, const Rig::State& project, std::string* why)
     {
         // "Changed" = mudança feita pela pessoa (decisão do dono, 2026-12-04, B1): câmera nova ligada ou câmera do perfil
         // desligada não contam (aparecem nos grupos e no −N +M do seletor); uma câmera do perfil tirada do rig (Remove)
         // conta.
+        const auto say = [&](const std::string& text) { if (why) *why = text; return std::string("changed"); };
         const auto removed = [&]
         {
             for (const auto& [serial, cam] : profile.state.cameras)
-                if (!project.cameras.count(serial)) return true;
+                if (!project.cameras.count(serial)) { if (why) *why = cam.name + " was taken out of the rig (Remove)"; return true; }
             return false;
         };
         if (part == "order")
@@ -181,7 +182,11 @@ namespace RigProfile
             std::vector<std::string> a, b;
             for (const auto& serial : profile.state.order) if (project.cameras.count(serial)) a.push_back(serial);
             for (const auto& serial : project.order) if (profile.state.cameras.count(serial)) b.push_back(serial);
-            return a == b ? "saved" : "changed";
+            if (a == b) return "saved";
+            for (size_t i = 0; i < a.size() && i < b.size(); ++i)
+                if (a[i] != b[i])
+                    return say("order: " + profile.state.cameras.at(a[i]).name + " was " + std::to_string(i + 1) + ", now " + project.cameras.at(a[i]).name + " is there");
+            return say("order");
         }
         if (part == "settings")
         {
@@ -196,7 +201,8 @@ namespace RigProfile
                 for (const auto& [key, v] : cam.settings)
                 {
                     const auto now = it->second.settings.find(key);
-                    if (now != it->second.settings.end() && now->second.value != v.value) return "changed";
+                    if (now != it->second.settings.end() && now->second.value != v.value)
+                        return say("settings: " + cam.name + " " + key + " is " + now->second.label + ", the profile has " + v.label);
                 }
             }
             return "saved";
@@ -209,7 +215,7 @@ namespace RigProfile
             const JsonLite::Value v = JsonLite::Parse(text, &ok);
             return ok ? JsonLite::Stringify(v, 0) : text;
         };
-        return norm(profile.state.alignment) == norm(project.alignment) && profile.state.alignMarks == project.alignMarks ? "saved" : "changed";
+        return norm(profile.state.alignment) == norm(project.alignment) && profile.state.alignMarks == project.alignMarks ? "saved" : say("alignment");
     }
 
     std::string InUse(const fs::path& projectRoot)
