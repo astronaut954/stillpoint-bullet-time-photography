@@ -3011,3 +3011,19 @@ body.cams-reading #cameraList button { opacity: .4; }
 #orderGallery .gallery-head > div:first-child { min-width: 0; overflow: hidden; }
 #orderGallery .gallery-head .gallery-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #orderGallery .gallery-actions { flex: none; }
+/* Move to (R1, 2026-12-05): a borda da foto levada pisca duas vezes em âmbar */
+@keyframes frameFlashMove { 0%, 100% { outline: 2px solid transparent; } 50% { outline: 2px solid var(--noct-pending); } }
+.carousel .frame.flash-move { outline-offset: -2px; }
+.carousel .frame.flash-move { animation: frameFlashMove .45s ease-in-out 2; }
+/* Update profile, passo 3: V2 (2026-12-05) */
+.pu-v2 { display: grid; grid-template-columns: 340px 1fr; gap: 28px; height: 100%; }
+.pu-v2 .pu-k { font: 700 10px var(--noct-font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--noct-text-dim); margin: 0 0 10px !important; }
+.pu-v2 .pu-list { margin-top: 22px; }
+.pu-list-dots div { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid color-mix(in srgb, var(--noct-border) 45%, transparent); font: 500 12px var(--noct-font-mono); color: var(--noct-text); }
+.pu-list-dots div > span:first-child { display: inline-flex; align-items: center; }
+.pu-list-dots div > span:last-child { color: var(--noct-text-dim); }
+.pu-list-dots i { width: 10px; height: 10px; display: inline-block; margin-right: 10px; }
+.pu-rigpic { border: 1px solid var(--noct-border); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px; min-height: 0; }
+.pu-legend { display: flex; gap: 18px; font: 700 10px var(--noct-font-mono); letter-spacing: .12em; text-transform: uppercase; justify-content: center; margin-top: 8px; }
+.pu-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.pu-legend i { width: 9px; height: 9px; display: inline-block; }

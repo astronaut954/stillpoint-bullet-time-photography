@@ -3229,3 +3229,9 @@ Rodar com `STILLPOINT_FAKE_CAMERAS=120` e `STILLPOINT_FAKE_SLOW_SETTINGS=60` (ca
 - [ ] (2026-12-05) Find by photo → Save order → Back até o passo 1 → Find by photo: as fotos continuam lá (Take new photos tira outras).
 - [ ] (2026-12-05) Rolar a tabela do passo 2: nenhuma linha fina aparecendo acima dos títulos das colunas; filtros e títulos ficam parados.
 - [ ] (2026-12-05) Reorder by photo tocando: ← → e mudar a ordem (arrastar, Move earlier/later, Move to) param o play, como na janela principal.
+- [ ] (2026-12-05) Etapas renomeadas: "1 Camera positions" e "2 Review".
+- [ ] (2026-12-05, V2) Passo 3: nome e resumo à esquerda; o rig desenhado à direita (verde fica, âmbar alinhar de novo, vermelho sai).
+- [ ] (2026-12-05) Move to: a fileira rola rápido até a foto levada e a borda dela pisca duas vezes em âmbar.
+- [ ] (2026-12-05) Setas ‹ › (e ˄ ˅) centradas pelo olho nos quadrados, em todo o programa.
+- [ ] (2026-12-05) Tocando (Reorder by photo e janela principal): clicar ou arrastar uma foto para o play.
+- [ ] (2026-12-05) ⌘Z no Reorder by photo só desfaz os passos da janela; no Update profile não volta além do começo da atualização; o aviso "The cameras changed" espera a janela fechar.

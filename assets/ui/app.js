@@ -139,7 +139,7 @@
     toolScale: '<path d="M2.500 11.500l9-9"/><path d="M7.500 2.500h4v4M6.500 11.500h-4v-4"/>',
     toolPan: '<path d="M4.600 7.200V3.500a.9.9 0 0 1 1.800 0v3M6.400 6.300V2.700a.9.9 0 0 1 1.800 0v3.600M8.200 6.500V3.500a.9.9 0 0 1 1.800 0v5.200c0 2.200-1.400 3.700-3.500 3.700-1.500 0-2.400-.7-3.200-2L2.200 8.300a.9.9 0 0 1 1.500-1l.9 1.200"/>',
     guideEdges: '<path d="M3.500 3.500h7v7h-7z"/><path d="M1.500 1.500h2v2h-2zM10.500 1.500h2v2h-2zM1.500 10.500h2v2h-2zM10.500 10.500h2v2h-2z"/>',
-    grip: '<path d="M5 3l4 4-4 4"/>',
+    grip: '<path d="M4.5 3l4 4-4 4"/>',
     toolZoom: '<circle cx="6" cy="6" r="3.800"/><path d="M8.800 8.800l3.700 3.700"/>',
     plus: '<path d="M3 7h8M7 3v8"/>',
     swap: '<path d="M2.5 5h8l-2.5-2.5M11.5 9h-8l2.5 2.5"/>',
@@ -154,10 +154,12 @@
     enlargeOut: '<path d="M11.5 2.5L7.5 6.5M7.5 3.5v3h3M2.5 11.5L6.5 7.5M6.5 10.5v-3h-3"/>',
     theaterIn: '<path d="M4.5 4L1.5 7l3 3M9.5 4l3 3-3 3"/>',
     theaterOut: '<path d="M1.5 4l3 3-3 3M12.5 4l-3 3 3 3"/>',
-    up: '<path d="M3 9l4-4 4 4"/>',
-    down: '<path d="M3 5l4 4 4-4"/>',
-    left: '<path d="M9 3L5 7l4 4"/>',
-    right: '<path d="M5 3l4 4-4 4"/>',
+    // (setas centradas pelo olho, não pela caixa: meio ponto para o lado aberto; senão "‹" parece encostada à esquerda
+    // no quadrado — pedido do dono, 2026-12-05)
+    up: '<path d="M3 9.5l4-4 4 4"/>',
+    down: '<path d="M3 4.5l4 4 4-4"/>',
+    left: '<path d="M9.5 3l-4 4 4 4"/>',
+    right: '<path d="M4.5 3l4 4-4 4"/>',
     play: '<path d="M4 2.5v9l7.5-4.5z" fill="currentColor" stroke="none"/>',
     pause: '<path d="M4 3v8M10 3v8"/>',
     folder: '<path d="M1.5 4.5v7h13v-8.5h-6.5l-1.5-1.5h-5v3z"/>',
@@ -569,7 +571,14 @@
     if (typeof csMatchHistoryActive === "function" && csMatchHistoryActive()) { if (e.key === "y" || e.shiftKey) csMatchRedo(); else csMatchUndo(); return; }
     // Align cameras, passo 2: desfaz o último clique de marca (ou a marcação que acabou de ser feita)
     if (typeof alUndoActive === "function" && alUndoActive()) { if (e.key === "y" || e.shiftKey) alRedo(); else alUndo(); return; }
-    if (e.key === "y" || e.shiftKey) doRedo(); else doUndo();
+    // Reorder by photo aberto: só os passos da própria janela (antes, o ⌘Z passava para as ações de fora, como a ordem das
+    // câmeras, e trazia de volta o aviso "The cameras changed"; vídeo do dono, 2026-12-05)
+    // Update profile aberto: não volta além do começo da atualização
+    const redo = e.key === "y" || e.shiftKey;
+    const list = redo ? history.redo : history.undo, top = list[list.length - 1];
+    if (order.open && top && !top.orderWindow) { toast(redo ? "Nothing to redo" : "Nothing to undo", TOAST_MS, { silent: true }); return; }
+    if (!redo && rupd.open && !$("rigUpdOverlay").classList.contains("hidden") && history.undo.length <= rupd.base) { toast("Nothing to undo", TOAST_MS, { silent: true }); return; }
+    if (redo) doRedo(); else doUndo();
   }, true);
 
   function dialog(title, text, actions, extra) {
@@ -883,7 +892,7 @@
 
     function move(from, to, free, dropRect) { moveMany([from], to, free, dropRect); }
     // Leva as fotos das posições "picks" (em ordem) para a vaga "slot" entre as que ficam
-    function moveMany(picks, slot, free, dropRect) {
+    function moveMany(picks, slot, free, dropRect, glide) {
       picks = picks.filter((k) => k >= 0 && k < items.length).sort((a, b) => a - b);
       const picked = picks.map((k) => items[k]);
       const rest = items.filter((_, k) => !picks.includes(k));
@@ -903,9 +912,33 @@
       render();
       slideFrom(was, (it) => it);
       showLarge();
-      markSelected(true);
+      markSelected(!glide);
+      if (glide) glideTo(slot, picked.length);
       if (free) { if (opts.onFreeReorder) opts.onFreeReorder(items); }
       else if (opts.onReorder) opts.onReorder(items, before);
+    }
+    // Move to (R1): a fileira rola rápido, mas não de uma vez, até as fotos levadas, e a borda delas pisca duas vezes em
+    // âmbar (pedido do dono, 2026-12-05)
+    function glideTo(slot, count) {
+      const c = el.carousel, li = c.children[slot];
+      if (!li) return;
+      const from = c.scrollLeft;
+      const to = Math.max(0, Math.min(c.scrollWidth - c.clientWidth, li.offsetLeft - (c.clientWidth - li.offsetWidth) / 2));
+      const t0 = performance.now(), ms = 380;
+      const flash = () => {
+        for (let k = slot; k < slot + count; k++) {
+          const f = c.children[k];
+          if (!f) continue;
+          f.classList.remove("flash-move"); void f.offsetWidth; f.classList.add("flash-move");
+          setTimeout(() => f.classList.remove("flash-move"), 1000);
+        }
+      };
+      const step = (now) => {
+        const p = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - p, 3);
+        c.scrollLeft = from + (to - from) * e;
+        if (p < 1) requestAnimationFrame(step); else flash();
+      };
+      if (Math.abs(to - from) < 2) flash(); else requestAnimationFrame(step);
     }
     // Posição de cada miniatura na tela, pela chave do item
     function rectsBy(key) {
@@ -1069,7 +1102,7 @@
       get dragging() { return !!free; },
       moveSelected,
       // Leva a foto escolhida (ou as escolhidas, juntas) para a posição dada, contando de 1 (R1 do Reorder by photo)
-      moveTo(position) { const picks = multi.size > 1 ? [...multi].sort((a, b) => a - b) : [index]; moveMany(picks, position - 1, false); },
+      moveTo(position) { const picks = multi.size > 1 ? [...multi].sort((a, b) => a - b) : [index]; moveMany(picks, position - 1, false, null, true); },
       morph,
       // Volta a uma ordem anterior dos mesmos itens (Desfazer no Reorder by photo), deslizando
       setOrder(list) { return morph(list, (it) => it.name || it.group || it.file); },
@@ -1581,6 +1614,8 @@
   reverseLoopOption.title = "Play back and forth (1, 2, 3, 2, 1...)";
   reverseLoopOption.innerHTML = '<input type="checkbox" checked> <span class="hd-full">Reverse loop</span><span class="hd-short">Loop</span>';
   const reverseLoop = reverseLoopOption.querySelector("input");
+  // Tocando: clicar ou arrastar uma miniatura para o play (pedido do dono, 2026-12-05, como no Reorder by photo)
+  ui.sessionGallery.querySelector(".carousel").addEventListener("pointerdown", () => stopPlay(), true);
 
   // Velocidade do play: de 0,25x a 5x; 1x = 220 ms por foto
   const PLAY_SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 5];
@@ -2960,6 +2995,8 @@
     },
     load: (item, size) => orderPhoto(item.session, item.file, size),
   });
+  // Tocando: clicar ou arrastar uma foto para o play (pedido do dono, 2026-12-05; também na janela principal)
+  ui.orderGallery.querySelector(".carousel").addEventListener("pointerdown", () => orderPlayStop(), true);
   // Barra de tocar sobre a foto grande do Reorder by photo (e do Find by photo do Update profile), como na tela cheia
   // da sessão e no passo 3 do Match: ‹ ▶ › Speed − + Reverse loop; aparece com o mouse (pedido do dono, 2026-12-05)
   const orderPlay = { timer: 0, dir: 1 };
@@ -10523,11 +10560,16 @@
     const d = rigProf.data;
     if (!d || !d.current) return;
     if (rupd.photos) orderPhotosDrop();
+    rupd.base = history.undo.length;
     Object.assign(rupd, { open: true, from: d.current, step: 0, plan: null, choice: {}, filter: "all", name: "", sel: "" });
     $("rigUpdOverlay").classList.remove("hidden");
     rigUpdRender();
   }
-  function rigUpdClose() { rupd.open = false; $("rigUpdOverlay").classList.add("hidden"); }
+  function rigUpdClose(saved) {
+    rupd.open = false; $("rigUpdOverlay").classList.add("hidden");
+    const ask = rupd.deferAsk; rupd.deferAsk = null;
+    if (ask && !saved) setTimeout(() => { if (!rupd.open) rigAsk(ask); }, 200);
+  }
   // Cancel / Esc: fecha, e o ⌘Z reabre onde estava
   function rigUpdCancel() {
     const before = rigUpdSnap();
@@ -10573,7 +10615,7 @@
   }
   // Skip pergunta antes de seguir (decisão do dono, 2026-12-04)
   function rigUpdSkip() {
-    dialog("Skip finding where each camera is?",
+    dialog("Skip finding the camera positions?",
       "Without the photos, the program cannot tell which cameras changed place. A camera that moved would keep its old alignment marked, and that alignment would be wrong. You can untick it in the next step, or align again later.",
       [{ label: "Skip anyway", onClick: () => rigUpdPlan() }, { label: "Find by photo", primary: true, onClick: rigUpdPhoto }]);
   }
@@ -10610,7 +10652,7 @@
       log("Update profile: " + ["same", "moved", "replaces", "newplace", "gone"].map((k) => UPD_KIND[k][0].toLowerCase() + " " + c(k)).join(", "), "tech");
       rupd.step = 1; rupd.filter = "all"; rupd.sel = plan.rows.length ? plan.rows[0].serial : "";
       rigUpdRender();
-      rigUpdRecord("Update profile: where each camera is", before, rigUpdSnap());
+      rigUpdRecord("Update profile: camera positions", before, rigUpdSnap());
     });
   }
   function rigUpdNum(n) { return n ? String(n).padStart(rupd.plan.rows.length > 99 ? 3 : 2, "0") : "—"; }
@@ -10719,21 +10761,57 @@
       leave: rows.filter((r) => r.was && !ch(r).in).length,
     };
   }
+  // O rig visto de cima: as câmeras do perfil salvo, na ordem dele (as que saem ficam no lugar onde estavam)
+  function rigUpdRigPicture() {
+    const rows = rupd.plan.rows, ch = (r) => rupd.choice[r.serial];
+    const conn = rows.filter((r) => r.kind !== "gone");
+    const key = (r) => {
+      if (r.kind !== "gone") return r.pos;
+      const before = conn.filter((c) => c.was && c.was < r.was).reduce((m, c) => Math.max(m, c.pos), 0);
+      return before + 0.5 + r.was / 100000;
+    };
+    const marks = rows.filter((r) => ch(r).in || r.was).map((r) => {
+      const c = ch(r);
+      const kind = !c.in ? "leave" : r.kind !== "gone" && rupd.plan.profileAlign && !(c.align && r.hasAlign) ? "align" : "kept";
+      return { k: key(r), kind };
+    }).sort((a, b) => a.k - b.k);
+    const w = 520, h = 300, cx = w / 2, cy = h - 40, rad = Math.min(w / 2 - 20, h - 60);
+    const color = { kept: "var(--noct-primary)", align: "var(--noct-pending)", leave: "var(--noct-danger)" };
+    let svg = '<svg viewBox="0 0 ' + w + " " + h + '" width="' + w + '" height="' + h + '" style="max-width:100%;height:auto">';
+    const n = marks.length;
+    marks.forEach((m, i) => {
+      const a = (175 - 170 * (n > 1 ? i / (n - 1) : 0.5)) * Math.PI / 180;
+      const x = cx + rad * Math.cos(a), y = cy - rad * Math.sin(a), z = n > 120 ? 5 : n > 40 ? 7 : 9;
+      svg += '<rect x="' + (x - z / 2).toFixed(1) + '" y="' + (y - z / 2).toFixed(1) + '" width="' + z + '" height="' + z + '" fill="' + color[m.kind] + '"/>';
+    });
+    svg += '<circle cx="' + cx + '" cy="' + cy + '" r="7" fill="none" stroke="var(--noct-text-dim)" stroke-width="1.5"/><text x="' + cx + '" y="' + (cy + 24) + '" fill="var(--noct-text-dim)" font-family="var(--noct-font-mono)" font-size="10" text-anchor="middle" letter-spacing="1.5">SUBJECT</text></svg>';
+    const box = el("div", "pu-rigpic");
+    box.innerHTML = svg;
+    const legend = el("div", "pu-legend");
+    [["kept", "Kept"], ["align", "Align again"], ["leave", "Leaves the profile"]].forEach(([k, label]) => {
+      if (k === "align" && !rupd.plan.profileAlign) return;
+      const x = el("span"); x.style.color = color[k]; const i = el("i"); i.style.background = color[k]; x.append(i, document.createTextNode(label)); legend.appendChild(x);
+    });
+    box.appendChild(legend);
+    return box;
+  }
   function rigUpdSave(body) {
     if (!rupd.name) rupd.name = rigUpdSuggest();
     const n = rigUpdCounts();
-    const split = el("div", "pu-split"), list = el("div", "pu-list");
-    const line = (label, v, cls) => { const x = el("div", cls || ""); x.append(el("span", "", label), el("span", "", String(v))); list.appendChild(x); };
-    line("Cameras", n.cameras); line("Keep their order", n.order); line("Keep or copy settings", n.settings);
-    if (rupd.plan.profileAlign) line("Without alignment", n.noAlign, "warn");
-    line("Leave the profile", n.leave, "bad");
-    const right = el("div");
-    const label = el("p", "", "Name of the new rig profile"); label.style.marginBottom = "6px";
+    // V2 (escolha do dono, 2026-12-05): o nome e o resumo à esquerda; à direita, o rig visto de cima com uma marca por
+    // câmera — verde fica como está, âmbar alinhar de novo, vermelho sai do perfil
+    const GREEN = "var(--noct-primary)", AMBER = "var(--noct-pending)", RED = "var(--noct-danger)";
+    const split = el("div", "pu-v2"), left = el("div"), list = el("div", "pu-list pu-list-dots");
+    const line = (label, v, color) => { const x = el("div"); const a = el("span"); const dot = el("i"); dot.style.background = color; a.append(dot, document.createTextNode(label)); x.append(a, el("span", "", String(v))); list.appendChild(x); };
+    line("Cameras", n.cameras, GREEN); line("Keep their order", n.order, GREEN); line("Keep or copy settings", n.settings, GREEN);
+    if (rupd.plan.profileAlign) line("Without alignment", n.noAlign, AMBER);
+    line("Leave the profile", n.leave, RED);
+    const label = el("p", "pu-k", "Name of the new rig profile");
     const input = el("input", "pu-in"); input.id = "rigUpdName"; input.value = rupd.name; input.spellcheck = false;
-    const note = el("p", "", "“" + rupd.from + "” stays as it is."); note.style.marginTop = "10px";
+    const note = el("p", "", "\u201c" + rupd.from + "\u201d stays as it is."); note.style.marginTop = "10px";
     const err = el("p", "pu-err hidden");
-    right.append(label, input, err, note);
-    split.append(list, right);
+    left.append(label, input, err, note, list);
+    split.append(left, rigUpdRigPicture());
     body.appendChild(split);
     const check = () => {
       rupd.name = input.value.trim();
@@ -10758,7 +10836,7 @@
       rigProfCall("updateSave", name, mode, ...picks).then((d) => {
         if (!d || d.error) return;
         const atSave = rigUpdSnap();
-        rigUpdClose();
+        rigUpdClose(true);
         rigProf.quietUntil = Date.now() + 10000;
         rigProfApplied();
         log((mode === "overwrite" ? 'Rig profile "' + name + '" updated' : 'Rig profile "' + name + '" saved') + " with the cameras connected (" + plural(n.cameras, "camera", "cameras") + ")", "ok",
@@ -13728,6 +13806,9 @@
   const rigAsks = {};  // as perguntas já feitas, pelo número (para o ⌘Z do Keep mostrar o aviso de novo)
   function rigAsk(e) {
     rigAsks[e.id] = e;
+    // Update profile aberto (ou o Reorder by photo dele): a pergunta espera a janela fechar; se ela fechar salvando, o
+    // perfil novo já é o das câmeras e a pergunta não volta (2026-12-05)
+    if (rupd.open || order.keep) { rupd.deferAsk = e; return; }
     // (a oferta de salvar o rig como perfil, se estava aberta, volta depois deste aviso)
     try { if ($("dialogTitle").textContent === "This project keeps its own rig" && !$("dialogOverlay").classList.contains("hidden")) { rigLegacyAsked.delete(project.folder); setTimeout(rigProfLegacy, 1500); } } catch (err) {}
     if (e.profile) { rigCamerasWindow(e); return; }
