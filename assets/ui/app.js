@@ -1068,6 +1068,8 @@
       get selection() { return multi.size > 1 ? [...multi].sort((a, b) => a - b) : [index]; },
       get dragging() { return !!free; },
       moveSelected,
+      // Leva a foto escolhida (ou as escolhidas, juntas) para a posição dada, contando de 1 (R1 do Reorder by photo)
+      moveTo(position) { const picks = multi.size > 1 ? [...multi].sort((a, b) => a - b) : [index]; moveMany(picks, position - 1, false); },
       morph,
       // Volta a uma ordem anterior dos mesmos itens (Desfazer no Reorder by photo), deslizando
       setOrder(list) { return morph(list, (it) => it.name || it.group || it.file); },
@@ -4672,10 +4674,35 @@
       log("Cameras aligned (" + plural(cameras.length, "camera", "cameras") + (hand ? ", " + hand + " adjusted by hand" : "") + "). The alignment is saved with the project. New sessions: " + shape + "." + (out.length ? " Not connected, left without alignment: " + out.join(", ") + "." : ""), out.length ? "warn" : undefined);
     });
   }
-  orderGallery.setActions([
-    button("Move earlier", () => orderGallery.moveSelected(-1), { icon: "left" }),
-    button("Move later", () => orderGallery.moveSelected(1), { icon: "right" }),
-  ]);
+  // R1 (decisão do dono, 2026-12-05): "Move to" leva a foto escolhida a uma posição digitada; sem espaço na linha,
+  // Move earlier / Move later ficam só com as setas (o nome vai para a dica)
+  {
+    const lbl = (b, text) => { b.lastChild.remove(); b.appendChild(el("span", "order-lbl", text)); b.title = text; b.setAttribute("aria-label", text); return b; };
+    const moveTo = el("span", "order-moveto");
+    const input = document.createElement("input");
+    input.type = "text"; input.inputMode = "numeric"; input.id = "orderMoveTo"; input.spellcheck = false; input.autocomplete = "off";
+    const go = button("Move", () => {
+      const n = parseInt(input.value, 10);
+      if (!n || n < 1) { input.focus(); return; }
+      orderGallery.moveTo(Math.min(n, orderGallery.items.length));
+    }, { kind: "btn-primary" });
+    go.id = "orderMoveGo";
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); go.click(); } });
+    moveTo.append(document.createTextNode("Move to"), input, go);
+    orderGallery.setActions([
+      moveTo,
+      lbl(button("Move earlier", () => orderGallery.moveSelected(-1), { icon: "left" }), "Move earlier"),
+      lbl(button("Move later", () => orderGallery.moveSelected(1), { icon: "right" }), "Move later"),
+    ]);
+    const head = ui.orderGallery.querySelector(".gallery-head");
+    const fit = () => {
+      head.classList.remove("compact");
+      const title = head.firstElementChild, acts = head.querySelector(".gallery-actions");
+      const need = Math.max(title.scrollWidth, ...[...title.children].map((c) => c.scrollWidth));
+      if (need + acts.scrollWidth + 12 > head.clientWidth) head.classList.add("compact");
+    };
+    if (window.ResizeObserver) new ResizeObserver(fit).observe(head);
+  }
 
   function openOrder() {
     order.open = true;
@@ -10435,20 +10462,51 @@
         undo: () => rigProfCall("import", name, before), redo: () => rigProfCall("import", name, after) }));
     }));
   }
-  // =================== Update profile (N3 e S3a, escolhidos pelo dono em 2026-12-04) ===================
+  // =================== Update profile (N3 e S3a, 2026-12-04; P1, F1, C3 e o ⌘Z pelas etapas, 2026-12-05) ===================
   // O Rig profile em uso passa a ser o das câmeras ligadas, em três passos: (1) onde cada câmera está (Find by photo =
   // o Reorder by photo; Skip pergunta antes de seguir), (2) o que aproveitar do perfil para cada câmera (já marcado com
-  // a sugestão), (3) salvar como perfil novo (marcado) ou por cima do perfil em uso. Entra no ⌘Z.
-  const rupd = { step: 0, plan: null, choice: {}, filter: "all", name: "", from: "" };
+  // a sugestão), (3) salvar como perfil novo (marcado) ou por cima do perfil em uso.
+  // ⌘Z (decisão do dono, 2026-12-05): desfazer o salvamento reabre a janela no passo 3 como estava; os seguintes desfazem
+  // as caixas do passo 2, uma a uma, e depois a ida para o passo 2 (volta ao passo 1; a ordem do Find by photo é o passo
+  // seguinte do ⌘Z). Fechar a janela no meio (Cancel, Esc) também entra: ⌘Z reabre onde estava. ⌘⇧Z refaz.
+  const rupd = { open: false, step: 0, plan: null, choice: {}, filter: "all", name: "", from: "", sel: "" };
   const UPD_KIND = { same: ["Same place", "pu-same"], moved: ["Moved", "pu-moved"], replaces: ["New in the place of another", "pu-replaces"], newplace: ["New place", "pu-newplace"], gone: ["Not connected", "pu-gone"] };
+  const UPD_FILTERS = [["all", "All", "pu-same"], ["same", "Same place", "pu-same"], ["moved", "Moved", "pu-moved"], ["replaces", "New in another's place", "pu-replaces"], ["newplace", "New place", "pu-newplace"], ["gone", "Not connected", "pu-gone"]];
+  // P1: o rig visto de cima (e a fila de fotos, no Find by photo); as duas câmeras que trocaram de lugar em âmbar
+  const UPD_ILL_PHOTO = `<svg viewBox="0 0 420 190" width="420" height="190" xmlns="http://www.w3.org/2000/svg" style="display:block;max-width:100%"><circle cx="210.0" cy="160" r="7" fill="none" stroke="var(--noct-text-dim)" stroke-width="1.5"/><text x="210.0" y="182" fill="var(--noct-text-dim)" font-family="var(--noct-font-mono)" font-size="9" text-anchor="middle" letter-spacing="1.5">SUBJECT</text><g transform="translate(89.7,116.2) rotate(20.0)"><rect x="-9" y="-7" width="18" height="14" fill="var(--noct-bg, #000)" stroke="var(--noct-primary)" stroke-width="1.5"/><rect x="9" y="-3" width="5" height="6" fill="var(--noct-primary)"/></g><line x1="89.7" y1="116.2" x2="210.0" y2="160" stroke="var(--noct-primary)" stroke-opacity=".15" stroke-width="1"/><text x="73.7" y="113.4" fill="var(--noct-primary)" font-family="var(--noct-font-mono)" font-size="10" font-weight="700" text-anchor="middle">01</text><g transform="translate(108.5,82.1) rotate(37.5)"><rect x="-9" y="-7" width="18" height="14" fill="var(--noct-bg, #000)" stroke="var(--noct-primary)" stroke-width="1.5"/><rect x="9" y="-3" width="5" height="6" fill="var(--noct-primary)"/></g><line x1="108.5" y1="82.1" x2="210.0" y2="160" stroke="var(--noct-primary)" stroke-opacity=".15" stroke-width="1"/><text x="95.0" y="74.7" fill="var(--noct-primary)" font-family="var(--noct-font-mono)" font-size="10" font-weight="700" text-anchor="middle">02</text><g transform="translate(136.6,55.1) rotate(55.0)"><rect x="-9" y="-7" width="18" height="14" fill="var(--noct-bg, #000)" stroke="var(--noct-primary)" stroke-width="1.5"/><rect x="9" y="-3" width="5" height="6" fill="var(--noct-primary)"/></g><line x1="136.6" y1="55.1" x2="210.0" y2="160" stroke="var(--noct-primary)" stroke-opacity=".15" stroke-width="1"/><text x="126.8" y="44.2" fill="var(--noct-primary)" font-family="var(--noct-font-mono)" font-size="10" font-weight="700" text-anchor="middle">03</text><g transform="translate(171.5,37.9) rotate(72.5)"><rect x="-9" y="-7" width="18" height="14" fill="var(--noct-bg, #000)" stroke="var(--noct-pending)" stroke-width="1.5"/><rect x="9" y="-3" width="5" height="6" fill="var(--noct-pending)"/></g><line x1="171.5" y1="37.9" x2="210.0" y2="160" stroke="var(--noct-pending)" stroke-opacity=".15" stroke-width="1"/><text x="166.4" y="24.7" fill="var(--noct-pending)" font-family="var(--noct-font-mono)" font-size="10" font-weight="700" text-anchor="middle">04</text><g transform="translate(210.0,32.0) rotate(90.0)"><rect x="-9" y="-7" width="18" height="14" fill="var(--noct-bg, #000)" stroke="var(--noct-pending)" stroke-width="1.5"/><rect x="9" y="-3" width="5" height="6" fill="var(--noct-pending)"/></g><line x1="210.0" y1="32.0" x2="210.0" y2="160" stroke="var(--noct-pending)" stroke-opacity=".15" stroke-width="1"/><text x="210.0" y="18.0" fill="var(--noct-pending)" font-family="var(--noct-font-mono)" font-size="10" font-weight="700" text-anchor="middle">05</text><g transform="translate(248.5,37.9) rotate(107.5)"><rect x="-9" y="-7" width="18" height="14" fill="var(--noct-bg, #000)" stroke="var(--noct-primary)" stroke-width="1.5"/><rect x="9" y="-3" width="5" height="6" fill="var(--noct-primary)"/></g><line x1="248.5" y1="37.9" x2="210.0" y2="160" stroke="var(--noct-primary)" stroke-opacity=".15" stroke-width="1"/><text x="253.6" y="24.7" fill="var(--noct-primary)" font-family="var(--noct-font-mono)" font-size="10" font-weight="700" text-anchor="middle">06</text><g transform="translate(283.4,55.1) rotate(125.0)"><rect x="-9" y="-7" width="18" height="14" fill="var(--noct-bg, #000)" stroke="var(--noct-primary)" stroke-width="1.5"/><rect x="9" y="-3" width="5" height="6" fill="var(--noct-primary)"/></g><line x1="283.4" y1="55.1" x2="210.0" y2="160" stroke="var(--noct-primary)" stroke-opacity=".15" stroke-width="1"/><text x="293.2" y="44.2" fill="var(--noct-primary)" font-family="var(--noct-font-mono)" font-size="10" font-weight="700" text-anchor="middle">07</text><g transform="translate(311.5,82.1) rotate(142.5)"><rect x="-9" y="-7" width="18" height="14" fill="var(--noct-bg, #000)" stroke="var(--noct-primary)" stroke-width="1.5"/><rect x="9" y="-3" width="5" height="6" fill="var(--noct-primary)"/></g><line x1="311.5" y1="82.1" x2="210.0" y2="160" stroke="var(--noct-primary)" stroke-opacity=".15" stroke-width="1"/><text x="325.0" y="74.7" fill="var(--noct-primary)" font-family="var(--noct-font-mono)" font-size="10" font-weight="700" text-anchor="middle">08</text><g transform="translate(330.3,116.2) rotate(160.0)"><rect x="-9" y="-7" width="18" height="14" fill="var(--noct-bg, #000)" stroke="var(--noct-primary)" stroke-width="1.5"/><rect x="9" y="-3" width="5" height="6" fill="var(--noct-primary)"/></g><line x1="330.3" y1="116.2" x2="210.0" y2="160" stroke="var(--noct-primary)" stroke-opacity=".15" stroke-width="1"/><text x="346.3" y="113.4" fill="var(--noct-primary)" font-family="var(--noct-font-mono)" font-size="10" font-weight="700" text-anchor="middle">09</text></svg><div style="height:8px"></div><svg viewBox="0 0 420 86" width="420" height="86" xmlns="http://www.w3.org/2000/svg" style="display:block;max-width:100%"><rect x="0.0" y="10" width="41.3" height="29.8" fill="none" stroke="var(--noct-primary)" stroke-width="1.2"/><line x1="10.3" y1="14" x2="10.3" y2="35.8" stroke="var(--noct-primary)" stroke-width="1.5"/><text x="20.7" y="61.8" fill="var(--noct-primary)" font-family="var(--noct-font-mono)" font-size="9" font-weight="700" text-anchor="middle">01</text><rect x="47.3" y="10" width="41.3" height="29.8" fill="none" stroke="var(--noct-primary)" stroke-width="1.2"/><line x1="60.2" y1="14" x2="60.2" y2="35.8" stroke="var(--noct-primary)" stroke-width="1.5"/><text x="68.0" y="61.8" fill="var(--noct-primary)" font-family="var(--noct-font-mono)" font-size="9" font-weight="700" text-anchor="middle">02</text><rect x="94.7" y="10" width="41.3" height="29.8" fill="none" stroke="var(--noct-primary)" stroke-width="1.2"/><line x1="110.2" y1="14" x2="110.2" y2="35.8" stroke="var(--noct-primary)" stroke-width="1.5"/><text x="115.3" y="61.8" fill="var(--noct-primary)" font-family="var(--noct-font-mono)" font-size="9" font-weight="700" text-anchor="middle">03</text><rect x="142.0" y="10" width="41.3" height="29.8" fill="none" stroke="var(--noct-pending)" stroke-width="1.2"/><line x1="160.1" y1="14" x2="160.1" y2="35.8" stroke="var(--noct-pending)" stroke-width="1.5"/><text x="162.7" y="61.8" fill="var(--noct-pending)" font-family="var(--noct-font-mono)" font-size="9" font-weight="700" text-anchor="middle">04</text><rect x="189.3" y="10" width="41.3" height="29.8" fill="none" stroke="var(--noct-pending)" stroke-width="1.2"/><line x1="210.0" y1="14" x2="210.0" y2="35.8" stroke="var(--noct-pending)" stroke-width="1.5"/><text x="210.0" y="61.8" fill="var(--noct-pending)" font-family="var(--noct-font-mono)" font-size="9" font-weight="700" text-anchor="middle">05</text><rect x="236.7" y="10" width="41.3" height="29.8" fill="none" stroke="var(--noct-primary)" stroke-width="1.2"/><line x1="259.9" y1="14" x2="259.9" y2="35.8" stroke="var(--noct-primary)" stroke-width="1.5"/><text x="257.3" y="61.8" fill="var(--noct-primary)" font-family="var(--noct-font-mono)" font-size="9" font-weight="700" text-anchor="middle">06</text><rect x="284.0" y="10" width="41.3" height="29.8" fill="none" stroke="var(--noct-primary)" stroke-width="1.2"/><line x1="309.8" y1="14" x2="309.8" y2="35.8" stroke="var(--noct-primary)" stroke-width="1.5"/><text x="304.7" y="61.8" fill="var(--noct-primary)" font-family="var(--noct-font-mono)" font-size="9" font-weight="700" text-anchor="middle">07</text><rect x="331.3" y="10" width="41.3" height="29.8" fill="none" stroke="var(--noct-primary)" stroke-width="1.2"/><line x1="359.8" y1="14" x2="359.8" y2="35.8" stroke="var(--noct-primary)" stroke-width="1.5"/><text x="352.0" y="61.8" fill="var(--noct-primary)" font-family="var(--noct-font-mono)" font-size="9" font-weight="700" text-anchor="middle">08</text><rect x="378.7" y="10" width="41.3" height="29.8" fill="none" stroke="var(--noct-primary)" stroke-width="1.2"/><line x1="409.7" y1="14" x2="409.7" y2="35.8" stroke="var(--noct-primary)" stroke-width="1.5"/><text x="399.3" y="61.8" fill="var(--noct-primary)" font-family="var(--noct-font-mono)" font-size="9" font-weight="700" text-anchor="middle">09</text></svg>`;
+  const UPD_ILL_SKIP = `<svg viewBox="0 0 420 190" width="420" height="190" xmlns="http://www.w3.org/2000/svg" style="display:block;max-width:100%"><circle cx="210.0" cy="160" r="7" fill="none" stroke="var(--noct-text-dim)" stroke-width="1.5"/><text x="210.0" y="182" fill="var(--noct-text-dim)" font-family="var(--noct-font-mono)" font-size="9" text-anchor="middle" letter-spacing="1.5">SUBJECT</text><g transform="translate(89.7,116.2) rotate(20.0)"><rect x="-9" y="-7" width="18" height="14" fill="var(--noct-bg, #000)" stroke="var(--noct-primary)" stroke-width="1.5"/><rect x="9" y="-3" width="5" height="6" fill="var(--noct-primary)"/></g><line x1="89.7" y1="116.2" x2="210.0" y2="160" stroke="var(--noct-primary)" stroke-opacity=".15" stroke-width="1"/><text x="73.7" y="113.4" fill="var(--noct-primary)" font-family="var(--noct-font-mono)" font-size="10" font-weight="700" text-anchor="middle">01</text><g transform="translate(108.5,82.1) rotate(37.5)"><rect x="-9" y="-7" width="18" height="14" fill="var(--noct-bg, #000)" stroke="var(--noct-primary)" stroke-width="1.5"/><rect x="9" y="-3" width="5" height="6" fill="var(--noct-primary)"/></g><line x1="108.5" y1="82.1" x2="210.0" y2="160" stroke="var(--noct-primary)" stroke-opacity=".15" stroke-width="1"/><text x="95.0" y="74.7" fill="var(--noct-primary)" font-family="var(--noct-font-mono)" font-size="10" font-weight="700" text-anchor="middle">02</text><g transform="translate(136.6,55.1) rotate(55.0)"><rect x="-9" y="-7" width="18" height="14" fill="var(--noct-bg, #000)" stroke="var(--noct-primary)" stroke-width="1.5"/><rect x="9" y="-3" width="5" height="6" fill="var(--noct-primary)"/></g><line x1="136.6" y1="55.1" x2="210.0" y2="160" stroke="var(--noct-primary)" stroke-opacity=".15" stroke-width="1"/><text x="126.8" y="44.2" fill="var(--noct-primary)" font-family="var(--noct-font-mono)" font-size="10" font-weight="700" text-anchor="middle">03</text><g transform="translate(171.5,37.9) rotate(72.5)"><rect x="-9" y="-7" width="18" height="14" fill="var(--noct-bg, #000)" stroke="var(--noct-pending)" stroke-width="1.5"/><rect x="9" y="-3" width="5" height="6" fill="var(--noct-pending)"/></g><line x1="171.5" y1="37.9" x2="210.0" y2="160" stroke="var(--noct-pending)" stroke-opacity=".15" stroke-width="1"/><text x="166.4" y="24.7" fill="var(--noct-pending)" font-family="var(--noct-font-mono)" font-size="10" font-weight="700" text-anchor="middle">05</text><g transform="translate(210.0,32.0) rotate(90.0)"><rect x="-9" y="-7" width="18" height="14" fill="var(--noct-bg, #000)" stroke="var(--noct-pending)" stroke-width="1.5"/><rect x="9" y="-3" width="5" height="6" fill="var(--noct-pending)"/></g><line x1="210.0" y1="32.0" x2="210.0" y2="160" stroke="var(--noct-pending)" stroke-opacity=".15" stroke-width="1"/><text x="210.0" y="18.0" fill="var(--noct-pending)" font-family="var(--noct-font-mono)" font-size="10" font-weight="700" text-anchor="middle">04</text><g transform="translate(248.5,37.9) rotate(107.5)"><rect x="-9" y="-7" width="18" height="14" fill="var(--noct-bg, #000)" stroke="var(--noct-primary)" stroke-width="1.5"/><rect x="9" y="-3" width="5" height="6" fill="var(--noct-primary)"/></g><line x1="248.5" y1="37.9" x2="210.0" y2="160" stroke="var(--noct-primary)" stroke-opacity=".15" stroke-width="1"/><text x="253.6" y="24.7" fill="var(--noct-primary)" font-family="var(--noct-font-mono)" font-size="10" font-weight="700" text-anchor="middle">06</text><g transform="translate(283.4,55.1) rotate(125.0)"><rect x="-9" y="-7" width="18" height="14" fill="var(--noct-bg, #000)" stroke="var(--noct-primary)" stroke-width="1.5"/><rect x="9" y="-3" width="5" height="6" fill="var(--noct-primary)"/></g><line x1="283.4" y1="55.1" x2="210.0" y2="160" stroke="var(--noct-primary)" stroke-opacity=".15" stroke-width="1"/><text x="293.2" y="44.2" fill="var(--noct-primary)" font-family="var(--noct-font-mono)" font-size="10" font-weight="700" text-anchor="middle">07</text><g transform="translate(311.5,82.1) rotate(142.5)"><rect x="-9" y="-7" width="18" height="14" fill="var(--noct-bg, #000)" stroke="var(--noct-primary)" stroke-width="1.5"/><rect x="9" y="-3" width="5" height="6" fill="var(--noct-primary)"/></g><line x1="311.5" y1="82.1" x2="210.0" y2="160" stroke="var(--noct-primary)" stroke-opacity=".15" stroke-width="1"/><text x="325.0" y="74.7" fill="var(--noct-primary)" font-family="var(--noct-font-mono)" font-size="10" font-weight="700" text-anchor="middle">08</text><g transform="translate(330.3,116.2) rotate(160.0)"><rect x="-9" y="-7" width="18" height="14" fill="var(--noct-bg, #000)" stroke="var(--noct-primary)" stroke-width="1.5"/><rect x="9" y="-3" width="5" height="6" fill="var(--noct-primary)"/></g><line x1="330.3" y1="116.2" x2="210.0" y2="160" stroke="var(--noct-primary)" stroke-opacity=".15" stroke-width="1"/><text x="346.3" y="113.4" fill="var(--noct-primary)" font-family="var(--noct-font-mono)" font-size="10" font-weight="700" text-anchor="middle">09</text><text x="195.1" y="63.1" fill="var(--noct-pending)" font-family="var(--noct-font-mono)" font-size="16" font-weight="700" text-anchor="middle">?</text></svg>`;
+  function rigUpdSnap() {
+    const choice = {};
+    Object.keys(rupd.choice).forEach((k) => { choice[k] = Object.assign({}, rupd.choice[k]); });
+    return { open: rupd.open, step: rupd.step, plan: rupd.plan, choice, filter: rupd.filter, name: rupd.name, from: rupd.from, sel: rupd.sel };
+  }
+  function rigUpdSet(snap) {
+    Object.assign(rupd, snap, { choice: {} });
+    Object.keys(snap.choice).forEach((k) => { rupd.choice[k] = Object.assign({}, snap.choice[k]); });
+    $("rigUpdOverlay").classList.toggle("hidden", !rupd.open);
+    // (reaberta pelo ⌘Z: o campo do nome não pega o foco, senão o ⌘Z seguinte desfaria o texto, não a etapa)
+    rupd.noFocus = true;
+    if (rupd.open) rigUpdRender();
+    rupd.noFocus = false;
+  }
+  // Um passo do ⌘Z: o estado da janela antes e depois
+  function rigUpdRecord(label, before, after) {
+    recordAction({ label, undo: () => { rigUpdSet(before); return true; }, redo: () => { rigUpdSet(after); return true; } });
+  }
   function rigUpdOpen() {
     const d = rigProf.data;
     if (!d || !d.current) return;
-    rupd.from = d.current; rupd.step = 0; rupd.plan = null; rupd.choice = {}; rupd.filter = "all"; rupd.name = "";
+    Object.assign(rupd, { open: true, from: d.current, step: 0, plan: null, choice: {}, filter: "all", name: "", sel: "" });
     $("rigUpdOverlay").classList.remove("hidden");
     rigUpdRender();
   }
-  function rigUpdClose() { $("rigUpdOverlay").classList.add("hidden"); rupd.plan = null; }
+  function rigUpdClose() { rupd.open = false; $("rigUpdOverlay").classList.add("hidden"); }
+  // Cancel / Esc: fecha, e o ⌘Z reabre onde estava
+  function rigUpdCancel() {
+    const before = rigUpdSnap();
+    rigUpdClose();
+    if (before.step > 0) rigUpdRecord("Close Update profile", before, rigUpdSnap());
+  }
   function rigUpdFoot(buttons) {
     const f = $("rigUpdFoot");
     f.innerHTML = "";
@@ -10465,15 +10523,21 @@
     [0, 1, 2].forEach((i) => $("rigUpdStep" + i).classList.toggle("on", i === rupd.step));
     const body = $("rigUpdBody");
     body.innerHTML = "";
+    body.classList.toggle("pu-body-review", rupd.step === 1);
     if (rupd.step === 0) {
-      let total = 0, miss = [], fresh = [];
-      try { total = (rigProf.data.profileCameras || []).length; miss = rigMissingNow(); fresh = rigNewNow(); } catch (e) {}
       $("rigUpdSub").textContent = "The cameras connected are not the ones saved in this profile.";
-      const p1 = el("p", "", (total - miss.length) + " of its " + total + " cameras are connected" + (fresh.length ? ", and " + fresh.length + " connected " + (fresh.length === 1 ? "camera is" : "cameras are") + " not in it." : "."));
-      const p2 = el("p");
-      p2.innerHTML = "First, where is each camera in the rig? <b>Find by photo</b> takes one photo with each camera and puts them in the order they stand (the same as Reorder by photo). This shows which cameras changed place. <b>Skip</b> keeps the order the cameras have now.";
-      body.append(p1, p2);
-      rigUpdFoot([["Cancel", "", rigUpdClose], "|", ["Skip", "", rigUpdSkip], ["Find by photo", "btn-primary", rigUpdPhoto]]);
+      const card = (rec, ill, k, title, text) => {
+        const c = el("div", "pu-card" + (rec ? " rec" : ""));
+        const i = el("div", "pu-ill"); i.innerHTML = ill;
+        c.append(i, el("span", "k", k), el("h4", "", title), el("p", "", text));
+        return c;
+      };
+      const cards = el("div", "pu-cards");
+      cards.append(
+        card(true, UPD_ILL_PHOTO, "Recommended", "Find by photo", "Each camera takes one photo. You put the photos in the order the cameras stand, and the cameras that changed place are found."),
+        card(false, UPD_ILL_SKIP + '<div style="height:94px"></div>', "Faster", "Skip", "The cameras keep the order they have now. A camera that changed place is not found."));
+      body.appendChild(cards);
+      rigUpdFoot([["Cancel", "", rigUpdCancel], "|", ["Skip", "", rigUpdSkip], ["Find by photo", "btn-primary", rigUpdPhoto]]);
       return;
     }
     if (rupd.step === 1) { $("rigUpdSub").textContent = "For each camera, what to keep from “" + rupd.from + "”. The suggestions are already marked."; rigUpdReview(body); return; }
@@ -10499,6 +10563,7 @@
     openOrder();
   }
   function rigUpdPlan() {
+    const before = rigUpdSnap();
     rigProfCall("updatePlan").then((d) => {
       let plan = null;
       try { plan = d && d.blob ? JSON.parse(d.blob) : null; } catch (e) {}
@@ -10515,60 +10580,96 @@
       });
       const c = (k) => plan.rows.filter((r) => r.kind === k).length;
       log("Update profile: " + ["same", "moved", "replaces", "newplace", "gone"].map((k) => UPD_KIND[k][0].toLowerCase() + " " + c(k)).join(", "), "tech");
-      rupd.step = 1;
+      rupd.step = 1; rupd.filter = "all"; rupd.sel = plan.rows.length ? plan.rows[0].serial : "";
       rigUpdRender();
+      rigUpdRecord("Update profile: where each camera is", before, rigUpdSnap());
     });
   }
   function rigUpdNum(n) { return n ? String(n).padStart(rupd.plan.rows.length > 99 ? 3 : 2, "0") : "—"; }
+  // C3: a tabela só com as caixas; o que acontece com a câmera marcada fica no painel à direita
+  function rigUpdDetail(r) {
+    const c = rupd.choice[r.serial], p = rupd.plan;
+    const order = !c.in ? (r.kind === "gone" ? "Leaves the profile." : "Leaves the profile: it is not saved in it.")
+      : r.kind === "gone" ? "Stays in the profile, in its place, although it is not connected."
+      : r.kind === "same" ? "Stays in the profile, at " + rigUpdNum(r.pos) + "."
+      : r.kind === "moved" ? "Stays in the profile, at " + rigUpdNum(r.pos) + " (it was at " + rigUpdNum(r.was) + ")."
+      : r.kind === "replaces" ? "Joins the profile at " + rigUpdNum(r.pos) + ", the place of " + r.replaces + "."
+      : "Joins the profile at " + rigUpdNum(r.pos) + ".";
+    let set;
+    if (!p.profileSettings) set = "The profile has no camera settings.";
+    else if (!c.in) set = "—";
+    else if (r.kind === "gone") set = r.hasSettings ? (c.settings ? "Keeps the settings saved in the profile." : "Saved without settings.") : "None saved for this camera.";
+    else if (r.kind === "same" || r.kind === "moved") set = r.hasSettings ? (c.settings ? "Keeps the settings saved in the profile." : "Takes the settings the camera has now.") : "None saved for this camera: it takes the ones it has now.";
+    else set = r.copyFrom ? (c.settings ? "Copies the settings of " + r.copyFrom + "." : "Takes the settings the camera has now.") : "No camera of the same model to copy from: it takes the settings it has now.";
+    let al;
+    if (!p.profileAlign) al = "The profile has no alignment.";
+    else if (!c.in) al = "—";
+    else if (r.kind === "replaces" || r.kind === "newplace") al = "Not aligned yet: align the cameras again after saving.";
+    else if (!r.hasAlign) al = "None saved for this camera.";
+    else if (r.kind === "moved") al = c.align ? "Kept, but the camera changed place, so its alignment points elsewhere now." : "Not kept: the camera changed place, so its alignment points elsewhere now. Tick to keep it anyway.";
+    else al = c.align ? "Kept." : "Not kept: align the cameras again after saving.";
+    const d = el("div", "pu-detail");
+    d.append(el("h5", "", (r.pos ? rigUpdNum(r.pos) + " · " : "") + r.name), el("span", "pu-tag " + UPD_KIND[r.kind][1], rigUpdTag(r)));
+    [["Order", order], ["Settings", set], ["Alignment", al]].forEach(([k, v]) => { const l = el("div", "line"); l.append(el("b", "", k), el("span", "", v)); d.appendChild(l); });
+    return d;
+  }
+  function rigUpdTag(r) { return r.kind === "moved" ? "Moved · was " + rigUpdNum(r.was) : r.kind === "replaces" ? "New · in the place of " + r.replaces : UPD_KIND[r.kind][0]; }
   function rigUpdReview(body) {
     const rows = rupd.plan.rows;
-    const chips = el("div", "pu-sum");
-    const chip = (key, label, cls, n) => {
-      const x = el("button", "pu-chip " + cls + (rupd.filter === key ? " on" : ""), label + " · " + n);
-      x.addEventListener("click", () => { rupd.filter = key; rigUpdRender(); });
-      chips.appendChild(x);
-    };
-    chip("all", "All", "pu-same", rows.length);
-    Object.keys(UPD_KIND).forEach((k) => { const n = rows.filter((r) => r.kind === k).length; if (n) chip(k, UPD_KIND[k][0], UPD_KIND[k][1], n); });
+    // F1: abas coladas, com o quadrado da cor e o número
+    const seg = el("div", "pu-seg");
+    UPD_FILTERS.forEach(([key, label, cls]) => {
+      const n = key === "all" ? rows.length : rows.filter((r) => r.kind === key).length;
+      const x = el("button", cls + (rupd.filter === key ? " on" : ""));
+      x.type = "button";
+      x.append(el("i"), document.createTextNode(label + " "), el("em", "", String(n)));
+      x.addEventListener("click", () => { rupd.filter = key; const first = rows.find((r) => key === "all" || r.kind === key); if (first) rupd.sel = first.serial; rigUpdRender(); });
+      seg.appendChild(x);
+    });
+    const shown = rows.filter((r) => rupd.filter === "all" || r.kind === rupd.filter);
+    if (!shown.some((r) => r.serial === rupd.sel) && shown.length) rupd.sel = shown[0].serial;
+    const grid = el("div", "pu-review");
+    const left = el("div", "pu-tablewrap");
     const table = el("table", "pu-table");
-    table.innerHTML = "<thead><tr><th>Camera</th><th>What happened</th><th>Order</th><th>Settings</th><th>Alignment</th></tr></thead>";
+    table.innerHTML = '<colgroup><col style="width:26%"><col style="width:38%"><col style="width:12%"><col style="width:12%"><col style="width:12%"></colgroup>' +
+      '<thead><tr><th>Camera</th><th>What happened</th><th class="c">Order</th><th class="c">Set.</th><th class="c">Align.</th></tr></thead>';
     const tb = el("tbody");
-    const lastKept = Math.max(0, ...rows.filter((r) => r.kind === "same" || r.kind === "moved" || r.kind === "replaces").map((r) => r.pos));
-    const box = (r, key, label, enabled) => {
+    const box = (r, key, enabled) => {
       const c = rupd.choice[r.serial];
       const b = el("button", "pu-box" + (c[key] ? " x" : ""));
+      b.type = "button";
       b.innerHTML = "<i>" + (c[key] ? "✓" : "") + "</i>";
-      b.appendChild(document.createTextNode(label));
+      b.title = { in: "Order", settings: "Settings", align: "Alignment" }[key];
       b.disabled = enabled === false;
-      b.addEventListener("click", () => { c[key] = !c[key]; const top = body.scrollTop; rigUpdRender(); $("rigUpdBody").scrollTop = top; });
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const before = rigUpdSnap();
+        c[key] = !c[key]; rupd.sel = r.serial;
+        const top = left.scrollTop; rigUpdRender(); const w = $("rigUpdBody").querySelector(".pu-tablewrap"); if (w) w.scrollTop = top;
+        rigUpdRecord("Update profile: " + r.name + " " + b.title.toLowerCase(), before, rigUpdSnap());
+      });
       return b;
     };
-    const none = (text) => el("span", "pu-none", "— " + text);
-    rows.filter((r) => rupd.filter === "all" || r.kind === rupd.filter).forEach((r) => {
-      const c = rupd.choice[r.serial], tr = el("tr");
+    const none = () => el("span", "pu-none", "—");
+    shown.forEach((r) => {
+      const c = rupd.choice[r.serial], tr = el("tr", r.serial === rupd.sel ? "sel" : "");
       const cam = el("td", "", rigUpdNum(r.pos) + " · " + r.name);
       cam.appendChild(el("small", "", r.model));
-      const tag = el("span", "pu-tag " + UPD_KIND[r.kind][1], r.kind === "moved" ? "Moved · was " + rigUpdNum(r.was) : r.kind === "replaces" ? "New · in the place of " + r.replaces : UPD_KIND[r.kind][0]);
-      const what = el("td"); what.appendChild(tag);
-      const ord = el("td");
-      ord.appendChild(box(r, "in", r.kind === "gone" ? "keep in the profile" : r.kind === "same" ? "keep " + rigUpdNum(r.pos)
-        : r.kind === "moved" ? rigUpdNum(r.pos) + " (new place)" : r.kind === "replaces" ? "take " + rigUpdNum(r.pos) : rigUpdNum(r.pos) + (r.pos > lastKept ? " (end)" : " (new place)")));
-      const set = el("td");
-      if (!rupd.plan.profileSettings) set.appendChild(none("not in the profile"));
-      else if (r.kind === "replaces" || r.kind === "newplace") set.appendChild(r.copyFrom ? box(r, "settings", "copy from " + r.copyFrom, c.in) : none("none to copy"));
-      else set.appendChild(r.hasSettings ? box(r, "settings", "keep", c.in) : none("none saved"));
-      const al = el("td");
-      if (!rupd.plan.profileAlign) al.appendChild(none("not in the profile"));
-      else if (r.kind === "replaces" || r.kind === "newplace" || !r.hasAlign) al.appendChild(none(r.kind === "gone" ? "none saved" : "align again"));
-      else {
-        al.appendChild(box(r, "align", "keep", c.in));
-        if (r.kind === "moved") al.appendChild(el("small", "", "points elsewhere now"));
-      }
+      const what = el("td"); what.appendChild(el("span", "pu-tag " + UPD_KIND[r.kind][1], rigUpdTag(r)));
+      const ord = el("td", "c"); ord.appendChild(box(r, "in"));
+      const set = el("td", "c");
+      set.appendChild(rupd.plan.profileSettings && (r.kind === "replaces" || r.kind === "newplace" ? r.copyFrom : r.hasSettings) ? box(r, "settings", c.in) : none());
+      const al = el("td", "c");
+      al.appendChild(rupd.plan.profileAlign && r.hasAlign && r.kind !== "replaces" && r.kind !== "newplace" ? box(r, "align", c.in) : none());
       tr.append(cam, what, ord, set, al);
+      tr.addEventListener("click", () => { rupd.sel = r.serial; const top = left.scrollTop; rigUpdRender(); const w = $("rigUpdBody").querySelector(".pu-tablewrap"); if (w) w.scrollTop = top; });
       tb.appendChild(tr);
     });
     table.appendChild(tb);
-    body.append(chips, table);
+    left.appendChild(table);
+    const pick = rows.find((r) => r.serial === rupd.sel);
+    grid.append(left, pick ? rigUpdDetail(pick) : el("div", "pu-detail"));
+    body.append(seg, grid);
     rigUpdFoot([["Back", "", () => { rupd.step = 0; rigUpdRender(); }], "|", ["Next", "btn-primary", () => { rupd.step = 2; rigUpdRender(); }]]);
   }
   // O nome sugerido: o do perfil com o número seguinte que ainda não existe ("Test Rig" → "Test Rig 2")
@@ -10617,7 +10718,7 @@
     input.addEventListener("keydown", (e) => { if (e.key === "Enter" && check()) { e.preventDefault(); rigUpdDo("new"); } });
     rigUpdFoot([["Back", "", () => { rupd.step = 1; rigUpdRender(); }], "|", ["Overwrite “" + rupd.from + "”", "", () => rigUpdDo("overwrite")], ["Save as new", "btn-primary", () => { if (check()) rigUpdDo("new"); }]]);
     check();
-    setTimeout(() => { input.focus(); input.select(); }, 0);
+    if (!rupd.noFocus) setTimeout(() => { input.focus(); input.select(); }, 0);
   }
   function rigUpdDo(mode) {
     const from = rupd.from, name = mode === "overwrite" ? from : rupd.name;
@@ -10626,19 +10727,20 @@
     Promise.all([rigProfBlob("snapshot"), rigProfBlob("export", from)]).then(([snap, before]) =>
       rigProfCall("updateSave", name, mode, ...picks).then((d) => {
         if (!d || d.error) return;
+        const atSave = rigUpdSnap();
         rigUpdClose();
         rigProf.quietUntil = Date.now() + 10000;
         rigProfApplied();
         log((mode === "overwrite" ? 'Rig profile "' + name + '" updated' : 'Rig profile "' + name + '" saved') + " with the cameras connected (" + plural(n.cameras, "camera", "cameras") + ")", "ok",
-          "From “" + from + "”: " + n.order + " kept their order, " + n.settings + " kept or copied settings" + (rupd.plan && rupd.plan.profileAlign ? ", " + n.noAlign + " without alignment" : "") + ", " + n.leave + " left the profile.");
+          "From “" + from + "”: " + n.order + " kept their order, " + n.settings + " kept or copied settings" + (atSave.plan && atSave.plan.profileAlign ? ", " + n.noAlign + " without alignment" : "") + ", " + n.leave + " left the profile.");
         rigProfBlob("export", name).then((after) => recordAction({
           label: (mode === "overwrite" ? "Update" : "Save") + ' rig profile "' + name + '"', camera: true,
+          // (desfazer reabre a janela no passo 3, como estava; refazer a fecha de novo)
           undo: () => { rigProf.quietUntil = Date.now() + 10000;
-            return (mode === "overwrite" ? rigProfCall("import", from, before) : rigProfCall("delete", name)).then(() => rigProfCall("restore", snap, from)).then(rigProfApplied); },
-          redo: () => { rigProf.quietUntil = Date.now() + 10000; return rigProfCall("import", name, after).then(() => rigProfCall("load", name)).then(rigProfApplied); } }));
+            return (mode === "overwrite" ? rigProfCall("import", from, before) : rigProfCall("delete", name)).then(() => rigProfCall("restore", snap, from)).then(rigProfApplied).then(() => rigUpdSet(atSave)); },
+          redo: () => { rigProf.quietUntil = Date.now() + 10000; rigUpdSet(Object.assign({}, atSave, { open: false })); return rigProfCall("import", name, after).then(() => rigProfCall("load", name)).then(rigProfApplied); } }));
       }));
   }
-  $("rigUpdOverlay").addEventListener("keydown", (e) => { if (e.key === "Escape" && $("dialogOverlay").classList.contains("hidden")) { e.preventDefault(); e.stopPropagation(); rigUpdClose(); } });
   // O menu: aberto, é refeito no lugar a cada mudança (não fecha ao sobrescrever, retirar, trocar de perfil ou renomear:
   // retorno do dono, 2026-11-28); fecha com um clique fora dele, que não seja numa caixa de aviso por cima
   function rigProfMenu() {
@@ -13480,7 +13582,7 @@
     settingsOverlay: () => $("settingsOverlay").classList.add("hidden"),
     aboutOverlay: () => $("aboutOverlay").classList.add("hidden"),
     orderOverlay: () => ui.orderCancel.click(),
-    rigUpdOverlay: () => rigUpdClose(),
+    rigUpdOverlay: () => rigUpdCancel(),
     camSettingsOverlay: () => closeCamSettingsAsk(),
     dialogOverlay: () => { const b = dialogCancelButton(); if (b) b.click(); },
   };
@@ -14569,7 +14671,7 @@
     $("promptCancel").onclick = close;
     input.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); ok(); } if (e.key === "Escape") { e.preventDefault(); close(); } };
     $("promptOverlay").classList.remove("hidden");
-    setTimeout(() => { input.focus(); input.select(); }, 0);
+    if (!rupd.noFocus) setTimeout(() => { input.focus(); input.select(); }, 0);
   }
   function renameProject() {
     if (!project.open) return;

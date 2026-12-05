@@ -2237,6 +2237,8 @@ Objetivo: profissionalizar o equipamento — menos travamentos, gargalos e queda
      janela com a altura máxima sempre; nome igual ao do perfil em atualização aponta para o Overwrite; barra de tocar
      no Reorder by photo. Pendentes: protótipos do passo 1 com imagens, dos filtros, das colunas da tabela e de reordenar
      rápido com muitas câmeras; ⌘Z depois de salvar deve reabrir a janela e voltar pelas etapas.
+     **Escolhas do dono (2026-12-05):** P1 (cartões com imagens), F1 (abas), C3 (caixas + painel de detalhes), R1 (Move to;
+     sem espaço, Move earlier / Move later só com as setas) e o ⌘Z pelas etapas, também depois de Cancel — feitos.
      **DEPOIS DE TERMINAR O RIG PROFILE:** simulação de todos os casos de ⌘Z e ⌘⇧Z onde fizer sentido, para ver se
      seguimos um padrão; corrigir o que não estiver no padrão.
      **LEITURAS E AVISOS (2026-12-02, decisões do dono):** a conferência do rig e o Keep usam a leitura recente

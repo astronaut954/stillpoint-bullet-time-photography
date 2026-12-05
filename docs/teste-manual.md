@@ -3221,3 +3221,8 @@ Rodar com `STILLPOINT_FAKE_CAMERAS=120` e `STILLPOINT_FAKE_SLOW_SETTINGS=60` (ca
 - [ ] (2026-12-05) No passo 2, trocar de filtro não muda o tamanho da janela (altura sempre a máxima) nem a largura das colunas.
 - [ ] (2026-12-05) No passo 3, digitar "Test Rig": "That is the profile you are updating. To replace it, use Overwrite "Test Rig"."
 - [ ] (2026-12-05) Reorder by photo: com o mouse sobre a foto grande, aparece a barra ‹ ▶ › Speed − + Reverse loop; espaço toca e pausa.
+- [ ] (2026-12-05, P1) Passo 1 com dois cartões e as imagens do rig: Find by photo (recomendado) e Skip.
+- [ ] (2026-12-05, F1) Filtros numa barra de abas, com o quadrado da cor e o número.
+- [ ] (2026-12-05, C3) Tabela só com as caixas (Order, Set., Align.); clicar numa câmera mostra à direita o que acontece com a ordem, as configurações e o alinhamento dela.
+- [ ] (2026-12-05, R1) Reorder by photo: escolher uma foto, digitar a posição em **Move to** e clicar em **Move** (ou Enter). Janela estreita: Move earlier / Move later ficam só com as setas.
+- [ ] (2026-12-05) ⌘Z depois de salvar reabre a janela no passo 3; os seguintes desfazem as caixas do passo 2, uma a uma, e voltam ao passo 1; ⌘⇧Z refaz. Cancel (ou Esc) no meio e ⌘Z: reabre onde estava.
