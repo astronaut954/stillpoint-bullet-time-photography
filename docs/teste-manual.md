@@ -3210,3 +3210,10 @@ Rodar com `STILLPOINT_FAKE_CAMERAS=120` e `STILLPOINT_FAKE_SLOW_SETTINGS=60` (ca
 
 - [ ] Perfil salvo com as câmeras de agora; ligar uma câmera a mais (ou desligar uma): o seletor mostra "+1" em verde (ou "−1" em vermelho) ao lado do nome, com a dica; **não** aparece **● unsaved** e fechar o programa não pergunta nada.
 - [ ] Mudar a ordem, uma configuração ou usar **Remove** numa câmera do grupo vermelho: aparece **● unsaved**.
+
+## 94. Update profile (N3 + S3a, 2026-12-04)
+
+- [ ] Com câmeras ligadas que não são as do perfil, o menu do Rig profile termina com "The cameras connected are not this profile's: −N +M" e **Update to these cameras…**.
+- [ ] Passo 1 com as etapas no canto superior direito; **Skip** pergunta antes de seguir ("Skip finding where each camera is?"); **Find by photo** abre o Reorder by photo e, com **Save order**, segue para o passo 2.
+- [ ] Passo 2: cada câmera com a situação, a ordem, as configurações e o alinhamento, já marcados; as caixas do alto filtram a lista; desmarcar a ordem tira a câmera do perfil.
+- [ ] Passo 3: resumo à esquerda e o nome à direita ("Test Rig 2"); nome repetido é recusado; **Save as new** cria o perfil novo e o põe em uso; **Overwrite** grava por cima; ⌘Z desfaz os dois.

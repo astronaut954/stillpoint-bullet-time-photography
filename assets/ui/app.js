@@ -4693,6 +4693,8 @@
     ui.orderOverlay.classList.add("hidden");
     window.discardOrderPhotos();
     Object.keys(photoCache).filter((k) => k.startsWith("order/")).forEach((k) => delete photoCache[k]);
+    // (aberto pelo Update profile: o passo seguinte dele)
+    if (order.onDone) { const done = order.onDone; order.onDone = null; done(save, orderGallery.items.map((i) => i.name)); }
   }
 
   function updateOrderButtons() {
@@ -10394,6 +10396,209 @@
         undo: () => rigProfCall("import", name, before), redo: () => rigProfCall("import", name, after) }));
     }));
   }
+  // =================== Update profile (N3 e S3a, escolhidos pelo dono em 2026-12-04) ===================
+  // O Rig profile em uso passa a ser o das câmeras ligadas, em três passos: (1) onde cada câmera está (Find by photo =
+  // o Reorder by photo; Skip pergunta antes de seguir), (2) o que aproveitar do perfil para cada câmera (já marcado com
+  // a sugestão), (3) salvar como perfil novo (marcado) ou por cima do perfil em uso. Entra no ⌘Z.
+  const rupd = { step: 0, plan: null, choice: {}, filter: "all", name: "", from: "" };
+  const UPD_KIND = { same: ["Same place", "pu-same"], moved: ["Moved", "pu-moved"], replaces: ["New in the place of another", "pu-replaces"], newplace: ["New place", "pu-newplace"], gone: ["Not connected", "pu-gone"] };
+  function rigUpdOpen() {
+    const d = rigProf.data;
+    if (!d || !d.current) return;
+    rupd.from = d.current; rupd.step = 0; rupd.plan = null; rupd.choice = {}; rupd.filter = "all"; rupd.name = "";
+    $("rigUpdOverlay").classList.remove("hidden");
+    rigUpdRender();
+  }
+  function rigUpdClose() { $("rigUpdOverlay").classList.add("hidden"); rupd.plan = null; }
+  function rigUpdFoot(buttons) {
+    const f = $("rigUpdFoot");
+    f.innerHTML = "";
+    buttons.forEach((b) => {
+      if (b === "|") { f.appendChild(el("span", "spacer")); return; }
+      const x = el("button", "btn " + (b[1] || "btn-secondary"), b[0]);
+      if (b[3]) x.disabled = true;
+      x.addEventListener("click", b[2]);
+      f.appendChild(x);
+    });
+  }
+  function rigUpdRender() {
+    $("rigUpdTitle").textContent = 'Update the rig profile “' + rupd.from + '”';
+    [0, 1, 2].forEach((i) => $("rigUpdStep" + i).classList.toggle("on", i === rupd.step));
+    const body = $("rigUpdBody");
+    body.innerHTML = "";
+    if (rupd.step === 0) {
+      let total = 0, miss = [], fresh = [];
+      try { total = (rigProf.data.profileCameras || []).length; miss = rigMissingNow(); fresh = rigNewNow(); } catch (e) {}
+      $("rigUpdSub").textContent = "The cameras connected are not the ones saved in this profile.";
+      const p1 = el("p", "", (total - miss.length) + " of its " + total + " cameras are connected" + (fresh.length ? ", and " + fresh.length + " connected " + (fresh.length === 1 ? "camera is" : "cameras are") + " not in it." : "."));
+      const p2 = el("p");
+      p2.innerHTML = "First, where is each camera in the rig? <b>Find by photo</b> takes one photo with each camera and puts them in the order they stand (the same as Reorder by photo). This shows which cameras changed place. <b>Skip</b> keeps the order the cameras have now.";
+      body.append(p1, p2);
+      rigUpdFoot([["Cancel", "", rigUpdClose], "|", ["Skip", "", rigUpdSkip], ["Find by photo", "btn-primary", rigUpdPhoto]]);
+      return;
+    }
+    if (rupd.step === 1) { $("rigUpdSub").textContent = "For each camera, what to keep from “" + rupd.from + "”. The suggestions are already marked."; rigUpdReview(body); return; }
+    $("rigUpdSub").textContent = "Save the updated rig.";
+    rigUpdSave(body);
+  }
+  // Skip pergunta antes de seguir (decisão do dono, 2026-12-04)
+  function rigUpdSkip() {
+    dialog("Skip finding where each camera is?",
+      "Without the photos, the program cannot tell which cameras changed place. A camera that moved would keep its old alignment marked, and that alignment would be wrong. You can untick it in the next step, or align again later.",
+      [{ label: "Skip anyway", onClick: () => rigUpdPlan() }, { label: "Find by photo", primary: true, onClick: rigUpdPhoto }]);
+  }
+  function rigUpdPhoto() {
+    $("rigUpdOverlay").classList.add("hidden");
+    order.onDone = (saved, names) => {
+      $("rigUpdOverlay").classList.remove("hidden");
+      if (!saved) { rigUpdRender(); return; }
+      // (a ordem nova vai para as câmeras pela fila delas: espera a lista chegar nessa ordem)
+      const t0 = Date.now();
+      const wait = () => (cameraOrderNames().join("|") === names.join("|") || Date.now() - t0 > 8000 ? rigUpdPlan() : setTimeout(wait, 100));
+      wait();
+    };
+    openOrder();
+  }
+  function rigUpdPlan() {
+    rigProfCall("updatePlan").then((d) => {
+      let plan = null;
+      try { plan = d && d.blob ? JSON.parse(d.blob) : null; } catch (e) {}
+      if (!plan) { toast("The cameras could not be compared with the profile.", 0, { warn: true }); return; }
+      rupd.plan = plan;
+      rupd.choice = {};
+      plan.rows.forEach((r) => {
+        const conn = r.kind !== "gone";
+        rupd.choice[r.serial] = {
+          in: conn,
+          settings: conn && (r.kind === "same" || r.kind === "moved" ? r.hasSettings : !!r.copyFrom),
+          align: r.kind === "same" && r.hasAlign,
+        };
+      });
+      const c = (k) => plan.rows.filter((r) => r.kind === k).length;
+      log("Update profile: " + ["same", "moved", "replaces", "newplace", "gone"].map((k) => UPD_KIND[k][0].toLowerCase() + " " + c(k)).join(", "), "tech");
+      rupd.step = 1;
+      rigUpdRender();
+    });
+  }
+  function rigUpdNum(n) { return n ? String(n).padStart(rupd.plan.rows.length > 99 ? 3 : 2, "0") : "—"; }
+  function rigUpdReview(body) {
+    const rows = rupd.plan.rows;
+    const chips = el("div", "pu-sum");
+    const chip = (key, label, cls, n) => {
+      const x = el("button", "pu-chip " + cls + (rupd.filter === key ? " on" : ""), label + " · " + n);
+      x.addEventListener("click", () => { rupd.filter = key; rigUpdRender(); });
+      chips.appendChild(x);
+    };
+    chip("all", "All", "pu-same", rows.length);
+    Object.keys(UPD_KIND).forEach((k) => { const n = rows.filter((r) => r.kind === k).length; if (n) chip(k, UPD_KIND[k][0], UPD_KIND[k][1], n); });
+    const table = el("table", "pu-table");
+    table.innerHTML = "<thead><tr><th>Camera</th><th>What happened</th><th>Order</th><th>Settings</th><th>Alignment</th></tr></thead>";
+    const tb = el("tbody");
+    const lastKept = Math.max(0, ...rows.filter((r) => r.kind === "same" || r.kind === "moved" || r.kind === "replaces").map((r) => r.pos));
+    const box = (r, key, label, enabled) => {
+      const c = rupd.choice[r.serial];
+      const b = el("button", "pu-box" + (c[key] ? " x" : ""));
+      b.innerHTML = "<i>" + (c[key] ? "✓" : "") + "</i>";
+      b.appendChild(document.createTextNode(label));
+      b.disabled = enabled === false;
+      b.addEventListener("click", () => { c[key] = !c[key]; const top = body.scrollTop; rigUpdRender(); $("rigUpdBody").scrollTop = top; });
+      return b;
+    };
+    const none = (text) => el("span", "pu-none", "— " + text);
+    rows.filter((r) => rupd.filter === "all" || r.kind === rupd.filter).forEach((r) => {
+      const c = rupd.choice[r.serial], tr = el("tr");
+      const cam = el("td", "", rigUpdNum(r.pos) + " · " + r.name);
+      cam.appendChild(el("small", "", r.model));
+      const tag = el("span", "pu-tag " + UPD_KIND[r.kind][1], r.kind === "moved" ? "Moved · was " + rigUpdNum(r.was) : r.kind === "replaces" ? "New · in the place of " + r.replaces : UPD_KIND[r.kind][0]);
+      const what = el("td"); what.appendChild(tag);
+      const ord = el("td");
+      ord.appendChild(box(r, "in", r.kind === "gone" ? "keep in the profile" : r.kind === "same" ? "keep " + rigUpdNum(r.pos)
+        : r.kind === "moved" ? rigUpdNum(r.pos) + " (new place)" : r.kind === "replaces" ? "take " + rigUpdNum(r.pos) : rigUpdNum(r.pos) + (r.pos > lastKept ? " (end)" : " (new place)")));
+      const set = el("td");
+      if (!rupd.plan.profileSettings) set.appendChild(none("not in the profile"));
+      else if (r.kind === "replaces" || r.kind === "newplace") set.appendChild(r.copyFrom ? box(r, "settings", "copy from " + r.copyFrom, c.in) : none("none to copy"));
+      else set.appendChild(r.hasSettings ? box(r, "settings", "keep", c.in) : none("none saved"));
+      const al = el("td");
+      if (!rupd.plan.profileAlign) al.appendChild(none("not in the profile"));
+      else if (r.kind === "replaces" || r.kind === "newplace" || !r.hasAlign) al.appendChild(none(r.kind === "gone" ? "none saved" : "align again"));
+      else {
+        al.appendChild(box(r, "align", "keep", c.in));
+        if (r.kind === "moved") al.appendChild(el("small", "", "points elsewhere now"));
+      }
+      tr.append(cam, what, ord, set, al);
+      tb.appendChild(tr);
+    });
+    table.appendChild(tb);
+    body.append(chips, table);
+    rigUpdFoot([["Back", "", () => { rupd.step = 0; rigUpdRender(); }], "|", ["Next", "btn-primary", () => { rupd.step = 2; rigUpdRender(); }]]);
+  }
+  // O nome sugerido: o do perfil com o número seguinte que ainda não existe ("Test Rig" → "Test Rig 2")
+  function rigUpdSuggest() {
+    const m = rupd.from.match(/^(.*?) (\d+)$/), base = m ? m[1] : rupd.from;
+    for (let n = m ? +m[2] + 1 : 2; n < 1000; n++) { const v = base + " " + n; if (!rigProfNameProblem(v)) return v; }
+    return "";
+  }
+  function rigUpdCounts() {
+    const rows = rupd.plan.rows, ch = (r) => rupd.choice[r.serial];
+    const kept = rows.filter((r) => ch(r).in);
+    return {
+      cameras: kept.length,
+      order: kept.filter((r) => r.was).length,
+      settings: kept.filter((r) => ch(r).settings && (r.hasSettings || r.copyFrom)).length,
+      noAlign: kept.filter((r) => r.kind !== "gone" && !(ch(r).align && r.hasAlign)).length,
+      leave: rows.filter((r) => r.was && !ch(r).in).length,
+    };
+  }
+  function rigUpdSave(body) {
+    if (!rupd.name) rupd.name = rigUpdSuggest();
+    const n = rigUpdCounts();
+    const split = el("div", "pu-split"), list = el("div", "pu-list");
+    const line = (label, v, cls) => { const x = el("div", cls || ""); x.append(el("span", "", label), el("span", "", String(v))); list.appendChild(x); };
+    line("Cameras", n.cameras); line("Keep their order", n.order); line("Keep or copy settings", n.settings);
+    if (rupd.plan.profileAlign) line("Without alignment", n.noAlign, "warn");
+    line("Leave the profile", n.leave, "bad");
+    const right = el("div");
+    const label = el("p", "", "Name of the new rig profile"); label.style.marginBottom = "6px";
+    const input = el("input", "pu-in"); input.id = "rigUpdName"; input.value = rupd.name; input.spellcheck = false;
+    const note = el("p", "", "“" + rupd.from + "” stays as it is."); note.style.marginTop = "10px";
+    const err = el("p", "pu-err hidden");
+    right.append(label, input, err, note);
+    split.append(list, right);
+    body.appendChild(split);
+    const check = () => {
+      rupd.name = input.value.trim();
+      const problem = rigProfNameProblem(rupd.name);
+      err.textContent = problem; err.classList.toggle("hidden", !problem);
+      const go = $("rigUpdFoot").querySelector(".btn-primary");
+      if (go) go.disabled = !!problem;
+      return !problem;
+    };
+    input.addEventListener("input", check);
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter" && check()) { e.preventDefault(); rigUpdDo("new"); } });
+    rigUpdFoot([["Back", "", () => { rupd.step = 1; rigUpdRender(); }], "|", ["Overwrite “" + rupd.from + "”", "", () => rigUpdDo("overwrite")], ["Save as new", "btn-primary", () => { if (check()) rigUpdDo("new"); }]]);
+    check();
+    setTimeout(() => { input.focus(); input.select(); }, 0);
+  }
+  function rigUpdDo(mode) {
+    const from = rupd.from, name = mode === "overwrite" ? from : rupd.name;
+    const n = rigUpdCounts();
+    const picks = rupd.plan.rows.map((r) => { const c = rupd.choice[r.serial]; return r.serial + "|" + (c.in ? 1 : 0) + "|" + (c.settings ? 1 : 0) + "|" + (c.align ? 1 : 0); });
+    Promise.all([rigProfBlob("snapshot"), rigProfBlob("export", from)]).then(([snap, before]) =>
+      rigProfCall("updateSave", name, mode, ...picks).then((d) => {
+        if (!d || d.error) return;
+        rigUpdClose();
+        rigProf.quietUntil = Date.now() + 10000;
+        rigProfApplied();
+        log((mode === "overwrite" ? 'Rig profile "' + name + '" updated' : 'Rig profile "' + name + '" saved') + " with the cameras connected (" + plural(n.cameras, "camera", "cameras") + ")", "ok",
+          "From “" + from + "”: " + n.order + " kept their order, " + n.settings + " kept or copied settings" + (rupd.plan && rupd.plan.profileAlign ? ", " + n.noAlign + " without alignment" : "") + ", " + n.leave + " left the profile.");
+        rigProfBlob("export", name).then((after) => recordAction({
+          label: (mode === "overwrite" ? "Update" : "Save") + ' rig profile "' + name + '"', camera: true,
+          undo: () => { rigProf.quietUntil = Date.now() + 10000;
+            return (mode === "overwrite" ? rigProfCall("import", from, before) : rigProfCall("delete", name)).then(() => rigProfCall("restore", snap, from)).then(rigProfApplied); },
+          redo: () => { rigProf.quietUntil = Date.now() + 10000; return rigProfCall("import", name, after).then(() => rigProfCall("load", name)).then(rigProfApplied); } }));
+      }));
+  }
+  $("rigUpdOverlay").addEventListener("keydown", (e) => { if (e.key === "Escape" && $("dialogOverlay").classList.contains("hidden")) { e.preventDefault(); e.stopPropagation(); rigUpdClose(); } });
   // O menu: aberto, é refeito no lugar a cada mudança (não fecha ao sobrescrever, retirar, trocar de perfil ou renomear:
   // retorno do dono, 2026-11-28); fecha com um clique fora dele, que não seja numa caixa de aviso por cima
   function rigProfMenu() {
@@ -10447,6 +10652,24 @@
       });
     }
     m.append(left, right);
+    // N3 (2026-12-04): com câmeras ligadas que não são as do perfil, o rodapé oferece atualizar o perfil para elas
+    if (d.current) {
+      let miss = [], fresh = [];
+      try { miss = rigMissingNow(); fresh = rigNewNow(); } catch (e) {}
+      if (miss.length || fresh.length) {
+        const foot = el("div", "rig-prof-upd");
+        const t = el("span", "", "The cameras connected are not this profile’s: ");
+        if (miss.length) t.appendChild(el("span", "eq-miss", "−" + miss.length));
+        if (miss.length && fresh.length) t.appendChild(document.createTextNode(" "));
+        if (fresh.length) t.appendChild(el("span", "eq-new", "+" + fresh.length));
+        const go = el("button", "rig-prof-act", "Update to these cameras…");
+        go.setAttribute("role", "menuitem"); go.dataset.col = "5"; go.dataset.key = "update";
+        go.disabled = !cameras.some((c) => c.connected);
+        go.addEventListener("click", () => { closeMenu(); $("rigProfileBtn").setAttribute("aria-expanded", "false"); rigUpdOpen(); });
+        foot.append(t, el("span", "spacer"), go);
+        m.appendChild(foot);
+      }
+    }
     if (!isOpen) document.body.appendChild(m);
     // Abre para cima do seletor (o painel Cameras fica embaixo na janela), sem sair da tela
     const r = b.getBoundingClientRect();
@@ -13217,6 +13440,7 @@
     settingsOverlay: () => $("settingsOverlay").classList.add("hidden"),
     aboutOverlay: () => $("aboutOverlay").classList.add("hidden"),
     orderOverlay: () => ui.orderCancel.click(),
+    rigUpdOverlay: () => rigUpdClose(),
     camSettingsOverlay: () => closeCamSettingsAsk(),
     dialogOverlay: () => { const b = dialogCancelButton(); if (b) b.click(); },
   };
@@ -13233,7 +13457,7 @@
   // Settings / About, que é registrado antes e pararia o evento: devolve true se tratou.
   function overlayKeydown(e) {
     if (e.overlayHandled || (openMenu && !openMenu.classList.contains("rig-profile-menu"))) return false;  // (o menu do Rig profile fica aberto por baixo das caixas)
-    const open = ["promptOverlay", "dialogOverlay", "projectPickOverlay", "projectOverlay", "exportOverlay", "orderOverlay"]
+    const open = ["promptOverlay", "dialogOverlay", "projectPickOverlay", "projectOverlay", "exportOverlay", "orderOverlay", "rigUpdOverlay"]
       .find((id) => !$(id).classList.contains("hidden"));
     if (!open) return false;
     // Settings ou About por cima (de qualquer janela): o Esc é deles; a janela de baixo continua como estava

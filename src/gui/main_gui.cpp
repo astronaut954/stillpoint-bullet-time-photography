@@ -198,25 +198,29 @@ namespace
     // Argumentos chegam como um array JSON: ["T7_1"], [2, 1, 10], [true]
     std::vector<std::string> ParseStringArgs(const std::string& request)
     {
+        // (lido à mão, sem std::regex: a busca por expressão regular desce um nível de pilha por letra e derrubava o
+        // programa com textos longos, como o retrato do rig com o alinhamento de muitas câmeras; 2026-12-04)
         std::vector<std::string> args;
-        static const std::regex stringPattern(R"re("((?:[^"\\]|\\.)*)")re");
-        for (std::sregex_iterator it(request.begin(), request.end(), stringPattern), end; it != end; ++it)
+        for (size_t i = 0; i < request.size(); ++i)
         {
+            if (request[i] != '"') continue;
             std::string value;
-            const std::string raw = (*it)[1].str();
-            for (size_t i = 0; i < raw.size(); ++i)
+            size_t j = i + 1;
+            for (; j < request.size() && request[j] != '"'; ++j)
             {
-                if (raw[i] == '\\' && i + 1 < raw.size())
+                if (request[j] == '\\' && j + 1 < request.size())
                 {
-                    const char next = raw[++i];
+                    const char next = request[++j];
                     value += next == 'n' ? '\n' : next == 't' ? '\t' : next;
                 }
                 else
                 {
-                    value += raw[i];
+                    value += request[j];
                 }
             }
+            if (j >= request.size()) break;  // (aspas sem fim: como a expressão regular, não conta)
             args.push_back(value);
+            i = j;
         }
         return args;
     }
@@ -4581,6 +4585,69 @@ namespace
                 RigProfile::SetInUse(rigFolder, current);
                 afterLoad();
             }
+            // Update profile (N3 e S3a, 2026-12-04): "updatePlan" → blob com cada câmera (ver RigProfile::UpdatePlan), na
+            // ordem de agora · "updateSave", nome, "new" | "overwrite", "série|in|settings|align"...: guarda o perfil
+            // atualizado (novo com o nome, ou por cima do perfil em uso) e o carrega no Project, como o "load"
+            const auto liveCameras = [&]
+            {
+                std::vector<Rig::Camera> out;
+                std::vector<const CameraContext*> list;
+                const auto& all = controller.GetCameras();
+                for (const auto& cam : all) if (cam.sessionOpen && !cam.connectionLost) list.push_back(&cam);
+                std::sort(list.begin(), list.end(), [](const CameraContext* x, const CameraContext* y) { return x->orderPrefix < y->orderPrefix; });
+                for (const CameraContext* cam : list) { Rig::Camera c; c.serial = cam->portName; c.name = cam->shortName; c.model = cam->modelName; out.push_back(c); }
+                return out;
+            };
+            const auto loadInto = [&](const RigProfile::Profile& p)
+            {
+                if (p.hasOrder) RigProfile::CopyPart("order", p.state, rigState);
+                if (p.hasSettings) RigProfile::CopyPart("settings", p.state, rigState);
+                if (p.hasAlignment) RigProfile::CopyPart("alignment", p.state, rigState);
+                if (p.hasOrder || p.hasSettings)
+                    for (auto it = rigState.cameras.begin(); it != rigState.cameras.end();)
+                        if (!p.state.cameras.count(it->first)) it = rigState.cameras.erase(it); else ++it;
+            };
+            if (op == "updatePlan" && hasProject && !current.empty())
+            {
+                const RigProfile::Profile p = RigProfile::Load(root, current);
+                std::string rows = "[";
+                for (const auto& r : RigProfile::UpdatePlan(p, liveCameras()))
+                    rows += (rows.size() > 1 ? "," : "") + Json("row").Add("serial", r.serial).Add("name", r.name).Add("model", r.model).Add("kind", r.kind)
+                        .Add("pos", r.pos).Add("was", r.was).Add("replaces", r.replaces).Add("copyFrom", r.copyFromName)
+                        .Add("hasSettings", r.hasSettings).Add("hasAlign", r.hasAlign).Str();
+                blob = Json("plan").Add("profileSettings", p.hasSettings).Add("profileAlign", p.hasAlignment).Raw("rows", rows + "]").Str();
+            }
+            else if (op == "updateSave" && hasProject && !current.empty())
+            {
+                const bool overwrite = b == "overwrite";
+                const std::string name = overwrite ? current : a;
+                if (!overwrite && !RigProfile::ValidName(name)) error = "That name cannot be used.";
+                else if (!overwrite && RigProfile::Exists(root, name)) error = "There is already a profile with that name.";
+                else
+                {
+                    const RigProfile::Profile from = RigProfile::Load(root, current);
+                    std::map<std::string, RigProfile::UpdateChoice> choice;
+                    for (size_t i = 3; i < args.size(); ++i)
+                    {
+                        std::vector<std::string> f;
+                        std::stringstream in(args[i]);
+                        for (std::string x; std::getline(in, x, '|');) f.push_back(x);
+                        if (f.size() == 4) choice[f[0]] = { f[1] == "1", f[2] == "1", f[3] == "1" };
+                    }
+                    const auto live = liveCameras();
+                    RigProfile::Profile p = RigProfile::Updated(from, rigState, live, RigProfile::UpdatePlan(from, live), choice);
+                    p.name = name;
+                    if (!RigProfile::Save(root, p)) error = "The profile could not be saved.";
+                    else
+                    {
+                        loadInto(p);
+                        RigProfile::SetInUse(rigFolder, name);
+                        current = name;
+                        rigLegacy = false;
+                        afterLoad();
+                    }
+                }
+            }
             else if (op == "load" && hasProject)
             {
                 if (!RigProfile::Exists(root, a)) error = "That profile no longer exists.";
@@ -4730,12 +4797,39 @@ namespace
                     }
                     int n = 0;
                     for (const auto& serial : demo.state.order) demo.state.cameras[serial].order = ++n;
+                    // STILLPOINT_FAKE_RIG_DEMO=2: o perfil também tem alinhamento (neutro: sem deslocar, girar ou mudar o
+                    // tamanho), para ver a coluna Alignment do Update profile
+                    if (std::string(std::getenv("STILLPOINT_FAKE_RIG_DEMO")) == "2")
+                    {
+                        JsonLite::Value list = JsonLite::Value::NewArray();
+                        int k = 0;
+                        for (const auto& serial : demo.state.order)
+                        {
+                            const Rig::Camera& c = demo.state.cameras[serial];
+                            const bool ghostCam = serial.rfind("ghost", 0) == 0;
+                            JsonLite::Value one = JsonLite::Value::NewObject();
+                            one.set("camera", c.name); one.set("serial", serial); one.set("model", c.model);
+                            one.set("order", static_cast<double>(ghostCam ? c.order : ++k));
+                            one.set("width", 6000.0); one.set("height", 4000.0);
+                            one.set("dx", 0.0); one.set("dy", 0.0); one.set("rot", 0.0); one.set("scale", 1.0);
+                            list.push(one);
+                        }
+                        JsonLite::Value root = JsonLite::Value::NewObject();
+                        root.set("savedAt", std::string("2026-11-29T00:00:00"));
+                        root.set("cameras", list);
+                        root.set("ratio", std::string("asshot"));
+                        root.set("orient", std::string());
+                        demo.state.alignment = JsonLite::Stringify(root, 0);
+                        demo.hasAlignment = true;
+                        demo.alignmentAt = "29 Nov, 00:00";
+                    }
                     const std::filesystem::path profRoot = RigProfile::Root(Platform::AppDataFolder());
                     RigProfile::Remove(profRoot, demo.name);
                     RigProfile::Save(profRoot, demo);
                     RigProfile::SetInUse(rigFolder, demo.name);
                     rigState.order = demo.state.order;
                     rigState.cameras = demo.state.cameras;
+                    rigState.alignment = demo.state.alignment;
                     rigSave();
                     rigMemory.Clear();
                 }

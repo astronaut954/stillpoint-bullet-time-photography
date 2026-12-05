@@ -13,6 +13,7 @@
 #include "rig_state.h"
 
 #include <filesystem>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -43,6 +44,28 @@ namespace RigProfile
     // "saved" (igual ao que o Project tem), "changed" ou "none" (o perfil não tem a parte)
     // why: se "changed", a primeira diferença em palavras (vai para Show technical details)
     std::string PartStatus(const std::string& part, const Profile& profile, const Rig::State& project, std::string* why = nullptr);
+
+    // Update profile (protótipos N3 e S3a, escolhidos pelo dono em 2026-12-04): o perfil passa a ser o das câmeras ligadas.
+    // Cada câmera, comparando a ordem do perfil com a de agora (a de agora vem do Reorder by photo, ou é a que está, com
+    // Skip). As câmeras que estão nos dois e mantêm a ordem entre si ficam no mesmo lugar ("same"); as outras dos dois
+    // mudaram de lugar ("moved"). Entre duas câmeras que ficaram, uma nova ocupa o lugar de uma do perfil que não está
+    // ligada ("replaces"), uma por uma, na ordem; a nova que sobra está num lugar novo ("newplace"); a do perfil que não
+    // está ligada é "gone".
+    struct UpdateRow
+    {
+        std::string serial, name, model, kind;  // kind: same, moved, replaces, newplace, gone
+        int pos = 0, was = 0;                   // posição agora (só as ligadas) e no perfil (0 = não estava)
+        std::string replaces;                   // replaces: o nome da câmera do perfil cujo lugar ela ocupa
+        std::string copyFrom, copyFromName;     // câmera nova: de qual câmera do perfil vêm as configurações (mesmo modelo)
+        bool hasSettings = false, hasAlign = false;  // o perfil tem configurações / alinhamento desta câmera
+    };
+    // connected: as câmeras ligadas, na ordem de agora (série, nome e modelo)
+    std::vector<UpdateRow> UpdatePlan(const Profile& profile, const std::vector<Rig::Camera>& connected);
+    // O que a pessoa marcou para cada câmera: fica no perfil (in), configurações do perfil ou copiadas (settings),
+    // alinhamento do perfil (align). Sem marcar settings, a câmera ligada leva as configurações que tem agora (work).
+    struct UpdateChoice { bool in = false, settings = false, align = false; };
+    Profile Updated(const Profile& profile, const Rig::State& work, const std::vector<Rig::Camera>& connected,
+                    const std::vector<UpdateRow>& plan, const std::map<std::string, UpdateChoice>& choice);
 
     // O perfil em uso num Project: <Project>/stillpoint-rig-profile.txt
     std::string InUse(const std::filesystem::path& projectRoot);

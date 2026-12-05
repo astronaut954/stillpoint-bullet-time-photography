@@ -2226,6 +2226,13 @@ Objetivo: profissionalizar o equipamento — menos travamentos, gargalos e queda
      desligada aparece só nos grupos e como "−N +M" ao lado do nome do perfil (sem pergunta ao fechar). Substitui a
      decisão de 2026-11-28 (câmera nova contava como mudança). Próximo: protótipo do "Update profile" (passos: posição
      com Reorder by photo, revisão do que aproveitar, salvar perguntando se sobrescreve ou cria um perfil novo).
+     **UPDATE PROFILE (2026-12-04, N3 + S3a + aviso do Skip, escolhas do dono):** rodapé no menu do Rig profile
+     ("Update to these cameras…"); passo 1 Find by photo (Reorder by photo) ou Skip com aviso; passo 2 tabela por câmera
+     (same / moved / new in the place of another / new place / not connected) com caixas de ordem (= fica no perfil),
+     configurações (do perfil, ou copiadas de outra do mesmo modelo) e alinhamento (moved desmarcado); passo 3 resumo +
+     nome sugerido, Save as new (marcado) ou Overwrite; depois de salvar, o perfil é carregado no Project; ⌘Z desfaz.
+     `STILLPOINT_FAKE_RIG_DEMO=2` dá alinhamento ao "Test Rig". Correção junto: ParseStringArgs sem std::regex (texto
+     longo estourava a pilha). Cenário rig_update (20 verificações).
      **LEITURAS E AVISOS (2026-12-02, decisões do dono):** a conferência do rig e o Keep usam a leitura recente
      (mesmas câmeras, sem mudança pedida, menos de 1 min; a ordem não conta); um pedido de leitura por vez; o Camera
      settings só relê sozinho com até 20 câmeras (C); Mixed ratios: uma linha geral na Activity e uma por sessão em

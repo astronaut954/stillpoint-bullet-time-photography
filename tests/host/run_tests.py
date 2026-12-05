@@ -3632,6 +3632,114 @@ def scenario_work_progress(t, name, photos):
         t.restart_app()
         t.dismiss()
 
+def scenario_rig_update(t, name, photos):
+    """Update profile (N3 + S3a, 2026-12-04): o Rig profile passa a ser o das câmeras ligadas, em três passos."""
+    line("\n== 33. Update profile: the rig profile becomes the cameras connected")
+    t.dismiss()
+    api = lambda *args: t.js("(args) => window.rigProfile(...args)", list(args))
+    foot = lambda: t.js("() => [...document.querySelectorAll('#rigUpdFoot button')].map(b => [b.textContent, b.disabled])")
+    press = lambda label: t.js("(l) => [...document.querySelectorAll('#rigUpdFoot button')].find(b => b.textContent === l).click()", label)
+    step = lambda: t.js("() => [0, 1, 2].find(i => document.getElementById('rigUpdStep' + i).classList.contains('on'))")
+    summary = lambda: t.js("() => [...document.querySelectorAll('.pu-list div')].map(d => d.children[0].textContent + '=' + d.children[1].textContent)")
+    for f in ("stillpoint-rig.json", "stillpoint-rig-hidden.txt", "stillpoint-rig-profile.txt"):
+        try:
+            os.remove(os.path.join(t.project, f))
+        except OSError:
+            pass
+    for n in ("Test Rig", "Test Rig 2"):
+        api("delete", n)
+    t.env["STILLPOINT_FAKE_CAMERAS"] = "60"
+    t.env["STILLPOINT_FAKE_RIG_DEMO"] = "2"
+    try:
+        t.restart_app()
+        t.wait(lambda: (t.dialog_title() or "").startswith("The cameras changed"), 60)
+        t.dialog_click("Apply")
+        time.sleep(3)
+        t.dismiss()
+        t.page.click("#rigProfileBtn"); time.sleep(0.6)
+        bar = t.js("() => { const f = document.querySelector('.rig-prof-upd'); return f ? f.textContent : ''; }")
+        check(t, "update profile: with other cameras connected, the Rig profile menu ends with 'Update to these cameras…' and the −N +M (N3)",
+              "−2" in bar and "+35" in bar and bar.endswith("Update to these cameras…"), bar)
+        t.js("() => document.querySelector('.rig-prof-upd .rig-prof-act').click()"); time.sleep(0.4)
+        check(t, "... it opens step 1 with the steps at the top right, and Cancel, Skip, Find by photo",
+              step() == 0 and [b[0] for b in foot()] == ["Cancel", "Skip", "Find by photo"] and not t.js("() => !!document.querySelector('.rig-profile-menu')"), foot())
+        press("Skip"); time.sleep(0.3)
+        title = t.dialog_title()
+        check(t, "... Skip asks before going on", title == "Skip finding where each camera is?", title)
+        t.dialog_click("Skip anyway")
+        t.wait(lambda: step() == 1, 15)
+        chips = t.js("() => [...document.querySelectorAll('.pu-chip')].map(c => c.textContent)")
+        cols = t.js("() => { const r = document.querySelector('.pu-table tbody tr'); return [...r.children].map(td => td.textContent); }")
+        check(t, "... step 2 lists every camera with what happened, and keep boxes for order, settings and alignment",
+              chips[0] == "All · 62" and "Same place · 25" in chips and "Not connected · 2" in chips and cols[1] == "Same place" and cols[4].endswith("keep"), (chips, cols))
+        t.js("() => [...document.querySelectorAll('.pu-chip')].find(c => c.textContent.startsWith('Not connected')).click()"); time.sleep(0.2)
+        gone = t.js("() => [...document.querySelectorAll('.pu-table tbody tr')].map(r => [r.children[1].textContent, r.children[2].textContent, r.querySelector('.pu-box.x') ? 1 : 0])")
+        check(t, "... a box at the top filters the list; the cameras not connected leave the profile unless ticked",
+              len(gone) == 2 and all(g[0] == "Not connected" and g[1] == "keep in the profile" and g[2] == 0 for g in gone), gone)
+        t.js("() => document.querySelector('.pu-table tbody tr .pu-box').click()"); time.sleep(0.2)
+        press("Next"); time.sleep(0.3)
+        s1 = summary()
+        press("Back"); time.sleep(0.2)
+        t.js("() => [...document.querySelectorAll('.pu-chip')].find(c => c.textContent.startsWith('Not connected')).click()"); time.sleep(0.2)
+        t.js("() => document.querySelector('.pu-table tbody tr .pu-box').click()"); time.sleep(0.2)
+        press("Next"); time.sleep(0.3)
+        s2 = summary()
+        check(t, "... step 3 sums up what is kept; ticking a camera not connected keeps it in the profile",
+              "Leave the profile=1" in s1 and "Cameras=61" in s1 and "Leave the profile=2" in s2 and "Cameras=60" in s2 and "Without alignment=35" in s2, (s1, s2))
+        name_in = t.js("() => document.getElementById('rigUpdName').value")
+        t.page.fill("#rigUpdName", "Test Rig"); time.sleep(0.2)
+        err = t.js("() => [document.querySelector('.pu-err').textContent, [...document.querySelectorAll('#rigUpdFoot button')].find(b => b.textContent === 'Save as new').disabled]")
+        check(t, "... the new profile is the suggestion ('Test Rig 2'); a name already in use is refused", name_in == "Test Rig 2" and err == ["There is already a profile with that name.", True], (name_in, err))
+        t.page.fill("#rigUpdName", "Test Rig 2"); time.sleep(0.2)
+        press("Save as new")
+        t.wait(lambda: t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), 10)
+        time.sleep(3)
+        d = api("list")
+        cams = next(p for p in d["profiles"] if p["name"] == "Test Rig 2")["cameras"] if any(p["name"] == "Test Rig 2" for p in d["profiles"]) else 0
+        check(t, "... Save as new makes 'Test Rig 2' with the cameras connected and puts it in use; 'Test Rig' stays",
+              d["current"] == "Test Rig 2" and cams == 60 and any(p["name"] == "Test Rig" and p["cameras"] == 27 for p in d["profiles"]), (d["current"], cams, [(p["name"], p["cameras"]) for p in d["profiles"]]))
+        t.page.click("#rigProfileBtn"); time.sleep(0.5)
+        no_bar = not t.js("() => !!document.querySelector('.rig-prof-upd')")
+        t.page.keyboard.press("Escape"); time.sleep(0.3)
+        check(t, "... afterwards the cameras are the profile's: no −N +M and no update offer", no_bar and t.js("() => document.getElementById('rigProfileEquip').classList.contains('hidden')"))
+        t.undo(); time.sleep(3)
+        d = api("list")
+        check(t, "... ⌘Z brings back 'Test Rig' in use and takes 'Test Rig 2' away", d["current"] == "Test Rig" and not any(p["name"] == "Test Rig 2" for p in d["profiles"]), (d["current"], [p["name"] for p in d["profiles"]]))
+        # Find by photo: o Reorder by photo, e depois o passo 2; Overwrite grava por cima do perfil em uso
+        t.dismiss()
+        t.page.click("#rigProfileBtn"); time.sleep(0.5)
+        t.js("() => document.querySelector('.rig-prof-upd .rig-prof-act').click()"); time.sleep(0.3)
+        press("Find by photo")
+        t.wait(lambda: not t.js("() => document.getElementById('orderOverlay').classList.contains('hidden')") and not t.js("() => document.getElementById('orderSave').disabled"), 60)
+        hidden = t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')")
+        t.js("() => document.getElementById('orderSave').click()")
+        t.wait(lambda: step() == 1 and not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), 20)
+        check(t, "... Find by photo opens Reorder by photo; Save order goes on to step 2", hidden and step() == 1)
+        press("Next"); time.sleep(0.3)
+        press("Overwrite “Test Rig”")
+        t.wait(lambda: t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), 10)
+        time.sleep(3)
+        d = api("list")
+        check(t, "... Overwrite saves the cameras connected in 'Test Rig' itself",
+              d["current"] == "Test Rig" and next(p for p in d["profiles"] if p["name"] == "Test Rig")["cameras"] == 60 and len(d["profiles"]) == 1, [(p["name"], p["cameras"]) for p in d["profiles"]])
+        t.undo(); time.sleep(3)
+        d = api("list")
+        check(t, "... ⌘Z brings 'Test Rig' back as it was", next(p for p in d["profiles"] if p["name"] == "Test Rig")["cameras"] == 27, [(p["name"], p["cameras"]) for p in d["profiles"]])
+    finally:
+        t.env.pop("STILLPOINT_FAKE_RIG_DEMO", None)
+        t.env["STILLPOINT_FAKE_CAMERAS"] = "4"
+        t.js("() => document.getElementById('rigUpdOverlay').classList.add('hidden')")
+        for n in ("Test Rig", "Test Rig 2"):
+            api("delete", n)
+        for f in ("stillpoint-rig.json", "stillpoint-rig-hidden.txt", "stillpoint-rig-profile.txt"):
+            try:
+                os.remove(os.path.join(t.project, f))
+            except OSError:
+                pass
+        t.restart_app()
+        t.dismiss()
+
+
 def scenario_rig_profile(t, name, photos):
     line("\n== 31. Rig profiles: camera order, camera settings and alignment saved under a name, outside the projects")
     rig_file = os.path.join(t.project, "stillpoint-rig.json")
@@ -4159,7 +4267,7 @@ def main():
                 only = os.environ.get("STILLPOINT_TEST_ONLY", "")  # para depurar: só os cenários com este nome
                 for sc in [x for x in (scenario_cleared, scenario_delete_edit_undo, scenario_photo_delete_restore,
                            scenario_remove_from_collection, scenario_delete_session, scenario_cancel, scenario_rapid_in_lightroom, scenario_crop_before_lightroom,
-                           scenario_export_edit, scenario_export_trash, scenario_lightroom_crop, scenario_undo_own_item, scenario_orientation, scenario_selection_kept, scenario_align_undo, scenario_flip, scenario_photoshop, scenario_rig_state, scenario_align_marks, scenario_align_cameras, scenario_camera_tags, scenario_guided_aim, scenario_live_many, scenario_custom_drag, scenario_align_gone, scenario_align_uneven, scenario_align_tools, scenario_align_drag, scenario_align_entry, scenario_resolution, scenario_rig_profile, scenario_work_progress) if any(o in x.__name__ for o in only.split(","))]:  # vários, separados por vírgula
+                           scenario_export_edit, scenario_export_trash, scenario_lightroom_crop, scenario_undo_own_item, scenario_orientation, scenario_selection_kept, scenario_align_undo, scenario_flip, scenario_photoshop, scenario_rig_state, scenario_align_marks, scenario_align_cameras, scenario_camera_tags, scenario_guided_aim, scenario_live_many, scenario_custom_drag, scenario_align_gone, scenario_align_uneven, scenario_align_tools, scenario_align_drag, scenario_align_entry, scenario_resolution, scenario_rig_profile, scenario_work_progress, scenario_rig_update) if any(o in x.__name__ for o in only.split(","))]:  # vários, separados por vírgula
                     try:
                         sc(t, name, photos)
                     except Exception:  # noqa: BLE001

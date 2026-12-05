@@ -3,6 +3,8 @@
 #include "json_lite.h"
 
 #include <algorithm>
+#include <ctime>
+#include <set>
 #include <fstream>
 #include <sstream>
 
@@ -216,6 +218,196 @@ namespace RigProfile
             return ok ? JsonLite::Stringify(v, 0) : text;
         };
         return norm(profile.state.alignment) == norm(project.alignment) && profile.state.alignMarks == project.alignMarks ? "saved" : say("alignment");
+    }
+
+    namespace
+    {
+        // Os números de série das câmeras do alinhamento guardado
+        std::map<std::string, JsonLite::Value> AlignEntries(const std::string& text)
+        {
+            std::map<std::string, JsonLite::Value> out;
+            bool ok = false;
+            const JsonLite::Value root = JsonLite::Parse(text, &ok);
+            if (!ok) return out;
+            for (const auto& c : root.get("cameras").items())
+                if (!c.get("serial").asString().empty()) out[c.get("serial").asString()] = c;
+            return out;
+        }
+        std::string ShortModel(std::string model)
+        {
+            for (const char* cut : { "Canon EOS ", "Canon " })
+                if (model.rfind(cut, 0) == 0) { model = model.substr(std::string(cut).size()); break; }
+            if (model.rfind("Rebel ", 0) == 0) model = model.substr(6);
+            return model;
+        }
+    }
+
+    std::vector<UpdateRow> UpdatePlan(const Profile& profile, const std::vector<Rig::Camera>& connected)
+    {
+        // A ordem do perfil (as câmeras que ele tem e a ordem não lista vão para o fim)
+        std::vector<std::string> P = profile.state.order;
+        for (const auto& [serial, cam] : profile.state.cameras)
+            if (std::find(P.begin(), P.end(), serial) == P.end()) P.push_back(serial);
+        P.erase(std::remove_if(P.begin(), P.end(), [&](const std::string& s) { return !profile.state.cameras.count(s); }), P.end());
+        std::vector<std::string> C;
+        std::set<std::string> inC;
+        for (const auto& cam : connected) { C.push_back(cam.serial); inC.insert(cam.serial); }
+        // As câmeras que estão nos dois, em cada ordem; a maior sequência comum fica no mesmo lugar
+        std::vector<std::string> a, b;
+        for (const auto& s : P) if (inC.count(s)) a.push_back(s);
+        for (const auto& s : C) if (profile.state.cameras.count(s)) b.push_back(s);
+        std::vector<std::vector<int>> L(a.size() + 1, std::vector<int>(b.size() + 1, 0));
+        for (size_t i = a.size(); i-- > 0;)
+            for (size_t j = b.size(); j-- > 0;)
+                L[i][j] = a[i] == b[j] ? L[i + 1][j + 1] + 1 : std::max(L[i + 1][j], L[i][j + 1]);
+        std::set<std::string> stay;
+        for (size_t i = 0, j = 0; i < a.size() && j < b.size();)
+        {
+            if (a[i] == b[j]) { stay.insert(a[i]); ++i; ++j; }
+            else if (L[i + 1][j] >= L[i][j + 1]) ++i;
+            else ++j;
+        }
+        const auto align = AlignEntries(profile.hasAlignment ? profile.state.alignment : std::string());
+        std::map<std::string, UpdateRow> rows;
+        std::map<std::string, int> wasAt;
+        for (size_t i = 0; i < P.size(); ++i) wasAt[P[i]] = static_cast<int>(i) + 1;
+        const auto fill = [&](UpdateRow& r, const std::string& serial)
+        {
+            r.serial = serial;
+            r.was = wasAt.count(serial) ? wasAt[serial] : 0;
+            const auto it = profile.state.cameras.find(serial);
+            if (it != profile.state.cameras.end())
+            {
+                r.hasSettings = profile.hasSettings && !it->second.settings.empty();
+                r.hasAlign = align.count(serial) > 0;
+                r.name = it->second.name; r.model = it->second.model;
+            }
+        };
+        for (size_t i = 0; i < connected.size(); ++i)
+        {
+            UpdateRow r;
+            fill(r, connected[i].serial);
+            r.name = connected[i].name; r.model = connected[i].model;  // (o nome de agora)
+            r.pos = static_cast<int>(i) + 1;
+            r.kind = !r.was ? "newplace" : stay.count(r.serial) ? "same" : "moved";
+            rows[r.serial] = r;
+        }
+        for (const auto& serial : P)
+            if (!inC.count(serial)) { UpdateRow r; fill(r, serial); r.kind = "gone"; rows[serial] = r; }
+        // Entre duas câmeras que ficaram no lugar: as novas ocupam, na ordem, o lugar das do perfil que não estão ligadas
+        std::vector<std::string> anchors(stay.size());
+        {
+            size_t k = 0;
+            for (const auto& s : C) if (stay.count(s)) anchors[k++] = s;
+        }
+        for (size_t g = 0; g <= anchors.size(); ++g)
+        {
+            const std::string from = g ? anchors[g - 1] : std::string(), to = g < anchors.size() ? anchors[g] : std::string();
+            const auto between = [&](const std::vector<std::string>& list, auto keep)
+            {
+                std::vector<std::string> out;
+                bool on = from.empty();
+                for (const auto& s : list)
+                {
+                    if (!to.empty() && s == to) break;
+                    if (on && keep(s)) out.push_back(s);
+                    if (!from.empty() && s == from) on = true;
+                }
+                return out;
+            };
+            const auto fresh = between(C, [&](const std::string& s) { return !profile.state.cameras.count(s); });
+            const auto gone = between(P, [&](const std::string& s) { return !inC.count(s); });
+            for (size_t k = 0; k < fresh.size() && k < gone.size(); ++k)
+            {
+                UpdateRow& r = rows[fresh[k]];
+                r.kind = "replaces";
+                r.replaces = rows[gone[k]].name;
+                const auto it = profile.state.cameras.find(gone[k]);
+                if (profile.hasSettings && it != profile.state.cameras.end() && it->second.model == r.model && !it->second.settings.empty())
+                    { r.copyFrom = gone[k]; r.copyFromName = it->second.name; }
+            }
+        }
+        // Câmera nova sem a de mesmo modelo no lugar: as configurações vêm de outra câmera do perfil desse modelo
+        for (auto& [serial, r] : rows)
+        {
+            if ((r.kind != "replaces" && r.kind != "newplace") || !r.copyFrom.empty() || !profile.hasSettings) continue;
+            for (const auto& s : P)
+            {
+                const auto& cam = profile.state.cameras.at(s);
+                if (cam.model == r.model && !cam.settings.empty()) { r.copyFrom = s; r.copyFromName = "another " + ShortModel(cam.model); break; }
+            }
+        }
+        std::vector<UpdateRow> out;
+        for (const auto& s : C) out.push_back(rows[s]);
+        for (const auto& s : P) if (!inC.count(s)) out.push_back(rows[s]);
+        return out;
+    }
+
+    Profile Updated(const Profile& profile, const Rig::State& work, const std::vector<Rig::Camera>& connected,
+                    const std::vector<UpdateRow>& plan, const std::map<std::string, UpdateChoice>& choice)
+    {
+        Profile p;
+        p.name = profile.name;
+        const auto pick = [&](const std::string& serial) { const auto it = choice.find(serial); return it == choice.end() ? UpdateChoice() : it->second; };
+        std::vector<std::string> now, keptGone;
+        for (const auto& cam : connected) if (pick(cam.serial).in) now.push_back(cam.serial);
+        for (const auto& s : profile.state.order) if (pick(s).in && std::find(now.begin(), now.end(), s) == now.end()) keptGone.push_back(s);
+        std::vector<std::string> saved;  // (a ordem do perfil só com as que ficam: as não ligadas voltam ao lugar delas)
+        for (const auto& s : profile.state.order) if (pick(s).in) saved.push_back(s);
+        p.state.order = Rig::MergeOrder(saved, now);
+        bool anySettings = false;
+        for (const auto& r : plan)
+        {
+            const UpdateChoice c = pick(r.serial);
+            if (!c.in) continue;
+            Rig::Camera cam;
+            const auto prof = profile.state.cameras.find(r.serial);
+            const auto live = work.cameras.find(r.serial);
+            if (prof != profile.state.cameras.end()) cam = prof->second;
+            if (live != work.cameras.end()) { cam.name = live->second.name; cam.model = live->second.model; }
+            cam.serial = r.serial;
+            if (r.kind == "gone") { if (!c.settings) cam.settings.clear(); }
+            else if (c.settings && r.hasSettings) {}  // (as do perfil)
+            else if (c.settings && !r.copyFrom.empty()) cam.settings = profile.state.cameras.at(r.copyFrom).settings;
+            else cam.settings = live != work.cameras.end() ? live->second.settings : std::map<std::string, Rig::Value>();
+            anySettings = anySettings || !cam.settings.empty();
+            p.state.cameras[r.serial] = cam;
+        }
+        int n = 0;
+        for (const auto& s : p.state.order) p.state.cameras[s].order = ++n;
+        const std::string when = [] { const std::time_t t = std::time(nullptr); char w[32] = ""; std::strftime(w, sizeof(w), "%d %b, %H:%M", std::localtime(&t)); return std::string(w); }();
+        p.hasOrder = !p.state.order.empty(); p.orderAt = p.hasOrder ? when : std::string();
+        p.hasSettings = anySettings; p.settingsAt = anySettings ? when : std::string();
+        // O alinhamento: só as câmeras marcadas, com a posição de agora (a posição entre as ligadas, como o app numera)
+        if (profile.hasAlignment)
+        {
+            bool ok = false;
+            JsonLite::Value root = JsonLite::Parse(profile.state.alignment, &ok);
+            if (ok)
+            {
+                std::map<std::string, int> pos;
+                int k = 0;
+                for (const auto& s : p.state.order) if (std::find(now.begin(), now.end(), s) != now.end()) pos[s] = ++k;
+                JsonLite::Value list = JsonLite::Value::NewArray();
+                for (const auto& c : root.get("cameras").items())
+                {
+                    const std::string serial = c.get("serial").asString();
+                    const UpdateChoice ch = pick(serial);
+                    if (!ch.in || !ch.align) continue;
+                    JsonLite::Value one = c;
+                    if (pos.count(serial)) { one.set("order", static_cast<double>(pos[serial])); one.set("camera", p.state.cameras[serial].name); }
+                    list.push(one);
+                }
+                if (!list.items().empty())
+                {
+                    root.set("cameras", list);
+                    p.state.alignment = JsonLite::Stringify(root, 0);
+                    p.state.alignMarks = profile.state.alignMarks;
+                    p.hasAlignment = true; p.alignmentAt = when;
+                }
+            }
+        }
+        return p;
     }
 
     std::string InUse(const fs::path& projectRoot)
