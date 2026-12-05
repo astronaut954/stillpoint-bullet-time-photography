@@ -3226,3 +3226,6 @@ Rodar com `STILLPOINT_FAKE_CAMERAS=120` e `STILLPOINT_FAKE_SLOW_SETTINGS=60` (ca
 - [ ] (2026-12-05, C3) Tabela só com as caixas (Order, Set., Align.); clicar numa câmera mostra à direita o que acontece com a ordem, as configurações e o alinhamento dela.
 - [ ] (2026-12-05, R1) Reorder by photo: escolher uma foto, digitar a posição em **Move to** e clicar em **Move** (ou Enter). Janela estreita: Move earlier / Move later ficam só com as setas.
 - [ ] (2026-12-05) ⌘Z depois de salvar reabre a janela no passo 3; os seguintes desfazem as caixas do passo 2, uma a uma, e voltam ao passo 1; ⌘⇧Z refaz. Cancel (ou Esc) no meio e ⌘Z: reabre onde estava.
+- [ ] (2026-12-05) Find by photo → Save order → Back até o passo 1 → Find by photo: as fotos continuam lá (Take new photos tira outras).
+- [ ] (2026-12-05) Rolar a tabela do passo 2: nenhuma linha fina aparecendo acima dos títulos das colunas; filtros e títulos ficam parados.
+- [ ] (2026-12-05) Reorder by photo tocando: ← → e mudar a ordem (arrastar, Move earlier/later, Move to) param o play, como na janela principal.

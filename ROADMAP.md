@@ -2239,6 +2239,9 @@ Objetivo: profissionalizar o equipamento — menos travamentos, gargalos e queda
      rápido com muitas câmeras; ⌘Z depois de salvar deve reabrir a janela e voltar pelas etapas.
      **Escolhas do dono (2026-12-05):** P1 (cartões com imagens), F1 (abas), C3 (caixas + painel de detalhes), R1 (Move to;
      sem espaço, Move earlier / Move later só com as setas) e o ⌘Z pelas etapas, também depois de Cancel — feitos.
+     **Depois (pedido do dono, 2026-12-05):** novo layout para a janela "The cameras changed". Os tocadores não são
+     iguais entre si (Align/Export têm velocidade e Reverse loop próprios; janela principal, Match e Reorder by photo
+     dividem os mesmos) — o dono vai investigar.
      **DEPOIS DE TERMINAR O RIG PROFILE:** simulação de todos os casos de ⌘Z e ⌘⇧Z onde fizer sentido, para ver se
      seguimos um padrão; corrigir o que não estiver no padrão.
      **LEITURAS E AVISOS (2026-12-02, decisões do dono):** a conferência do rig e o Keep usam a leitura recente

@@ -2954,7 +2954,7 @@ body.cams-reading #cameraList button { opacity: .4; }
 .pu-chip { border: 1px solid currentColor; background: transparent; padding: 5px 10px; font: 700 10px var(--noct-font-mono); letter-spacing: .12em; text-transform: uppercase; cursor: pointer; height: auto; }
 .pu-chip.on { background: color-mix(in srgb, currentColor 14%, transparent); }
 .pu-same { color: var(--noct-primary); } .pu-moved { color: var(--noct-pending); } .pu-replaces { color: #7fd0ff; } .pu-newplace { color: var(--noct-primary-dim, var(--noct-primary)); } .pu-gone { color: var(--noct-danger); }
-.pu-table { width: 100%; table-layout: fixed; border-collapse: collapse; font: 500 12px var(--noct-font-mono); }
+.pu-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font: 500 12px var(--noct-font-mono); }
 .pu-table th { position: sticky; top: -16px; background: var(--noct-surface, #020a04); text-align: left; font: 700 10px var(--noct-font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--noct-text-dim); padding: 8px 10px; border-bottom: 1px solid var(--noct-border); }
 .pu-table td { padding: 8px 10px; border-bottom: 1px solid color-mix(in srgb, var(--noct-border) 45%, transparent); color: var(--noct-text); vertical-align: middle; }
 .pu-table td small { display: block; color: var(--noct-text-dim); font-size: 10px; letter-spacing: .08em; }
@@ -2991,7 +2991,11 @@ body.cams-reading #cameraList button { opacity: .4; }
 .pu-body.pu-body-review { display: flex; flex-direction: column; overflow: hidden; }
 .pu-review { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 300px; gap: 18px; }
 .pu-tablewrap { overflow: auto; min-height: 0; }
-.pu-tablewrap .pu-table th { top: 0; }
+/* (como na tabela do Camera settings, 2026-12-05: bordas separadas, o cabeçalho inteiro preso com fundo e a caixa que
+   rola num pixel inteiro; senão as linhas que rolam apareciam numa fresta fina acima dos títulos) */
+.pu-tablewrap { position: relative; overflow-anchor: none; }
+.pu-tablewrap .pu-table thead { position: sticky; top: 0; z-index: 2; background: var(--noct-surface); }
+.pu-tablewrap .pu-table th { top: 0; z-index: 2; background: var(--noct-surface); }
 .pu-table td.c, .pu-table th.c { text-align: center; }
 .pu-table tbody tr { cursor: pointer; }
 .pu-table tr.sel td { background: color-mix(in srgb, var(--noct-primary) 10%, transparent); }

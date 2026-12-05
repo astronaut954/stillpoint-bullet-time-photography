@@ -2952,6 +2952,7 @@
     // Cada mudança de ordem (arrastar ou setas) é um passo no Desfazer, mesmo antes de "Save";
     // esses passos somem quando a janela fecha
     onReorder: (items, before) => {
+      orderPlayStop();  // (mudar a ordem para o play, como arrastar na janela principal)
       const after = items.slice();
       recordAction({ label: "Photo order in Reorder by photo", orderWindow: true,
         undo: () => (order.open ? orderGallery.setOrder(before) : false),
@@ -4705,6 +4706,7 @@
   }
 
   function openOrder() {
+    if (!order.keep && typeof rupd !== "undefined" && rupd.photos) orderPhotosDrop();
     order.open = true;
     ui.orderOverlay.classList.remove("hidden");
     takeOrderPhotos();
@@ -4752,16 +4754,40 @@
       log("Camera order updated from photos", "ok");
     }
     if (order.capturing) { window.cancelOrderPhotos(); log("Reorder by photo cancelled: the cameras stopped", "tech"); }
+    // Aberto pelo Update profile: as fotos ficam para quando a pessoa voltar ao passo 1 (Take new photos tira outras;
+    // pedido do dono, 2026-12-05); somem quando outra atualização ou o Reorder by photo começa
+    const keep = order.keep && !order.capturing && orderGallery.items.some((i) => i.file);
+    order.keep = false;
+    if (keep) rupd.photos = { session: order.session, items: orderGallery.items.slice() };
     order.open = false;
     order.capturing = false;
     orderPlayStop();
     ui.orderOverlay.classList.add("hidden");
-    window.discardOrderPhotos();
-    Object.keys(photoCache).filter((k) => k.startsWith("order/")).forEach((k) => delete photoCache[k]);
+    if (!keep) orderPhotosDrop();
     // (aberto pelo Update profile: o passo seguinte dele)
     if (order.onDone) { const done = order.onDone; order.onDone = null; done(save, orderGallery.items.map((i) => i.name)); }
   }
 
+  function orderPhotosDrop() {
+    window.discardOrderPhotos();
+    Object.keys(photoCache).filter((k) => k.startsWith("order/")).forEach((k) => delete photoCache[k]);
+    if (typeof rupd !== "undefined") rupd.photos = null;
+  }
+  // Reabre o Reorder by photo com as fotos já tiradas (na ordem das câmeras de agora)
+  function openOrderKept(kept) {
+    order.open = true;
+    order.capturing = false;
+    order.session = kept.session;
+    ui.orderOverlay.classList.remove("hidden");
+    const byName = {};
+    kept.items.forEach((i) => { byName[i.name] = i; });
+    const items = placedCameras().filter((c) => c.connected).map((cam) => byName[cam.name] || { name: cam.name, session: kept.session, file: "", previewable: false, title: shortModel(cam.model), subtitle: cam.name });
+    orderGallery.setItems(items, 0);
+    const missing = items.filter((i) => !i.file).length;
+    orderGallery.setHead(plural(items.length, "camera", "cameras"),
+      missing ? plural(missing, "camera", "cameras") + " did not send a photo" : "Drag a photo, or select it and use Move earlier / Move later");
+    updateOrderButtons();
+  }
   function updateOrderButtons() {
     ui.orderRetake.disabled = order.capturing;
     ui.orderSave.disabled = order.capturing || orderGallery.items.length < 1;
@@ -4778,7 +4804,7 @@
     const target = order.open ? orderGallery : currentSession ? sessionGallery : null;
     if (!target) return;
     if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-      e.preventDefault(); stopPlay();
+      e.preventDefault(); stopPlay(); if (order.open) orderPlayStop();
       if (target === sessionGallery) photoKeys = true;
       const d = e.key === "ArrowRight" ? 1 : -1;
       // Shift+← →: marca várias fotos (só na sessão aberta)
@@ -10469,7 +10495,7 @@
   // ⌘Z (decisão do dono, 2026-12-05): desfazer o salvamento reabre a janela no passo 3 como estava; os seguintes desfazem
   // as caixas do passo 2, uma a uma, e depois a ida para o passo 2 (volta ao passo 1; a ordem do Find by photo é o passo
   // seguinte do ⌘Z). Fechar a janela no meio (Cancel, Esc) também entra: ⌘Z reabre onde estava. ⌘⇧Z refaz.
-  const rupd = { open: false, step: 0, plan: null, choice: {}, filter: "all", name: "", from: "", sel: "" };
+  const rupd = { open: false, step: 0, plan: null, choice: {}, filter: "all", name: "", from: "", sel: "", photos: null };
   const UPD_KIND = { same: ["Same place", "pu-same"], moved: ["Moved", "pu-moved"], replaces: ["New in the place of another", "pu-replaces"], newplace: ["New place", "pu-newplace"], gone: ["Not connected", "pu-gone"] };
   const UPD_FILTERS = [["all", "All", "pu-same"], ["same", "Same place", "pu-same"], ["moved", "Moved", "pu-moved"], ["replaces", "New in another's place", "pu-replaces"], ["newplace", "New place", "pu-newplace"], ["gone", "Not connected", "pu-gone"]];
   // P1: o rig visto de cima (e a fila de fotos, no Find by photo); as duas câmeras que trocaram de lugar em âmbar
@@ -10496,6 +10522,7 @@
   function rigUpdOpen() {
     const d = rigProf.data;
     if (!d || !d.current) return;
+    if (rupd.photos) orderPhotosDrop();
     Object.assign(rupd, { open: true, from: d.current, step: 0, plan: null, choice: {}, filter: "all", name: "", sel: "" });
     $("rigUpdOverlay").classList.remove("hidden");
     rigUpdRender();
@@ -10560,7 +10587,8 @@
       const wait = () => (cameraOrderNames().join("|") === names.join("|") || Date.now() - t0 > 8000 ? rigUpdPlan() : setTimeout(wait, 100));
       wait();
     };
-    openOrder();
+    order.keep = true;
+    if (rupd.photos) openOrderKept(rupd.photos); else openOrder();
   }
   function rigUpdPlan() {
     const before = rigUpdSnap();
@@ -10670,6 +10698,8 @@
     const pick = rows.find((r) => r.serial === rupd.sel);
     grid.append(left, pick ? rigUpdDetail(pick) : el("div", "pu-detail"));
     body.append(seg, grid);
+    // (a caixa que rola começa num pixel inteiro, como no Camera settings: csSnapBody)
+    requestAnimationFrame(() => { left.style.top = "0px"; const r = left.getBoundingClientRect(); const dy = Math.round(r.top) - r.top; left.style.top = (Math.abs(dy) < 0.01 ? 0 : dy) + "px"; });
     rigUpdFoot([["Back", "", () => { rupd.step = 0; rigUpdRender(); }], "|", ["Next", "btn-primary", () => { rupd.step = 2; rigUpdRender(); }]]);
   }
   // O nome sugerido: o do perfil com o número seguinte que ainda não existe ("Test Rig" → "Test Rig 2")
