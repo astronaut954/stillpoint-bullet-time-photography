@@ -267,6 +267,22 @@ namespace RigProfile
             else if (L[i + 1][j] >= L[i][j + 1]) ++i;
             else ++j;
         }
+        // Também mudou de lugar quando as duas vizinhas (entre as câmeras que estão nos dois) mudaram: numa troca de duas
+        // câmeras, a maior sequência comum deixa uma delas no lugar, mas as duas trocaram (pedido do dono, 2026-12-05)
+        const auto neighbours = [](const std::vector<std::string>& list)
+        {
+            std::map<std::string, std::pair<std::string, std::string>> out;
+            for (size_t i = 0; i < list.size(); ++i)
+                out[list[i]] = { i ? list[i - 1] : std::string(), i + 1 < list.size() ? list[i + 1] : std::string() };
+            return out;
+        };
+        const auto before = neighbours(a), after = neighbours(b);
+        const auto lostBoth = [&](const std::string& s)
+        {
+            const auto x = before.find(s), y = after.find(s);
+            if (x == before.end() || y == after.end()) return false;
+            return x->second.first != y->second.first && x->second.second != y->second.second;
+        };
         const auto align = AlignEntries(profile.hasAlignment ? profile.state.alignment : std::string());
         std::map<std::string, UpdateRow> rows;
         std::map<std::string, int> wasAt;
@@ -289,7 +305,7 @@ namespace RigProfile
             fill(r, connected[i].serial);
             r.name = connected[i].name; r.model = connected[i].model;  // (o nome de agora)
             r.pos = static_cast<int>(i) + 1;
-            r.kind = !r.was ? "newplace" : stay.count(r.serial) ? "same" : "moved";
+            r.kind = !r.was ? "newplace" : stay.count(r.serial) && !lostBoth(r.serial) ? "same" : "moved";
             rows[r.serial] = r;
         }
         for (const auto& serial : P)

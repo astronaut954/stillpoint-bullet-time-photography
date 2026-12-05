@@ -2233,6 +2233,12 @@ Objetivo: profissionalizar o equipamento — menos travamentos, gargalos e queda
      nome sugerido, Save as new (marcado) ou Overwrite; depois de salvar, o perfil é carregado no Project; ⌘Z desfaz.
      `STILLPOINT_FAKE_RIG_DEMO=2` dá alinhamento ao "Test Rig". Correção junto: ParseStringArgs sem std::regex (texto
      longo estourava a pilha). Cenário rig_update (20 verificações).
+     **2026-12-05 (pedidos do dono):** troca de duas câmeras marca as duas como Moved (vizinhas das duas lados mudaram);
+     janela com a altura máxima sempre; nome igual ao do perfil em atualização aponta para o Overwrite; barra de tocar
+     no Reorder by photo. Pendentes: protótipos do passo 1 com imagens, dos filtros, das colunas da tabela e de reordenar
+     rápido com muitas câmeras; ⌘Z depois de salvar deve reabrir a janela e voltar pelas etapas.
+     **DEPOIS DE TERMINAR O RIG PROFILE:** simulação de todos os casos de ⌘Z e ⌘⇧Z onde fizer sentido, para ver se
+     seguimos um padrão; corrigir o que não estiver no padrão.
      **LEITURAS E AVISOS (2026-12-02, decisões do dono):** a conferência do rig e o Keep usam a leitura recente
      (mesmas câmeras, sem mudança pedida, menos de 1 min; a ordem não conta); um pedido de leitura por vez; o Camera
      settings só relê sozinho com até 20 câmeras (C); Mixed ratios: uma linha geral na Activity e uma por sessão em

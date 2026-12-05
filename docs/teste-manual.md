@@ -3217,3 +3217,7 @@ Rodar com `STILLPOINT_FAKE_CAMERAS=120` e `STILLPOINT_FAKE_SLOW_SETTINGS=60` (ca
 - [ ] Passo 1 com as etapas no canto superior direito; **Skip** pergunta antes de seguir ("Skip finding where each camera is?"); **Find by photo** abre o Reorder by photo e, com **Save order**, segue para o passo 2.
 - [ ] Passo 2: cada câmera com a situação, a ordem, as configurações e o alinhamento, já marcados; as caixas do alto filtram a lista; desmarcar a ordem tira a câmera do perfil.
 - [ ] Passo 3: resumo à esquerda e o nome à direita ("Test Rig 2"); nome repetido é recusado; **Save as new** cria o perfil novo e o põe em uso; **Overwrite** grava por cima; ⌘Z desfaz os dois.
+- [ ] (2026-12-05) Trocar duas câmeras de lugar no Find by photo: as duas aparecem como **MOVED**.
+- [ ] (2026-12-05) No passo 2, trocar de filtro não muda o tamanho da janela (altura sempre a máxima) nem a largura das colunas.
+- [ ] (2026-12-05) No passo 3, digitar "Test Rig": "That is the profile you are updating. To replace it, use Overwrite "Test Rig"."
+- [ ] (2026-12-05) Reorder by photo: com o mouse sobre a foto grande, aparece a barra ‹ ▶ › Speed − + Reverse loop; espaço toca e pausa.

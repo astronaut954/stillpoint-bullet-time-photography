@@ -3689,7 +3689,10 @@ def scenario_rig_update(t, name, photos):
         name_in = t.js("() => document.getElementById('rigUpdName').value")
         t.page.fill("#rigUpdName", "Test Rig"); time.sleep(0.2)
         err = t.js("() => [document.querySelector('.pu-err').textContent, [...document.querySelectorAll('#rigUpdFoot button')].find(b => b.textContent === 'Save as new').disabled]")
-        check(t, "... the new profile is the suggestion ('Test Rig 2'); a name already in use is refused", name_in == "Test Rig 2" and err == ["There is already a profile with that name.", True], (name_in, err))
+        check(t, "... the new profile is the suggestion ('Test Rig 2'); the name of the profile being updated points to Overwrite",
+              name_in == "Test Rig 2" and err == ["That is the profile you are updating. To replace it, use Overwrite \u201cTest Rig\u201d.", True], (name_in, err))
+        check(t, "... the window keeps its full height (it does not change with the filter)",
+              abs(t.js("() => document.querySelector('.pu-sheet').getBoundingClientRect().height") - t.js("() => innerHeight * 0.86")) < 2)
         t.page.fill("#rigUpdName", "Test Rig 2"); time.sleep(0.2)
         press("Save as new")
         t.wait(lambda: t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), 10)
@@ -3712,6 +3715,8 @@ def scenario_rig_update(t, name, photos):
         press("Find by photo")
         t.wait(lambda: not t.js("() => document.getElementById('orderOverlay').classList.contains('hidden')") and not t.js("() => document.getElementById('orderSave').disabled"), 60)
         hidden = t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')")
+        bar = t.js("() => [...document.querySelectorAll('#orderGallery .order-ctrls button')].map(b => b.title)")
+        check(t, "... Reorder by photo has the play bar over the large photo (‹ ▶ › Speed − +)", bar[:3] == ["Previous photo", "Play the sequence", "Next photo"] and len(bar) == 5, bar)
         t.js("() => document.getElementById('orderSave').click()")
         t.wait(lambda: step() == 1 and not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), 20)
         check(t, "... Find by photo opens Reorder by photo; Save order goes on to step 2", hidden and step() == 1)

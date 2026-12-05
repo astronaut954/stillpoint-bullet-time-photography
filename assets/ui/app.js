@@ -2957,6 +2957,43 @@
     },
     load: (item, size) => orderPhoto(item.session, item.file, size),
   });
+  // Barra de tocar sobre a foto grande do Reorder by photo (e do Find by photo do Update profile), como na tela cheia
+  // da sessão e no passo 3 do Match: ‹ ▶ › Speed − + Reverse loop; aparece com o mouse (pedido do dono, 2026-12-05)
+  const orderPlay = { timer: 0, dir: 1 };
+  function orderPlayStop() { clearInterval(orderPlay.timer); orderPlay.timer = 0; orderPlayBtn.innerHTML = icon("play"); orderPlayBtn.title = "Play the sequence"; orderPlayBtn.setAttribute("aria-label", orderPlayBtn.title); }
+  function orderPlayTick() {
+    const count = orderGallery.items.length;
+    if (count < 2 || orderGallery.dragging) return;
+    if (!reverseLoop.checked) return orderGallery.next(false);
+    let i = orderGallery.index + orderPlay.dir;
+    if (i >= count) { orderPlay.dir = -1; i = count - 2; } else if (i < 0) { orderPlay.dir = 1; i = 1; }
+    orderGallery.select(i, false);
+  }
+  function orderPlayToggle() {
+    if (orderPlay.timer) return orderPlayStop();
+    if (orderGallery.items.length < 2) return;
+    orderPlay.timer = setInterval(orderPlayTick, playInterval());
+    orderPlayBtn.innerHTML = icon("pause"); orderPlayBtn.title = "Pause"; orderPlayBtn.setAttribute("aria-label", "Pause");
+  }
+  const orderPlayBtn = button("", () => orderPlayToggle(), { icon: "play", title: "Play the sequence" });
+  {
+    const ctrls = el("div", "cs-review-ctrls stage-ctrls order-ctrls");
+    const speed = el("span", "cs-review-speed");
+    const showSpeed = () => { const v = PLAY_SPEEDS[speedIndex]; speed.textContent = (v % 1 === 0 ? v.toFixed(1) : String(v)) + "x"; slower.disabled = speedIndex === 0; faster.disabled = speedIndex === PLAY_SPEEDS.length - 1; };
+    const setSpeed = (d) => { speedIndex = Math.max(0, Math.min(PLAY_SPEEDS.length - 1, speedIndex + d)); renderSpeed(); showSpeed(); if (orderPlay.timer) { clearInterval(orderPlay.timer); orderPlay.timer = setInterval(orderPlayTick, playInterval()); } };
+    const slower = button("", () => setSpeed(-1), { icon: "minus", title: "Slower" });
+    const faster = button("", () => setSpeed(1), { icon: "plus", title: "Faster" });
+    const rev = el("label", "cs-review-rev log-option"); const revBox = document.createElement("input"); revBox.type = "checkbox";
+    revBox.addEventListener("change", () => { reverseLoop.checked = revBox.checked; });
+    rev.append(revBox, document.createTextNode(" Reverse loop"));
+    ctrls.append(button("", () => { orderPlayStop(); orderGallery.prev(); }, { icon: "left", title: "Previous photo" }), orderPlayBtn,
+      button("", () => { orderPlayStop(); orderGallery.next(); }, { icon: "right", title: "Next photo" }),
+      el("span", "cs-review-speedlabel", "Speed"), slower, speed, faster, rev);
+    const stage = ui.orderGallery.querySelector(".stage");
+    const show = fadeControls(stage, ctrls);
+    stage.addEventListener("pointerenter", () => { showSpeed(); revBox.checked = reverseLoop.checked; });
+    order.showCtrls = () => { showSpeed(); revBox.checked = reverseLoop.checked; show(4000); };
+  }
   // Teste rápido do Camera settings (fotos temporárias, as mesmas do "Reorder by photo")
   const csGallery = Gallery($("csGallery"), {
     draggable: false,
@@ -4690,6 +4727,7 @@
     if (order.capturing) { window.cancelOrderPhotos(); log("Reorder by photo cancelled: the cameras stopped", "tech"); }
     order.open = false;
     order.capturing = false;
+    orderPlayStop();
     ui.orderOverlay.classList.add("hidden");
     window.discardOrderPhotos();
     Object.keys(photoCache).filter((k) => k.startsWith("order/")).forEach((k) => delete photoCache[k]);
@@ -9437,6 +9475,7 @@
       if (exp.step === 1 && !exp.aligning) fn = exp.framingToggle;
       else if (exp.step === 3 && exp.mode === "sequence") fn = exp.seqToggle;
     } else if (!$("camSettingsOverlay").classList.contains("hidden") && !$("csMatch").classList.contains("hidden") && typeof csMatchTogglePlay === "function" && document.querySelector("#csMatch .cs-review-ctrls")) fn = csMatchTogglePlay;
+    else if (order.open && $("dialogOverlay").classList.contains("hidden") && orderGallery.items.length > 1) fn = orderPlayToggle;
     if (!fn) return;
     e.preventDefault(); e.stopImmediatePropagation();
     fn();
@@ -10567,7 +10606,8 @@
     body.appendChild(split);
     const check = () => {
       rupd.name = input.value.trim();
-      const problem = rigProfNameProblem(rupd.name);
+      // (o nome do perfil que está sendo atualizado é o Overwrite: diz isso em vez de "já existe"; pedido do dono, 2026-12-05)
+      const problem = rupd.name.toLowerCase() === rupd.from.toLowerCase() ? "That is the profile you are updating. To replace it, use Overwrite \u201c" + rupd.from + "\u201d." : rigProfNameProblem(rupd.name);
       err.textContent = problem; err.classList.toggle("hidden", !problem);
       const go = $("rigUpdFoot").querySelector(".btn-primary");
       if (go) go.disabled = !!problem;

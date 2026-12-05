@@ -2944,8 +2944,8 @@ body.cams-reading #cameraList button { opacity: .4; }
 .rig-profile-menu .rig-prof-upd .eq-new { color: var(--noct-primary); }
 .rig-profile-menu .rig-prof-upd .spacer { flex: 1; }
 .rig-profile-menu .rig-prof-upd .rig-prof-act { border-color: var(--noct-primary); padding: 6px 12px; }
-.pu-sheet { width: min(1100px, 92vw); max-height: 86vh; display: flex; flex-direction: column; }
-.pu-body { padding: 16px 22px 10px; overflow: auto; color: var(--noct-text-muted); font: 500 14px var(--noct-font-sans); min-height: 0; }
+.pu-sheet { width: min(1100px, 92vw); height: 86vh; display: flex; flex-direction: column; }  /* (altura sempre a máxima: não muda com o filtro; 2026-12-05) */
+.pu-body { flex: 1; padding: 16px 22px 10px; overflow: auto; color: var(--noct-text-muted); font: 500 14px var(--noct-font-sans); min-height: 0; }
 .pu-body p { margin: 0 0 12px; line-height: 1.45; }
 .pu-body p b { color: var(--noct-text); }
 .pu-foot { display: flex; align-items: center; gap: 10px; padding: 14px 22px; border-top: 1px solid var(--noct-border); }
@@ -2954,7 +2954,7 @@ body.cams-reading #cameraList button { opacity: .4; }
 .pu-chip { border: 1px solid currentColor; background: transparent; padding: 5px 10px; font: 700 10px var(--noct-font-mono); letter-spacing: .12em; text-transform: uppercase; cursor: pointer; height: auto; }
 .pu-chip.on { background: color-mix(in srgb, currentColor 14%, transparent); }
 .pu-same { color: var(--noct-primary); } .pu-moved { color: var(--noct-pending); } .pu-replaces { color: #7fd0ff; } .pu-newplace { color: var(--noct-primary-dim, var(--noct-primary)); } .pu-gone { color: var(--noct-danger); }
-.pu-table { width: 100%; border-collapse: collapse; font: 500 12px var(--noct-font-mono); }
+.pu-table { width: 100%; table-layout: fixed; border-collapse: collapse; font: 500 12px var(--noct-font-mono); }
 .pu-table th { position: sticky; top: -16px; background: var(--noct-surface, #020a04); text-align: left; font: 700 10px var(--noct-font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--noct-text-dim); padding: 8px 10px; border-bottom: 1px solid var(--noct-border); }
 .pu-table td { padding: 8px 10px; border-bottom: 1px solid color-mix(in srgb, var(--noct-border) 45%, transparent); color: var(--noct-text); vertical-align: middle; }
 .pu-table td small { display: block; color: var(--noct-text-dim); font-size: 10px; letter-spacing: .08em; }
@@ -2972,3 +2972,4 @@ body.cams-reading #cameraList button { opacity: .4; }
 .pu-split .pu-list .warn { color: var(--noct-pending); } .pu-split .pu-list .bad { color: var(--noct-danger); }
 .pu-in { background: var(--noct-surface-inner); border: 1px solid var(--noct-primary); color: var(--noct-text); font: 500 15px var(--noct-font-sans); padding: 9px 11px; width: 340px; max-width: 100%; box-sizing: border-box; }
 .pu-err { color: var(--noct-danger); margin-top: 8px !important; }
+#orderGallery .stage-ctrls.order-ctrls { display: flex; }
