@@ -3235,3 +3235,20 @@ Rodar com `STILLPOINT_FAKE_CAMERAS=120` e `STILLPOINT_FAKE_SLOW_SETTINGS=60` (ca
 - [ ] (2026-12-05) Setas ‹ › (e ˄ ˅) centradas pelo olho nos quadrados, em todo o programa.
 - [ ] (2026-12-05) Tocando (Reorder by photo e janela principal): clicar ou arrastar uma foto para o play.
 - [ ] (2026-12-05) ⌘Z no Reorder by photo só desfaz os passos da janela; no Update profile não volta além do começo da atualização; o aviso "The cameras changed" espera a janela fechar.
+
+## 95. Tocadores e fileiras de miniaturas iguais em todas as telas (2026-12-05)
+
+Telas: janela principal (e tela cheia), Reorder by photo, Match automatically (passo 3), Export › Sessions (Framing), Export › Edit, Export › Photos, Align photos, Align cameras (passo 3).
+- [ ] Tocando, a fileira fica parada (só a marca anda).
+- [ ] Pausar (botão ou espaço): se a miniatura marcada está fora da vista, a fileira vai até ela na hora.
+- [ ] ‹ › do painel e ← → do teclado: param o play, andam uma foto (dando a volta) e a fileira empurra junto, na hora.
+- [ ] Clicar ou arrastar uma miniatura para o play; a fileira não volta para o começo.
+- [ ] Speed e Reverse loop são os mesmos em todas as telas.
+- [ ] Align cameras, passo 3, com muitas câmeras: ‹ na primeira vai para a última e a fileira mostra a última (e o contrário).
+- [ ] Export › Sessions com uma sessão grande: abrir, clicar nas miniaturas e tocar sem travar.
+
+## 96. Update profile pelo Reorder by photo (2026-12-05)
+- [ ] Find by photo: o Reorder by photo mostra as etapas no alto e Back / Next.
+- [ ] No passo 2 (Review), Back volta direto ao Reorder by photo, com as fotos.
+- [ ] ⌘Z no passo 2 reabre o Reorder by photo como estava no Next; os seguintes desfazem as mudanças das fotos, uma a uma: a fileira vai até a foto e a borda dela pisca duas vezes (também no ⌘⇧Z).
+- [ ] Camera settings: o aviso "Align again" resumido ("20 cameras not connected · 35 new cameras…"), com os nomes no "?".

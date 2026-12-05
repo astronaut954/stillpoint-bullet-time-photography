@@ -3759,13 +3759,34 @@ def scenario_rig_update(t, name, photos):
         check(t, "... in Reorder by photo, ⌘Z undoes only its own steps (nothing from outside the window)",
               not t.js("() => document.getElementById('orderOverlay').classList.contains('hidden')") and t.js("() => document.getElementById('dialogOverlay').classList.contains('hidden')"))
         check(t, "... Reorder by photo has the play bar over the large photo (‹ ▶ › Speed − +)", bar[:3] == ["Previous photo", "Play the sequence", "Next photo"] and len(bar) == 5, bar)
+        flow = t.js("() => [!document.getElementById('orderSteps').classList.contains('hidden'), document.getElementById('orderCancel').textContent, document.getElementById('orderSave').textContent]")
+        check(t, "... opened by the update, Reorder by photo shows the steps at the top right and Back / Next", flow == [True, "Back", "Next"], flow)
+        t.redo()
+        seen = []
+        for _ in range(15):
+            time.sleep(0.1); seen.append(t.js("() => document.querySelectorAll('#orderGallery .carousel .frame.flash-move').length"))
+        n2 = names(); flashed = max(seen)
+        check(t, "... ⌘⇧Z moves the photo again, and its border blinks", n2 == n1 and flashed == 1, (n2, flashed))
+        time.sleep(1.2)
+        orderVisible = lambda: not t.js("() => document.getElementById('orderOverlay').classList.contains('hidden')")
         t.js("() => document.getElementById('orderSave').click()")
         t.wait(lambda: step() == 1 and not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), 20)
-        check(t, "... Find by photo opens Reorder by photo; Save order goes on to step 2", hidden and step() == 1)
-        press("Back"); time.sleep(0.3)
-        press("Find by photo"); time.sleep(0.6)
+        check(t, "... Next goes on to step 2", hidden and step() == 1 and not orderVisible())
+        t.undo(); time.sleep(1.0)
+        back1 = [orderVisible(), names(), t.js("() => !document.getElementById('orderSteps').classList.contains('hidden')")]
+        check(t, "... ⌘Z on step 2 goes back to Reorder by photo, with the photos as they were at Next", back1 == [True, n1, True], back1)
+        t.undo()
+        seen = []
+        for _ in range(12):
+            time.sleep(0.1); seen.append(t.js("() => document.querySelectorAll('#orderGallery .carousel .frame.flash-move').length"))
+        back2 = [names(), max(seen)]
+        check(t, "... the next ⌘Z undoes the photo move there, and the photo blinks where it goes back to", back2 == [n0, 1], back2)
+        time.sleep(1.2)
+        t.redo(); time.sleep(0.9); t.redo(); time.sleep(1.0)
+        check(t, "... ⌘⇧Z goes forward again, to step 2", step() == 1 and not orderVisible() and not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), step())
+        press("Back"); time.sleep(0.8)
         kept = t.js("() => [!document.getElementById('orderOverlay').classList.contains('hidden'), !document.getElementById('orderSave').disabled, document.querySelectorAll('#orderGallery .carousel .frame').length]")
-        check(t, "... Back to step 1 and Find by photo again: the photos taken are still there (no new photos)", kept == [True, True, 60], kept)
+        check(t, "... Back on step 2 goes straight to Reorder by photo, with the photos taken (one click, no new photos)", kept == [True, True, 60] and names() == n1, (kept, names()))
         t.js("() => document.getElementById('orderSave').click()")
         t.wait(lambda: step() == 1 and not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), 20)
         press("Next"); time.sleep(0.3)

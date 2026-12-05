@@ -576,7 +576,7 @@
     // Update profile aberto: não volta além do começo da atualização
     const redo = e.key === "y" || e.shiftKey;
     const list = redo ? history.redo : history.undo, top = list[list.length - 1];
-    if (order.open && top && !top.orderWindow) { toast(redo ? "Nothing to redo" : "Nothing to undo", TOAST_MS, { silent: true }); return; }
+    if (order.open && top && !top.orderWindow && !top.orderFlow) { toast(redo ? "Nothing to redo" : "Nothing to undo", TOAST_MS, { silent: true }); return; }
     if (!redo && rupd.open && !$("rigUpdOverlay").classList.contains("hidden") && history.undo.length <= rupd.base) { toast("Nothing to undo", TOAST_MS, { silent: true }); return; }
     if (redo) doRedo(); else doUndo();
   }, true);
@@ -663,6 +663,76 @@
   function ratioWhy(ratio) {
     return "The last test shot from this camera came out " + ratio.shot + ", but the camera reports " + ratio.reported + ". The app sets what the camera accepts over USB; a setting in the camera menu may still change the shape of the photo. Check the aspect ratio in the camera menu, then take a new test shot.";
   }
+  // =================== Fileiras de miniaturas e tocadores: um comportamento só (pedido do dono, 2026-12-05) ===================
+  // - tocando, a fileira fica parada (só a marca anda);
+  // - ao pausar, ou com ‹ › do painel, ← → do teclado: se a miniatura marcada está fora da vista, a fileira vai até ela
+  //   na hora (sem rolar devagar); andando uma por uma, a fileira empurra junto;
+  // - clicar ou arrastar uma miniatura para o play;
+  // - Speed e Reverse loop são os mesmos em todas as telas.
+  function stripScroller(li) {
+    for (let p = li && li.parentElement; p && p !== document.body; p = p.parentElement) {
+      const ox = getComputedStyle(p).overflowX;
+      if ((ox === "auto" || ox === "scroll") && p.scrollWidth > p.clientWidth + 1) return p;
+    }
+    return null;
+  }
+  function stripReveal(li) {
+    const sc = stripScroller(li);
+    if (!sc) return;
+    const r = li.getBoundingClientRect(), b = sc.getBoundingClientRect(), padX = 6;
+    let d = 0;
+    if (r.left < b.left + padX) d = r.left - b.left - padX;
+    else if (r.right > b.right - padX) d = r.right - b.right + padX;
+    if (!d) return;
+    const old = sc.style.scrollBehavior;
+    sc.style.scrollBehavior = "auto";
+    sc.scrollLeft += d;
+    sc.style.scrollBehavior = old;
+  }
+  // A fileira é refeita a cada mudança em algumas telas (Export, Align): guarda onde estava, volta para lá na hora e, se a
+  // marcada ficou fora da vista, vai até ela (antes voltava para o começo: com muitas fotos, a marcada sumia)
+  const stripLeft = {};
+  function stripKeep(scroller, key, selected) {
+    const restore = () => {
+      const old = scroller.style.scrollBehavior;
+      scroller.style.scrollBehavior = "auto";
+      if (stripLeft[key] != null) scroller.scrollLeft = stripLeft[key];
+      scroller.style.scrollBehavior = old;
+      if (selected && selected.isConnected) stripReveal(selected);
+      stripLeft[key] = scroller.scrollLeft;
+    };
+    scroller.addEventListener("scroll", () => { stripLeft[key] = scroller.scrollLeft; }, { passive: true });
+    if (scroller.isConnected) restore(); else requestAnimationFrame(restore);
+  }
+  // Miniaturas que carregam só quando chegam perto da vista (sessões grandes: antes, todas de uma vez travavam a tela)
+  let lazyObs = null;
+  const lazyLoads = new WeakMap();
+  function lazyThumb(li, load) {
+    if (!window.IntersectionObserver) { load(); return; }
+    if (!lazyObs) lazyObs = new IntersectionObserver((entries) => entries.forEach((e) => {
+      if (!e.isIntersecting) return;
+      const f = lazyLoads.get(e.target);
+      lazyObs.unobserve(e.target); lazyLoads.delete(e.target);
+      if (f) f();
+    }), { rootMargin: "0px 600px" });
+    lazyLoads.set(li, load);
+    lazyObs.observe(li);
+  }
+  // Fotos grandes para tocar: em fila, poucas de cada vez, a partir da foto marcada (antes, todas juntas)
+  let preloadRun = 0;
+  function preloadQueue(count, from, load, width) {
+    const run = ++preloadRun;
+    const order = [];
+    for (let i = 0; i < count; i++) order.push((from + i) % count);
+    let next = 0;
+    const worker = () => {
+      if (run !== preloadRun || next >= order.length) return;
+      const k = order[next++];
+      Promise.resolve(load(k)).catch(() => {}).then(worker);
+    };
+    for (let w = 0; w < (width || 2); w++) worker();
+  }
+
   function Gallery(root, opts) {
     root.innerHTML =
       '<div class="gallery-head"><div><div class="gallery-title"></div><div class="gallery-sub"></div></div><div class="gallery-actions"></div></div>' +
@@ -808,7 +878,7 @@
         }
       });
       const active = el.carousel.children[index];
-      if (scroll && active) active.scrollIntoView({ block: "nearest", inline: "nearest" });
+      if (scroll && active) stripReveal(active);  // (na hora, sem rolar devagar)
     }
 
     function message(text) {
@@ -915,18 +985,20 @@
       markSelected(!glide);
       if (glide) glideTo(slot, picked.length);
       if (free) { if (opts.onFreeReorder) opts.onFreeReorder(items); }
-      else if (opts.onReorder) opts.onReorder(items, before);
+      else if (opts.onReorder) opts.onReorder(items, before, picked);
     }
     // Move to (R1): a fileira rola rápido, mas não de uma vez, até as fotos levadas, e a borda delas pisca duas vezes em
     // âmbar (pedido do dono, 2026-12-05)
-    function glideTo(slot, count) {
-      const c = el.carousel, li = c.children[slot];
+    function glideTo(slot, count) { const ks = []; for (let k = slot; k < slot + count; k++) ks.push(k); glideFlash(ks); }
+    function glideFlash(ks) {
+      ks = ks.filter((k) => k >= 0).sort((a, b) => a - b);
+      const c = el.carousel, li = c.children[ks[0]];
       if (!li) return;
       const from = c.scrollLeft;
       const to = Math.max(0, Math.min(c.scrollWidth - c.clientWidth, li.offsetLeft - (c.clientWidth - li.offsetWidth) / 2));
       const t0 = performance.now(), ms = 380;
       const flash = () => {
-        for (let k = slot; k < slot + count; k++) {
+        for (const k of ks) {
           const f = c.children[k];
           if (!f) continue;
           f.classList.remove("flash-move"); void f.offsetWidth; f.classList.add("flash-move");
@@ -1102,6 +1174,9 @@
       get dragging() { return !!free; },
       moveSelected,
       // Leva a foto escolhida (ou as escolhidas, juntas) para a posição dada, contando de 1 (R1 do Reorder by photo)
+      reveal() { const li = el.carousel.children[index]; if (li) stripReveal(li); },
+      // ⌘Z / ⌘⇧Z de uma mudança de ordem: a fileira vai até as fotos que voltaram ou foram de novo, e a borda delas pisca
+      flashItems(list) { const keys = new Set(list.map((it) => it.name || it.group || it.file)); glideFlash(items.map((it, k) => (keys.has(it.name || it.group || it.file) ? k : -1)).filter((k) => k >= 0)); },
       moveTo(position) { const picks = multi.size > 1 ? [...multi].sort((a, b) => a - b) : [index]; moveMany(picks, position - 1, false, null, true); },
       morph,
       // Volta a uma ordem anterior dos mesmos itens (Desfazer no Reorder by photo), deslizando
@@ -2973,7 +3048,7 @@
   }
 
   function togglePlay() {
-    if (playTimer) return stopPlay();
+    if (playTimer) { stopPlay(); sessionGallery.reveal(); return; }  // (pausou: a fileira vai até a foto, na hora)
     if (!currentSession || editing.on) return;
     playBtn.innerHTML = icon("pause");
     // (o sentido do vai-e-volta continua o de antes da pausa; pedido do dono, 2026-11-27)
@@ -2986,12 +3061,12 @@
     draggable: true,
     // Cada mudança de ordem (arrastar ou setas) é um passo no Desfazer, mesmo antes de "Save";
     // esses passos somem quando a janela fecha
-    onReorder: (items, before) => {
+    onReorder: (items, before, picked) => {
       orderPlayStop();  // (mudar a ordem para o play, como arrastar na janela principal)
-      const after = items.slice();
-      recordAction({ label: "Photo order in Reorder by photo", orderWindow: true,
-        undo: () => (order.open ? orderGallery.setOrder(before) : false),
-        redo: () => (order.open ? orderGallery.setOrder(after) : false) });
+      const after = items.slice(), moved = (picked || []).slice();
+      // (desfazer e refazer: a fileira vai até a foto que mudou de lugar e a borda dela pisca duas vezes; 2026-12-05)
+      const go = (list) => { if (!order.open) return false; orderPlayStop(); orderGallery.setOrder(list); requestAnimationFrame(() => orderGallery.flashItems(moved)); return true; };
+      recordAction({ label: "Photo order in Reorder by photo", orderWindow: true, undo: () => go(before), redo: () => go(after) });
     },
     load: (item, size) => orderPhoto(item.session, item.file, size),
   });
@@ -3010,7 +3085,7 @@
     orderGallery.select(i, false);
   }
   function orderPlayToggle() {
-    if (orderPlay.timer) return orderPlayStop();
+    if (orderPlay.timer) { orderPlayStop(); orderGallery.reveal(); return; }
     if (orderGallery.items.length < 2) return;
     orderPlay.timer = setInterval(orderPlayTick, playInterval());
     orderPlayBtn.innerHTML = icon("pause"); orderPlayBtn.title = "Pause"; orderPlayBtn.setAttribute("aria-label", "Pause");
@@ -3145,14 +3220,35 @@
     if (added) out.push(plural(added, "new camera", "new cameras"));
     return out;
   }
+  // O resumo das mudanças: por tipo, com o número (os nomes só quando são até 2 do mesmo tipo); a lista inteira fica
+  // no "?" (pedido do dono, 2026-12-05: com muitas câmeras o aviso ficava enorme)
+  function alChangesShort() {
+    const sv = al.saved;
+    if (!sv || !sv.savedAt) return { text: "", full: "", count: 0 };
+    const words = { missing: "not connected", order: "moved", zoom: "zoom changed" };
+    const groups = {};
+    (sv.changes || []).forEach((c) => { const w = words[c.reason] || "changed"; (groups[w] = groups[w] || []).push(c.camera); });
+    const bits = [], full = [];
+    Object.keys(groups).forEach((w) => {
+      const list = groups[w];
+      bits.push(list.length <= 2 ? list.join(" and ") + " " + w : list.length + " cameras " + w);
+      full.push(w.charAt(0).toUpperCase() + w.slice(1) + ": " + list.join(", ") + ".");
+    });
+    const added = (sv.added || []).length;
+    if (added) { bits.push(plural(added, "new camera", "new cameras")); full.push("New: " + (sv.added.map((a) => (a && a.camera) || a).join(", ")) + "."); }
+    return { text: bits.join(" · "), full: full.join(" "), count: (sv.changes || []).length + added };
+  }
   function alRenderEntry() {
     const saved = al.saved && al.saved.savedAt;
     const changes = alChanges();
+    const short = alChangesShort();
     // Só o aviso de que as câmeras mudaram. "Cameras aligned · data" saiu daqui: o Align cameras não
     // é mais desta janela (pedido do dono, 2026-11-25)
     const on = !!(saved && changes.length);
-    alNote.querySelector(".al-again-text").textContent = !on ? "" : changes.join(" · ") + " since the alignment of " + alWhen(al.saved.savedAt) + ". "
-      + (changes.length === 1 ? "It gets" : "Those that changed get") + " no automatic alignment until you align again; the others stay aligned.";
+    const txt = alNote.querySelector(".al-again-text");
+    txt.textContent = !on ? "" : short.text + " since the alignment of " + alWhen(al.saved.savedAt) + ". "
+      + (short.count === 1 ? "It gets" : "Those that changed get") + " no automatic alignment until you align again; the others stay aligned.";
+    if (on && short.count > 2) { const tip = makeTip(short.full); tip.classList.add("al-again-tip"); txt.appendChild(tip); }
     alNote.classList.toggle("hidden", !on);
     alNote.classList.toggle("warn", on);
   }
@@ -4438,7 +4534,7 @@
       // (o editor terminou de montar as camadas: mostra a foto da vez e segue tocando)
       attach: (view) => { ed.view = view; const o = alPlayOrder(ed); ed.pos = Math.min(ed.pos, o.length - 1); view.show(o[ed.pos]); alPlayTick(ed); },
       playStep: (d) => alPlayStep(ed, d),
-      playStop: () => alPlayStop(ed),
+      playStop: (at) => alPlayStop(ed, at),
       mixed: () => alRatioInfo().mixed,
       ratio: (ratio, orient) => alEditRatio(ed, ratio, orient),
       res: (res) => alEditRatio(ed, ed.st.crop.ratio, ed.st.crop.orient, res),
@@ -4520,21 +4616,25 @@
   // Tocar a sequência, na própria tela (pedido do dono, 2026-11-25): o editor monta uma camada por foto e entrega
   // "show(k)"; daqui saem o relógio e os controles (‹ pausa ›, Speed, Reverse loop; 1x = 220 ms por foto, como no
   // tocador da janela principal). Parar deixa na tela a foto que estava passando.
-  function alPlayOrder(ed) { return cycleOrder(ed.items.length, ed.reverse); }
+  function alPlayOrder(ed) { return cycleOrder(ed.items.length, reverseLoop.checked); }  // (o Reverse loop de todas as telas)
+  // A miniatura marcada fica à vista quando o play pausa ou anda uma foto (na hora)
+  function alRevealSel() { document.querySelectorAll("#csAlignMain .export-strip li.selected, #exportSettings .export-strip li.selected").forEach((li) => { if (li.offsetParent) stripReveal(li); }); }
   function alPlayTick(ed) {
     clearTimeout(ed.timer); ed.timer = 0;
     if (!ed.alive() || !ed.playing || ed.paused || !ed.view || ed.items.length < 2) return;
-    ed.timer = setTimeout(() => { const o = alPlayOrder(ed); ed.pos = (ed.pos + 1) % o.length; ed.view.show(o[ed.pos]); alPlayTick(ed); }, 220 / PLAY_SPEEDS[ed.speed]);
+    ed.timer = setTimeout(() => { const o = alPlayOrder(ed); ed.pos = (ed.pos + 1) % o.length; ed.view.show(o[ed.pos]); alPlayTick(ed); }, 220 / PLAY_SPEEDS[speedIndex]);
   }
   function alPlayStep(ed, d) {
     if (!ed.view) return;
     ed.paused = true; if (ed.paint) ed.paint();
     const o = alPlayOrder(ed); ed.pos = (ed.pos + d + o.length) % o.length; ed.view.show(o[ed.pos]);
     alPlayTick(ed);
+    alRevealSel();
   }
-  function alPlayStop(ed) {
+  // at: a foto em que parar (clique numa miniatura tocando); sem ela, a que estava passando
+  function alPlayStop(ed, at) {
     clearTimeout(ed.timer); ed.timer = 0;
-    if (ed.view) exp.photo = ed.view.at();
+    if (at != null) exp.photo = at; else if (ed.view) exp.photo = ed.view.at();
     ed.playing = false; ed.view = null; ed.paint = null;
     ed.render();
   }
@@ -4550,7 +4650,7 @@
       playing: () => ed.playing,
       attach: (view) => { ed.view = view; const o = alPlayOrder(ed); ed.pos = Math.min(ed.pos, o.length - 1); view.show(o[ed.pos]); alPlayTick(ed); },
       playStep: (d) => alPlayStep(ed, d),
-      playStop: () => alPlayStop(ed),
+      playStop: (at) => alPlayStop(ed, at),
       transport: (bar) => alEditTransport(ed, bar),
     };
   }
@@ -4627,19 +4727,19 @@
   function alEditTransport(ed, bar) {
     const start = () => { ed.playing = true; ed.paused = false; ed.pos = Math.max(0, Math.min(ed.items.length - 1, exp.photo || 0)); ed.render(); };
     const prev = button("", () => { if (ed.playing) alPlayStep(ed, -1); else if (exp.keyNav) exp.keyNav(-1); }, { icon: "left", title: ed.playing || ed.unit === "photo" ? "Previous photo" : "Previous camera" });
-    const play = button("", () => { if (!ed.playing) { start(); return; } ed.paused = !ed.paused; ed.paint(); alPlayTick(ed); }, { icon: "play", title: "Play the sequence" });
+    const play = button("", () => { if (!ed.playing) { start(); return; } ed.paused = !ed.paused; ed.paint(); alPlayTick(ed); if (ed.paused) alRevealSel(); }, { icon: "play", title: "Play the sequence" });
     const next = button("", () => { if (ed.playing) alPlayStep(ed, 1); else if (exp.keyNav) exp.keyNav(1); }, { icon: "right", title: ed.playing || ed.unit === "photo" ? "Next photo" : "Next camera" });
     play.id = ed.playing ? "alignPlayPause" : "alignPlay";
     const speedVal = el("span", "play-speed", "");
-    const slower = button("", () => { ed.speed = Math.max(0, ed.speed - 1); ed.paint(); alPlayTick(ed); }, { icon: "minus", title: "Slower" });
-    const faster = button("", () => { ed.speed = Math.min(PLAY_SPEEDS.length - 1, ed.speed + 1); ed.paint(); alPlayTick(ed); }, { icon: "plus", title: "Faster" });
-    const rev = checkOption("Reverse loop", ed.reverse, (v) => { const k = ed.view ? ed.view.at() : 0; ed.reverse = v; if (ed.playing) { ed.pos = k; alPlayTick(ed); } });
+    const slower = button("", () => { speedIndex = Math.max(0, speedIndex - 1); renderSpeed(); ed.paint(); alPlayTick(ed); }, { icon: "minus", title: "Slower" });
+    const faster = button("", () => { speedIndex = Math.min(PLAY_SPEEDS.length - 1, speedIndex + 1); renderSpeed(); ed.paint(); alPlayTick(ed); }, { icon: "plus", title: "Faster" });
+    const rev = checkOption("Reverse loop", reverseLoop.checked, (v) => { const k = ed.view ? ed.view.at() : 0; reverseLoop.checked = v; if (ed.playing) { ed.pos = alPlayOrder(ed).indexOf(k); if (ed.pos < 0) ed.pos = 0; alPlayTick(ed); } });
     rev.title = "Play back and forth (1, 2, 3, 2, 1...)";
     ed.paint = () => {
       const pausedIcon = !ed.playing || ed.paused;
       play.innerHTML = icon(pausedIcon ? "play" : "pause"); play.title = !ed.playing ? (ed.unit === "photo" ? "Play the sequence, as it is aligned now" : "Play the sequence, as the photos will be after the alignment") : ed.paused ? "Play" : "Pause";
-      speedVal.textContent = PLAY_SPEEDS[ed.speed].toFixed(2).replace(/0$/, "") + "x";
-      slower.disabled = ed.speed === 0; faster.disabled = ed.speed === PLAY_SPEEDS.length - 1;
+      speedVal.textContent = PLAY_SPEEDS[speedIndex].toFixed(2).replace(/0$/, "") + "x";
+      slower.disabled = speedIndex === 0; faster.disabled = speedIndex === PLAY_SPEEDS.length - 1;
     };
     const ctl = el("span", "rig-play-ctl");
     ctl.append(prev, play, next, el("span", "align-auto-label", "Speed"), slower, speedVal, faster, rev);
@@ -4744,8 +4844,10 @@
 
   function openOrder() {
     if (!order.keep && typeof rupd !== "undefined" && rupd.photos) orderPhotosDrop();
+    if (!order.keep) orderWindowForget();
     order.open = true;
     ui.orderOverlay.classList.remove("hidden");
+    orderFlowUi(!!order.keep);
     takeOrderPhotos();
   }
 
@@ -4782,12 +4884,14 @@
   }
 
   function closeOrder(save) {
-    // Os passos de ordem da janela não valem fora dela
-    history.undo = history.undo.filter((a) => !a.orderWindow);
-    history.redo = history.redo.filter((a) => !a.orderWindow);
+    const flow = !!order.keep;
+    // Os passos de ordem da janela não valem fora dela (no Update profile valem: o ⌘Z reabre a janela e volta por eles)
+    if (!flow) orderWindowForget();
+    const prev = cameraOrderNames();
     if (save) {
       const names = orderGallery.items.map((i) => i.name);
-      applyCameraOrder(names, "Camera order from photos");
+      // (no Update profile, a ordem nova vai junto com a ida para o passo 2: um passo só do ⌘Z, que reabre esta janela)
+      if (flow) { if (names.join("|") !== prev.join("|")) window.setOrder(...names); } else applyCameraOrder(names, "Camera order from photos");
       log("Camera order updated from photos", "ok");
     }
     if (order.capturing) { window.cancelOrderPhotos(); log("Reorder by photo cancelled: the cameras stopped", "tech"); }
@@ -4802,7 +4906,18 @@
     ui.orderOverlay.classList.add("hidden");
     if (!keep) orderPhotosDrop();
     // (aberto pelo Update profile: o passo seguinte dele)
-    if (order.onDone) { const done = order.onDone; order.onDone = null; done(save, orderGallery.items.map((i) => i.name)); }
+    orderFlowUi(false);
+    if (order.onDone) { const done = order.onDone; order.onDone = null; done(save, orderGallery.items.map((i) => i.name), prev); }
+  }
+  function orderWindowForget() {
+    history.undo = history.undo.filter((a) => !a.orderWindow);
+    history.redo = history.redo.filter((a) => !a.orderWindow);
+  }
+  // Aberto pelo Update profile: as etapas no canto de cima e os botões Back / Next, como nas outras etapas (2026-12-05)
+  function orderFlowUi(on) {
+    $("orderSteps").classList.toggle("hidden", !on);
+    ui.orderCancel.textContent = on ? "Back" : "Cancel";
+    ui.orderSave.textContent = on ? "Next" : "Save order";
   }
 
   function orderPhotosDrop() {
@@ -4811,14 +4926,18 @@
     if (typeof rupd !== "undefined") rupd.photos = null;
   }
   // Reabre o Reorder by photo com as fotos já tiradas (na ordem das câmeras de agora)
-  function openOrderKept(kept) {
+  function openOrderKept(kept, names) {
     order.open = true;
     order.capturing = false;
     order.session = kept.session;
     ui.orderOverlay.classList.remove("hidden");
+    orderFlowUi(!!order.keep);
     const byName = {};
     kept.items.forEach((i) => { byName[i.name] = i; });
-    const items = placedCameras().filter((c) => c.connected).map((cam) => byName[cam.name] || { name: cam.name, session: kept.session, file: "", previewable: false, title: shortModel(cam.model), subtitle: cam.name });
+    const cams = placedCameras().filter((c) => c.connected);
+    const camsBy = {}; cams.forEach((c) => { camsBy[c.name] = c; });
+    const list = names ? names.filter((nm) => camsBy[nm]).concat(cams.map((c) => c.name).filter((nm) => !names.includes(nm))) : cams.map((c) => c.name);
+    const items = list.map((nm) => byName[nm] || { name: nm, session: kept.session, file: "", previewable: false, title: shortModel(camsBy[nm].model), subtitle: nm });
     orderGallery.setItems(items, 0);
     const missing = items.filter((i) => !i.file).length;
     orderGallery.setHead(plural(items.length, "camera", "cameras"),
@@ -6238,7 +6357,8 @@
     load();
     // Trocar de foto sem refazer a tela (para tocar a sequência na prévia do Framing; pedido do dono, 2026-11-27)
     box.showPhoto = (k) => { const next = items[k]; if (!next || next === wanted) return; wanted = next; load(); };
-    box.preload = () => items.forEach((it) => sessionPhotoOriginal(session.name, it.file, 1600));
+    // (em fila, duas de cada vez, a partir da foto marcada: com sessões grandes, todas juntas travavam a tela)
+    box.preload = () => preloadQueue(items.length, exp.photo || 0, (k) => sessionPhotoOriginal(session.name, items[k].file, 1600), 2);
     Promise.all(items.map((it) => photoSizeOf(session.name, it.file).then((sz) => [it.file, sz]))).then((pairs) => {
       sizesAll = {}; pairs.forEach(([f, sz]) => { if (sz) sizesAll[f] = sz; }); layout();
     });
@@ -7193,8 +7313,9 @@
       }
       // Proporções misturadas: a mesma marca da tela principal (borda tracejada âmbar e a proporção no canto)
       if (mixedInfo && mixedInfo.mixed && mixedInfo.marked.includes(it.group)) { li.classList.add("ratio-warn"); li.appendChild(el("span", "frame-ratio", mixedInfo.byGroup[it.group] || "")); }
-      photoUrl(it.file, 320).then((url) => { if (url) li.querySelector("img").src = url; });
-      li.addEventListener("click", () => { exp.photo = k; goPhoto(); });
+      lazyThumb(li, () => photoUrl(it.file, 320).then((url) => { if (url) li.querySelector("img").src = url; }));
+      // Tocando, clicar numa miniatura para o play nessa foto (pedido do dono, 2026-12-05)
+      li.addEventListener("click", () => { if (playing) { pl.playStop(k); return; } exp.photo = k; goPhoto(); });
       strip.appendChild(li);
     });
     // Alinhamento diferente do rig (decisão do dono, 2026-11-26: protótipos B e C juntos): com "Rig" escolhido, o
@@ -7236,6 +7357,9 @@
       strip.insertBefore(li, k < 0 ? null : [...strip.children].filter((x) => !x.classList.contains("gone"))[k]);
     });
     const slot = el("div", "export-strip-slot"); slot.appendChild(stripScroll); left.appendChild(slot);
+    // (a tela é refeita a cada foto: a fileira volta para onde estava e vai até a marcada, na hora; antes voltava para o
+    // começo, e indo da primeira para a última com muitas fotos a marcada ficava fora da vista)
+    stripKeep(stripScroll, "align:" + (rigStep ? "rig" : session.name), strip.querySelector("li.selected"));
     exp.keyNav = (d) => { const k = ((cur + d) % n + n) % n; if (k === cur) return; exp.photo = k; goPhoto(); };  // (dá a volta: da última para a primeira e o contrário; pedido do dono, 2026-11-27)
     wrap.appendChild(left);
 
@@ -8522,7 +8646,7 @@
           applyFT();
           theaterFade(stage);
           const nPhotos = items.length;
-          const setPhoto = (k) => { exp.photo = k; stage.showPhoto(k); const lis = [...outer.querySelectorAll(".export-strip > li")]; lis.forEach((li, i) => li.classList.toggle("selected", i === k)); if (lis[k]) lis[k].scrollIntoView({ block: "nearest", inline: "nearest" }); };
+          const setPhoto = (k, scroll) => { exp.photo = k; stage.showPhoto(k); const lis = [...outer.querySelectorAll(".export-strip-slot:not(.leaving) .export-strip > li")]; lis.forEach((li, i) => li.classList.toggle("selected", i === k)); if (scroll !== false && lis[k]) stripReveal(lis[k]); };
           const playBtn = button("", () => { if (exp.timer) pauseF(); else playF(); }, { icon: "play", title: "Play / pause the sequence", kind: "btn-overlay" });
           playBtn.classList.add("preview-play", "framing-play");
           playBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -8534,10 +8658,10 @@
             let i = exp.photo || 0;
             if (!editPlay.reverse) i = (i + 1) % nPhotos;
             else { i += exp.framingDir || 1; if (i >= nPhotos) { exp.framingDir = -1; i = nPhotos - 2; } else if (i < 0) { exp.framingDir = 1; i = 1; } }
-            setPhoto(i);
+            setPhoto(i, false);  // (tocando, a fileira fica parada)
           };
           const playF = () => { stopPreview(); exp.framingPlaying = true; if (nPhotos > 1) exp.timer = setInterval(tickF, Math.round(220 / PLAY_SPEEDS[editPlay.speed])); paintPlay(); };
-          const pauseF = () => { stopPreview(); exp.framingPlaying = false; paintPlay(); };
+          const pauseF = (reveal) => { const was = !!exp.timer; stopPreview(); exp.framingPlaying = false; paintPlay(); if (was && reveal !== false) { const li = outer.querySelector(".export-strip-slot:not(.leaving) .export-strip > li.selected"); if (li) stripReveal(li); } };
           exp.framingPause = pauseF;
           exp.framingToggle = () => { if (!stage.isConnected) return; if (exp.timer) pauseF(); else playF(); };
           stage.appendChild(playBtn);
@@ -8571,15 +8695,18 @@
             li.innerHTML = '<div class="frame-img"><img alt=""><span class="frame-badge"></span></div>';
             li.querySelector(".frame-badge").textContent = pad(item.order || k + 1);
             // Com o recorte escolhido (pedido do dono, 2026-11-07), sempre sobre a original (2026-11-10)
-            sessionPhotoOriginal(session.name, item.file, 320).then((url) => (url ? framedUrl(session, items, st, item, url, 320, true) : url))
-              .then((url) => { if (url) li.querySelector("img").src = url; });
-            li.addEventListener("click", () => { exp.framingPlaying = false; exp.photo = k; photoRerender(); });
+            lazyThumb(li, () => sessionPhotoOriginal(session.name, item.file, 320).then((url) => (url ? framedUrl(session, items, st, item, url, 320, true) : url))
+              .then((url) => { if (url) li.querySelector("img").src = url; }));
+            // (clicar para o play e troca a foto sem refazer a tela: com sessões grandes, refazer travava)
+            li.addEventListener("pointerdown", () => pauseF(false));
+            li.addEventListener("click", () => { pauseF(false); setPhoto(k, false); });
             strip.appendChild(li);
           });
-          exp.keyNav = (d) => { const n = items.length, k = (((exp.photo || 0) + d) % n + n) % n; if (k === exp.photo) return; exp.framingPlaying = false; exp.photo = k; photoRerender(); };  // (dá a volta; trocar de foto à mão para de tocar)
+          exp.keyNav = (d) => { const n = items.length, k = (((exp.photo || 0) + d) % n + n) % n; if (k === exp.photo) return; pauseF(); setPhoto(k); };  // (dá a volta; trocar de foto à mão para de tocar)
           const slot = el("div", "export-strip-slot");
           slot.appendChild(stripScroll);
           outer.insertBefore(slot, rows);
+          stripKeep(stripScroll, "framing:" + session.name, strip.children[exp.photo || 0]);
         }
         framingRows(session, st, box, rerender);  // as configurações embaixo da prévia, em linhas (decisão do dono, 2026-11-03)
       } else if (kind === "photos") {
@@ -8607,22 +8734,23 @@
         thumb.appendChild(el("span", "frame-badge", pad(item.order)));
         li.appendChild(thumb);
         // Passo 2: a miniatura também com o Framing do passo 1, inteira na caixa (sem cortar de novo)
-        sessionPhoto(session.name, item.file, 320).then((url) => (url && exp.step === 3 ? framedUrl(session, items, st, item, url, 320) : mirroredUrl(url, flipInUse(session, st, item.file), 320)))
+        lazyThumb(li, () => sessionPhoto(session.name, item.file, 320).then((url) => (url && exp.step === 3 ? framedUrl(session, items, st, item, url, 320) : mirroredUrl(url, flipInUse(session, st, item.file), 320)))
           .then((url) => {
             if (!url) return;
             // A caixa fica na forma de sempre e a imagem recortada entra inteira (pedido do dono, 2026-11-07; antes a
             // caixa acompanhava a forma do recorte)
             pic.src = url;
-          });
+          }));
         li.addEventListener("click", () => { exp.photo = k; showPhoto(); });
         strip.appendChild(li);
       });
-      if (focused) exp.keyNav = (d) => { const n = items.length, k = ((exp.photo + d) % n + n) % n; if (k === exp.photo) return; exp.photo = k; showPhoto(); const li = strip.children[k]; if (li) li.scrollIntoView({ block: "nearest", inline: "nearest" }); };
+      if (focused) exp.keyNav = (d) => { const n = items.length, k = ((exp.photo + d) % n + n) % n; if (k === exp.photo) return; exp.photo = k; showPhoto(); const li = strip.children[k]; if (li) stripReveal(li); };
       if (focused && !exp.previewHidden) {
         const slot = el("div", "export-strip-slot");
         slot.appendChild(stripScroll);
         outer.insertBefore(slot, rows);
         showPhoto();
+        stripKeep(stripScroll, "photos:" + session.name, strip.children[exp.photo || 0]);
       }
       // Originais e/ou uma cópia convertida, independentes; com os dois, Photos/Originals/ e Photos/<FORMATO>/
       const ro = row("Originals");
@@ -9159,7 +9287,10 @@
   // Reverse loop, como na tela cheia da janela principal (a mesma velocidade: 1x = 220 ms por foto). Na fileira, LR
   // (no Lightroom agora) e ED (tem editada); botão direito numa miniatura: só essa foto no Lightroom, Delete edit….
   // Embaixo, o bloco "Lightroom Classic" com os botões do estado da sessão.
-  const editPlay = { speed: PLAY_SPEEDS.indexOf(1), reverse: true, dir: 1, playing: true };
+  const editPlay = { dir: 1, playing: true };
+  // Speed e Reverse loop: os mesmos de todas as telas (pedido do dono, 2026-12-05)
+  Object.defineProperty(editPlay, "speed", { get: () => speedIndex, set: (v) => { speedIndex = v; renderSpeed(); } });
+  Object.defineProperty(editPlay, "reverse", { get: () => reverseLoop.checked, set: (v) => { reverseLoop.checked = !!v; } });
   function openExportEdit(s) {
     if (!s || !sessions.length) return;
     if (!$("projectOverlay").classList.contains("hidden")) closeProjectWindow();
@@ -9250,10 +9381,11 @@
       show(i);
     };
     const play = () => { stopPreview(); editPlay.playing = true; if (n > 1) exp.timer = setInterval(tick, Math.round(220 / PLAY_SPEEDS[editPlay.speed])); setIcons(); };
-    const pause = () => { stopPreview(); editPlay.playing = false; setIcons(); };
-    const toggle = () => { if (exp.timer) pause(); else play(); };  // (o sentido do vai-e-volta continua o de antes da pausa)
+    const pause = (reveal) => { const was = !!exp.timer; stopPreview(); editPlay.playing = false; setIcons(); if (was && reveal !== false) { const li = strip.children[exp.photo]; if (li) stripReveal(li); } };
+    const toggle = () => { if (exp.timer) pause(); else play(); };  // (pausar leva a fileira até a foto, na hora)  // (o sentido do vai-e-volta continua o de antes da pausa)
     exp.editToggle = toggle;
-    const go = (k) => { pause(); show(Math.max(0, Math.min(n - 1, k))); const li = strip.children[exp.photo]; if (li) li.scrollIntoView({ block: "nearest", inline: "nearest" }); };
+    // ‹ › e ← →: param o play, andam uma foto (dando a volta, como nas outras telas) e a fileira empurra junto, na hora
+    const go = (k) => { pause(false); show(((k % n) + n) % n); const li = strip.children[exp.photo]; if (li) stripReveal(li); };
     exp.keyNav = (d) => go(((exp.photo + d) % n + n) % n);  // (dá a volta)
 
     items.forEach((item, k) => {
@@ -9261,8 +9393,8 @@
       li.innerHTML = '<div class="frame-img"><img alt=""><span class="frame-badge"></span></div>';
       li.querySelector(".frame-badge").textContent = pad(item.order || k + 1);
       // Com o recorte do passo 1, inteira na caixa de sempre (pedido do dono, 2026-11-07)
-      sessionPhoto(name, item.file, 320).then((url) => (url ? framedUrl(session, items, st, item, url, 320) : url))
-        .then((url) => { if (url) li.querySelector("img").src = url; });
+      lazyThumb(li, () => sessionPhoto(name, item.file, 320).then((url) => (url ? framedUrl(session, items, st, item, url, 320) : url))
+        .then((url) => { if (url) li.querySelector("img").src = url; }));
       const corner = el("span", "frame-corner");
       if (inLr(item)) {
         const b = el("span", "frame-app" + (lrLive.has(name) ? " live" : ""));
@@ -9293,7 +9425,8 @@
       }
       if (corner.childNodes.length) li.appendChild(corner);
       li.dataset.file = item.file;
-      li.addEventListener("click", () => go(k));
+      li.addEventListener("pointerdown", () => pause(false));
+      li.addEventListener("click", () => { pause(false); show(k); });
       // Botão direito: só esta foto no Lightroom Classic; Revert to original… nas que têm editada (o Export não apaga
       // fotos: decisão L1 do dono, 2026-11-10)
       li.addEventListener("contextmenu", (e) => {
@@ -9310,6 +9443,7 @@
     const slot = el("div", "export-strip-slot");
     slot.appendChild(stripScroll);
     outer.insertBefore(slot, rows);
+    stripKeep(stripScroll, "edit:" + name, strip.children[exp.photo || 0]);
 
     // Play / pause (fora do teatro) e o modo teatro
     playBtn = button("", toggle, { icon: "pause", title: "Play / pause (space)", kind: "btn-overlay" });
@@ -9360,8 +9494,8 @@
       tb.setAttribute("aria-label", tb.title);
     };
     applyT();
-    // Todas antes (já recortadas), para tocar sem falhas
-    items.forEach((item) => sessionPhoto(name, item.file, 1600).then((url) => (url ? framedUrl(session, items, st, item, url) : url)));
+    // Todas antes (já recortadas), para tocar sem falhas: em fila, duas de cada vez, a partir da foto marcada
+    preloadQueue(n, exp.photo || 0, (k) => sessionPhoto(name, items[k].file, 1600).then((url) => (url ? framedUrl(session, items, st, items[k], url) : url)), 2);
     show(exp.photo);
     if (editPlay.playing) play(); else setIcons();
 
@@ -10541,7 +10675,7 @@
   function rigUpdSnap() {
     const choice = {};
     Object.keys(rupd.choice).forEach((k) => { choice[k] = Object.assign({}, rupd.choice[k]); });
-    return { open: rupd.open, step: rupd.step, plan: rupd.plan, choice, filter: rupd.filter, name: rupd.name, from: rupd.from, sel: rupd.sel };
+    return { open: rupd.open, step: rupd.step, plan: rupd.plan, choice, filter: rupd.filter, name: rupd.name, from: rupd.from, sel: rupd.sel, byPhoto: !!rupd.byPhoto };
   }
   function rigUpdSet(snap) {
     Object.assign(rupd, snap, { choice: {} });
@@ -10560,6 +10694,7 @@
     const d = rigProf.data;
     if (!d || !d.current) return;
     if (rupd.photos) orderPhotosDrop();
+    orderWindowForget();
     rupd.base = history.undo.length;
     Object.assign(rupd, { open: true, from: d.current, step: 0, plan: null, choice: {}, filter: "all", name: "", sel: "" });
     $("rigUpdOverlay").classList.remove("hidden");
@@ -10621,18 +10756,29 @@
   }
   function rigUpdPhoto() {
     $("rigUpdOverlay").classList.add("hidden");
-    order.onDone = (saved, names) => {
-      $("rigUpdOverlay").classList.remove("hidden");
-      if (!saved) { rigUpdRender(); return; }
-      // (a ordem nova vai para as câmeras pela fila delas: espera a lista chegar nessa ordem)
-      const t0 = Date.now();
-      const wait = () => (cameraOrderNames().join("|") === names.join("|") || Date.now() - t0 > 8000 ? rigUpdPlan() : setTimeout(wait, 100));
-      wait();
-    };
+    rigUpdOrderDone();
     order.keep = true;
     if (rupd.photos) openOrderKept(rupd.photos); else openOrder();
   }
-  function rigUpdPlan() {
+  // O que acontece quando o Reorder by photo do Update profile fecha: Next vai para o passo 2; Back volta ao passo 1
+  function rigUpdOrderDone() {
+    order.onDone = (saved, names, prev) => {
+      $("rigUpdOverlay").classList.remove("hidden");
+      if (!saved) { rupd.step = 0; rigUpdRender(); return; }
+      // (a ordem nova vai para as câmeras pela fila delas: espera a lista chegar nessa ordem)
+      const t0 = Date.now();
+      const wait = () => (cameraOrderNames().join("|") === names.join("|") || Date.now() - t0 > 8000 ? rigUpdPlan({ names, prev }) : setTimeout(wait, 100));
+      wait();
+    };
+  }
+  // Volta ao Reorder by photo do Update profile com as fotos e a ordem de agora (Back do passo 2; ⌘Z)
+  function rigUpdToPhotos(names) {
+    $("rigUpdOverlay").classList.add("hidden");
+    rigUpdOrderDone();
+    order.keep = true;
+    openOrderKept(rupd.photos, names);
+  }
+  function rigUpdPlan(photo) {
     const before = rigUpdSnap();
     rigProfCall("updatePlan").then((d) => {
       let plan = null;
@@ -10651,8 +10797,19 @@
       const c = (k) => plan.rows.filter((r) => r.kind === k).length;
       log("Update profile: " + ["same", "moved", "replaces", "newplace", "gone"].map((k) => UPD_KIND[k][0].toLowerCase() + " " + c(k)).join(", "), "tech");
       rupd.step = 1; rupd.filter = "all"; rupd.sel = plan.rows.length ? plan.rows[0].serial : "";
+      rupd.byPhoto = !!photo;
       rigUpdRender();
-      rigUpdRecord("Update profile: camera positions", before, rigUpdSnap());
+      const after = rigUpdSnap();
+      if (!photo || !rupd.photos) { rigUpdRecord("Update profile: camera positions", before, after); return; }
+      // Pelas fotos: desfazer devolve a ordem de antes às câmeras e reabre o Reorder by photo como estava no Next (os
+      // passos seguintes do ⌘Z desfazem, um a um, o que foi mexido nas fotos); refazer volta ao passo 2
+      recordAction({ label: "Update profile: camera positions", orderFlow: true,
+        undo: () => { if (photo.names.join("|") !== photo.prev.join("|")) window.setOrder(...photo.prev); rigUpdSet(Object.assign({}, before, { open: true })); rigUpdToPhotos(photo.names); return true; },
+        redo: () => {
+          if (order.open) { order.onDone = null; order.keep = true; closeOrder(false); }
+          if (photo.names.join("|") !== photo.prev.join("|")) window.setOrder(...photo.names);
+          rigUpdSet(after); return true;
+        } });
     });
   }
   function rigUpdNum(n) { return n ? String(n).padStart(rupd.plan.rows.length > 99 ? 3 : 2, "0") : "—"; }
@@ -10742,7 +10899,8 @@
     body.append(seg, grid);
     // (a caixa que rola começa num pixel inteiro, como no Camera settings: csSnapBody)
     requestAnimationFrame(() => { left.style.top = "0px"; const r = left.getBoundingClientRect(); const dy = Math.round(r.top) - r.top; left.style.top = (Math.abs(dy) < 0.01 ? 0 : dy) + "px"; });
-    rigUpdFoot([["Back", "", () => { rupd.step = 0; rigUpdRender(); }], "|", ["Next", "btn-primary", () => { rupd.step = 2; rigUpdRender(); }]]);
+    // (pelas fotos, o Back volta direto ao Reorder by photo, com as fotos: antes eram dois cliques; 2026-12-05)
+    rigUpdFoot([["Back", "", () => { if (rupd.byPhoto && rupd.photos) rigUpdToPhotos(cameraOrderNames()); else { rupd.step = 0; rigUpdRender(); } }], "|", ["Next", "btn-primary", () => { rupd.step = 2; rigUpdRender(); }]]);
   }
   // O nome sugerido: o do perfil com o número seguinte que ainda não existe ("Test Rig" → "Test Rig 2")
   function rigUpdSuggest() {
@@ -12923,7 +13081,7 @@
       const thumb = el("span", "cs-review-thumb" + (ch ? " changed" : "") + (ratio && ratio.differs ? " ratio-warn" : ""));
       csMatchPhoto(after, cam.name, 320).then((url) => { if (url) thumb.style.backgroundImage = "url(" + url + ")"; });
       row.append(box, name, list, thumb);
-      row.addEventListener("click", () => { matchWin.cam = cam.name; csMatchRenderReview(); });
+      row.addEventListener("click", () => { if (matchWin.playing) csMatchStopPlay(); matchWin.cam = cam.name; csMatchRenderReview(); });
       row.matchBox = ch ? box : null;  // (teclado: ↑ ↓ e Espaço tratados no documento, antes do tratador do Camera settings)
       rowsBox.appendChild(row);
     });
@@ -13012,12 +13170,15 @@
       t.appendChild(el("span", "cs-review-minilabel", pad(cam.order)));
       csMatchPhoto(before, cam.name, 320).then((url) => { if (url) hb.style.backgroundImage = "url(" + url + ")"; });
       csMatchPhoto(after, cam.name, 320).then((url) => { if (url) ha.style.backgroundImage = "url(" + url + ")"; });
-      t.addEventListener("click", () => { matchWin.cam = cam.name; csMatchRenderReview(); });
+      // Clicar: para o play e troca a câmera sem refazer a janela (antes, a fileira voltava para o começo)
+      t.addEventListener("pointerdown", () => { if (matchWin.playing) csMatchStopPlay(); });
+      t.addEventListener("click", () => { if (matchWin.playing) csMatchStopPlay(); matchWin.cam = cam.name; csMatchSwapPhotos(); });
       strip.appendChild(t);
     });
     photos.appendChild(strip);
     wrap.appendChild(photos);
     body.appendChild(wrap);
+    stripKeep(strip, "match", strip.querySelector(".cs-review-mini.current"));
     csMatchFootNote();
   }
   // Miniaturas: câmera desmarcada (ou sem mudança) mostra só o "antes", inteiro
@@ -13040,7 +13201,7 @@
     matchWin.cam = cams[(i + d + cams.length) % cams.length];
     csMatchSwapPhotos();
     const m = $("csMatchBody").querySelector(".cs-review-mini.current");
-    if (m) m.scrollIntoView({ block: "nearest", inline: "nearest" });  // (o play não rola; ‹ › e as setas sim)
+    if (m) stripReveal(m);  // (o play não rola; ‹ › e as setas sim, na hora)
     if (focusRow) { const r = $("csMatchBody").querySelector(".cs-review-row.current"); if (r) r.focus({ preventScroll: false }); }
   }
   function csMatchPlayButton() {
@@ -13063,8 +13224,9 @@
   }
   // Velocidade mudou no meio do play: continua, no ritmo novo
   function csMatchRestartPlay() { if (!matchWin.playing) return; clearInterval(matchWin.playing); matchWin.playing = setInterval(csMatchPlayTick, playInterval()); }
+  function csMatchReveal() { const m = $("csMatchBody").querySelector(".cs-review-mini.current"); if (m) stripReveal(m); }
   function csMatchTogglePlay() {
-    if (matchWin.playing) { csMatchStopPlay(); return; }
+    if (matchWin.playing) { csMatchStopPlay(); csMatchReveal(); return; }
     if (!matchWin.dir) matchWin.dir = 1;  // (o sentido do vai-e-volta continua o de antes da pausa)
     matchWin.playing = setInterval(csMatchPlayTick, playInterval());
     csMatchPlayButton();

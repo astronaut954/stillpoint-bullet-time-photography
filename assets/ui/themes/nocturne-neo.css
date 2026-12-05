@@ -3027,3 +3027,6 @@ body.cams-reading #cameraList button { opacity: .4; }
 .pu-legend { display: flex; gap: 18px; font: 700 10px var(--noct-font-mono); letter-spacing: .12em; text-transform: uppercase; justify-content: center; margin-top: 8px; }
 .pu-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .pu-legend i { width: 9px; height: 9px; display: inline-block; }
+/* Reorder by photo aberto pelo Update profile: as etapas à direita do título (2026-12-05) */
+#orderOverlay .sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
+#orderOverlay .sheet-head #orderSteps.hidden { display: none; }
