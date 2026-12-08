@@ -3257,5 +3257,11 @@ Telas: janela principal (e tela cheia), Reorder by photo, Match automatically (p
 - [ ] Cancel em todas as etapas (e no Reorder by photo da atualização); sair pergunta "Leave the update?" (Keep updating / Leave); ⌘Z reabre onde estava.
 - [ ] Passo 2: a caixa no título de Order, Set. e Align. marca ou desmarca todas as câmeras da lista; traço quando estão misturadas; ⌘Z desfaz.
 - [ ] Levar uma câmera nova para outra posição no Reorder by photo: no passo 2 ela vira New place, e a próxima nova ocupa o lugar da câmera que saiu.
-- [ ] "This project already has an alignment": uma linha por tipo, com os primeiros nomes; "Show all the cameras" abre e fecha a lista inteira.
-- [ ] Tocando, clique esquerdo ou direito na foto grande pausa (e a fileira vai até a foto), em todas as telas com tocador.
+- [ ] "This project already has an alignment": uma linha por tipo, com os primeiros nomes (a seta de cada grupo está na seção 98).
+
+## 98. Avisos e miniaturas do Export (2026-12-08)
+- [ ] Tocando, clique na foto grande não pausa mais (em nenhuma tela). No Align cameras, arrastar a foto continua parando o play.
+- [ ] Faixa âmbar "Align again" do Test shot: "?" âmbar, com folga do texto; o x à direita fecha a faixa; ela só volta quando aparece uma mudança nova nas câmeras.
+- [ ] "This project already has an alignment": cada grupo com mais de 5 câmeras tem a própria seta à esquerda, que abre e fecha só a lista daquele grupo, com animação suave.
+- [ ] Export e Project: miniatura de sessão ainda carregando mostra uma faixa que corre, em vez de ficar preta.
+- [ ] Undo/Redo que troca a tela (reabre uma janela, muda de etapa): sem o aviso que sobe; a linha fica na Activity. Undo/Redo na mesma tela: com o aviso.

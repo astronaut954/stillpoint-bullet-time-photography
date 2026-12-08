@@ -526,16 +526,30 @@
     toast("The cameras are still applying the previous change. Try again in a moment.", TOAST_MS, { silent: true, warn: true });
     return true;
   }
+  // Quando o desfazer/refazer troca a tela (abre ou fecha uma janela, muda de etapa), a própria tela mostra o que
+  // aconteceu: sem o aviso que sobe, só a linha na Activity (parecer aceito pelo dono, 2026-12-08)
+  function screenSig() {
+    const open = [...document.querySelectorAll(".overlay:not(.hidden)")].map((o) => o.id).join(",");
+    let extra = "";
+    try { if (rupd.open) extra += "|u" + rupd.step; } catch (e) {}
+    try { if (!$("exportOverlay").classList.contains("hidden")) extra += "|e" + exp.step; } catch (e) {}
+    return open + extra;
+  }
+  function undoNotice(text, kind, before) {
+    if (screenSig() !== before) { log(text, "ok"); return; }
+    toast(text, TOAST_MS, { kind });
+  }
   function doUndo() {
     const a = history.undo[history.undo.length - 1];
     if (camerasBusyFor(a)) return;
     history.undo.pop();
     if (!a) { toast("Nothing to undo", TOAST_MS, { silent: true }); return; }
     if (a.camera) ratioWarned = {};
+    const sig = screenSig();
     Promise.resolve(a.undo()).then((ok) => {
       if (ok === false) return;
       history.redo.push(a);
-      toast("Undo: " + a.label, TOAST_MS, { kind: "undo" });  // (a Activity recebe a mesma linha)
+      undoNotice("Undo: " + a.label, "undo", sig);  // (a Activity recebe a mesma linha)
     });
   }
   function doRedo() {
@@ -544,10 +558,11 @@
     history.redo.pop();
     if (!a) { toast("Nothing to redo", TOAST_MS, { silent: true }); return; }
     if (a.camera) ratioWarned = {};
+    const sig = screenSig();
     Promise.resolve(a.redo()).then((ok) => {
       if (ok === false) return;
       history.undo.push(a);
-      toast("Redo: " + a.label, TOAST_MS, { kind: "redo" });
+      undoNotice("Redo: " + a.label, "redo", sig);
     });
   }
   // Cmd+` (Mac): próxima janela do app (principal ↔ Live); com Shift, a anterior. Pela tecla física
@@ -1691,10 +1706,6 @@
   const reverseLoop = reverseLoopOption.querySelector("input");
   // Tocando: clicar ou arrastar uma miniatura para o play (pedido do dono, 2026-12-05, como no Reorder by photo)
   ui.sessionGallery.querySelector(".carousel").addEventListener("pointerdown", () => stopPlay(), true);
-  // Clique esquerdo ou direito na foto grande, tocando: pausa, e a fileira vai até a foto (2026-12-08, em todas as telas)
-  ui.sessionGallery.querySelector(".stage").addEventListener("pointerdown", (e) => {
-    if ((e.button === 0 || e.button === 2) && playTimer && !e.target.closest("button")) { stopPlay(); sessionGallery.reveal(); }
-  }, true);
 
   // Velocidade do play: de 0,25x a 5x; 1x = 220 ms por foto
   const PLAY_SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 5];
@@ -3076,9 +3087,6 @@
   });
   // Tocando: clicar ou arrastar uma foto para o play (pedido do dono, 2026-12-05; também na janela principal)
   ui.orderGallery.querySelector(".carousel").addEventListener("pointerdown", () => orderPlayStop(), true);
-  ui.orderGallery.querySelector(".stage").addEventListener("pointerdown", (e) => {
-    if ((e.button === 0 || e.button === 2) && orderPlay.timer && !e.target.closest("button")) { orderPlayStop(); orderGallery.reveal(); }
-  }, true);
   // Barra de tocar sobre a foto grande do Reorder by photo (e do Find by photo do Update profile), como na tela cheia
   // da sessão e no passo 3 do Match: ‹ ▶ › Speed − + Reverse loop; aparece com o mouse (pedido do dono, 2026-12-05)
   const orderPlay = { timer: 0, dir: 1 };
@@ -3188,7 +3196,11 @@
   // inteira e o botão que abre o Align cameras
   const alNote = document.createElement("div");
   alNote.className = "al-again al-saved hidden";
-  alNote.innerHTML = '<span class="al-again-kind">Align again</span><span class="al-again-text"></span><button class="btn btn-small al-again-btn" type="button">Align cameras</button>';
+  alNote.innerHTML = '<span class="al-again-kind">Align again</span><span class="al-again-text"></span><button class="btn btn-small al-again-btn" type="button">Align cameras</button>'
+    + '<button class="toast-close al-again-close" type="button" aria-label="Close">' + icon("close", 11) + '</button>';
+  // O x fecha o aviso; ele só volta quando aparece uma mudança nova nas câmeras (dono, 2026-12-08)
+  let alNoteClosed = "";
+  alNote.querySelector(".al-again-close").addEventListener("click", () => { alNoteClosed = alNote.dataset.key || ""; alNote.classList.add("hidden"); });
   alNote.querySelector(".al-again-btn").addEventListener("click", () => {
     if (busy || al.open) return;
     al.fromMain = false;
@@ -3207,27 +3219,34 @@
     if (changes.length) {
       extra = el("div", "al-ask");
       const rows = el("div", "al-ask-rows");
-      const groups = alChangeGroups();
-      const draw = (all) => {
-        rows.innerHTML = "";
-        groups.forEach((g) => {
-          const r = el("div", "al-ask-row " + g.cls);
-          const names = all || g.names.length <= 5 ? g.names.join(", ") : g.names.slice(0, 5).join(", ") + " \u2026 and " + (g.names.length - 5) + " more";
-          r.append(el("b", "", g.label), el("b", "", String(g.names.length)), el("span", all ? "all" : "", names));
-          rows.appendChild(r);
-        });
-      };
-      draw(false);
-      extra.appendChild(rows);
-      if (groups.some((g) => g.names.length > 5)) {
+      // Cada grupo abre e fecha a própria lista (seta à esquerda, como os grupos da lista Cameras; dono, 2026-12-08)
+      alChangeGroups().forEach((g) => {
+        const many = g.names.length > 5;
+        const r = el("div", "al-ask-row " + g.cls + (many ? " many" : ""));
+        const names = el("span", "al-ask-names");
+        const shortText = many ? g.names.slice(0, 5).join(", ") + " \u2026 and " + (g.names.length - 5) + " more" : g.names.join(", ");
+        names.textContent = shortText;
         let open = false;
-        const tog = el("button", "al-ask-toggle");
+        const tog = el("button", "al-ask-chev");
         tog.type = "button";
-        const paint = () => { tog.innerHTML = '<i aria-hidden="true">' + (open ? "\u2304" : "\u203a") + "</i>" + (open ? "Hide the cameras" : "Show all the cameras"); tog.setAttribute("aria-expanded", String(open)); };
-        tog.addEventListener("click", () => { open = !open; draw(open); paint(); });
-        paint();
-        extra.appendChild(tog);
-      }
+        tog.innerHTML = RIG_CHEV(false);
+        if (many) {
+          const paint = () => { tog.setAttribute("aria-expanded", String(open)); tog.setAttribute("aria-label", (open ? "Hide the " : "Show all the ") + g.label.toLowerCase() + " cameras"); r.classList.toggle("open", open); };
+          tog.addEventListener("click", () => {
+            const from = names.offsetHeight;
+            open = !open;
+            names.textContent = open ? g.names.join(", ") : shortText;
+            names.classList.toggle("all", open);
+            paint();
+            const to = names.offsetHeight;
+            if (names.animate) names.animate([{ height: from + "px", opacity: .35 }, { height: to + "px", opacity: 1 }], { duration: 220, easing: "cubic-bezier(.2,.7,.2,1)" });
+          });
+          paint();
+        } else tog.classList.add("none");
+        r.append(tog, el("b", "", g.label), el("b", "", String(g.names.length)), names);
+        rows.appendChild(r);
+      });
+      extra.appendChild(rows);
       extra.appendChild(el("p", "al-ask-tail", tail));
     }
     dialog("This project already has an alignment",
@@ -3297,7 +3316,8 @@
     txt.textContent = !on ? "" : short.text + " since the alignment of " + alWhen(al.saved.savedAt) + ". "
       + (short.count === 1 ? "It gets" : "Those that changed get") + " no automatic alignment until you align again; the others stay aligned.";
     if (on && short.count > 2) { const tip = makeTip(short.full); tip.classList.add("al-again-tip"); txt.appendChild(tip); }
-    alNote.classList.toggle("hidden", !on);
+    alNote.dataset.key = on ? al.saved.savedAt + "|" + short.full + "|" + short.text : "";
+    alNote.classList.toggle("hidden", !on || alNote.dataset.key === alNoteClosed);
     alNote.classList.toggle("warn", on);
   }
   // Depois de um Test shot: o programa lê o zoom das fotos novas e diz se o alinhamento ainda vale
@@ -5653,9 +5673,8 @@
       const first = sessionItems(s).find((i) => i.previewable);
       // Com o recorte do Framing (proporção, posição e alinhamento), inteira na caixa de sempre (pedido do dono, 2026-11-07)
       // (no passo 1, a original: é sobre ela que o Framing é escolhido)
-      if (first) (exp.step === 1 ? sessionPhotoOriginal : sessionPhoto)(s.name, first.file, 320)
-        .then((url) => (url ? framedUrl(s, sessionItems(s).filter((i) => i.previewable), settingsFor(s.name), first, url, 320, exp.step === 1) : url))
-        .then((url) => { if (url) li.querySelector(".export-thumb").style.backgroundImage = "url(" + url + ")"; });
+      if (first) thumbFill(li.querySelector(".export-thumb"), "ex|" + exp.step + "|" + s.name, () => (exp.step === 1 ? sessionPhotoOriginal : sessionPhoto)(s.name, first.file, 320)
+        .then((url) => (url ? framedUrl(s, sessionItems(s).filter((i) => i.previewable), settingsFor(s.name), first, url, 320, exp.step === 1) : url)));
       li.addEventListener("click", () => {
         if (exp.aligning && s.name !== exp.active) {
           const tst = settingsFor(s.name);
@@ -5762,6 +5781,21 @@
     const tip = makeTip(text);
     const lab = r.querySelector(".export-label");
     if (lab) { lab.classList.add("with-tip"); lab.appendChild(tip); } else r.prepend(tip);
+  }
+  // Miniatura de sessão (Export, Project): enquanto a imagem não chega, a caixa mostra que está carregando (faixa que
+  // corre), em vez de ficar preta; ao redesenhar a lista, mostra na hora a última imagem já pronta daquela sessão até a
+  // nova chegar (dono, 2026-12-08: com sessões grandes as miniaturas ficavam pretas um bom tempo)
+  const thumbLast = new Map();
+  function thumbFill(box, key, load) {
+    const last = thumbLast.get(key);
+    if (last) box.style.backgroundImage = "url(" + last + ")";
+    else box.classList.add("thumb-loading");
+    Promise.resolve().then(load).catch(() => null).then((url) => {
+      box.classList.remove("thumb-loading");
+      if (!url) return;
+      thumbLast.set(key, url);
+      if (url !== last) box.style.backgroundImage = "url(" + url + ")";
+    });
   }
   function makeTip(text) {
     const tip = el("span", "info-tip float", "?");
@@ -8321,8 +8355,6 @@
     // Enquanto o botão está apertado o cursor é o mesmo na tela toda, não só em cima da foto grande
     const holdCursor = (value) => { document.body.style.setProperty("--drag-cursor", value || getComputedStyle(stage).cursor); document.body.classList.add("align-drag"); };
     stage.addEventListener("pointerdown", (e) => {
-      // (clique direito na foto grande, tocando: também para o play, como em todas as telas; 2026-12-08)
-      if (e.button === 2 && playing && !e.target.closest("button")) { e.preventDefault(); pl.playStop(); return; }
       if (e.button !== 0 || e.target.closest("button") || e.target.closest(".align-tools, .align-play, .align-flyout") || !sizes[item.file]) return;
       e.preventDefault();
       // Tocando a sequência: clicar ou arrastar na foto grande sai do modo de tocar, e o mesmo gesto, se a pessoa
@@ -8716,8 +8748,6 @@
           const pauseF = (reveal) => { const was = !!exp.timer; stopPreview(); exp.framingPlaying = false; paintPlay(); if (was && reveal !== false) { const li = outer.querySelector(".export-strip-slot:not(.leaving) .export-strip > li.selected"); if (li) stripReveal(li); } };
           exp.framingPause = pauseF;
           exp.framingToggle = () => { if (!stage.isConnected) return; if (exp.timer) pauseF(); else playF(); };
-          // (clique esquerdo ou direito na foto grande, tocando: pausa, e a fileira vai até a foto)
-          stage.addEventListener("pointerdown", (e) => { if ((e.button === 0 || e.button === 2) && exp.timer && !e.target.closest("button")) pauseF(); }, true);
           stage.appendChild(playBtn);
           // No teatro: ‹ ▶ › Speed e Reverse loop sobre a foto, como no 2 Edit (pedido do dono, 2026-11-27)
           {
@@ -9401,8 +9431,6 @@
     const caption = el("div", "stage-caption");
     preview.append(img, caption);
     outer.insertBefore(preview, rows);
-    // Clique esquerdo ou direito na foto grande, tocando: pausa (e a fileira vai até a foto), como em todas as telas
-    preview.addEventListener("pointerdown", (e) => { if ((e.button === 0 || e.button === 2) && exp.timer && !e.target.closest("button")) pause(); });
     // Fileira
     const stripScroll = el("div", "export-strip-scroll");
     const strip = el("ul", "export-strip fit-strip");
@@ -13268,10 +13296,6 @@
       strip.appendChild(t);
     });
     photos.appendChild(strip);
-    // Clique esquerdo ou direito nas fotos grandes, tocando: pausa, e a fileira vai até a câmera (2026-12-08)
-    photos.addEventListener("pointerdown", (e) => {
-      if ((e.button === 0 || e.button === 2) && matchWin.playing && !e.target.closest("button, .cs-review-mini")) { csMatchStopPlay(); csMatchReveal(); }
-    }, true);
     wrap.appendChild(photos);
     body.appendChild(wrap);
     stripKeep(strip, "match", strip.querySelector(".cs-review-mini.current"));
@@ -15779,7 +15803,7 @@
       if (warnBox.childNodes.length) li.querySelector(".project-row-main").appendChild(warnBox);
       // (O botão direito "Edit in Lightroom Classic" saiu: a edição fica no Export › Edit — M1, 2026-11-07)
       const first = s.photos.find((p) => p.previewable);
-      if (first) sessionPhoto(s.name, first.file, 320).then((url) => { if (url) li.querySelector(".export-thumb").style.backgroundImage = "url(" + url + ")"; });
+      if (first) thumbFill(li.querySelector(".export-thumb"), "pr|" + s.name, () => sessionPhoto(s.name, first.file, 320));
       li.querySelector(".project-row-play").addEventListener("click", () => { closeProjectWindow(); showSession(s); });
       li.dataset.name = s.name;
       ul.appendChild(li);

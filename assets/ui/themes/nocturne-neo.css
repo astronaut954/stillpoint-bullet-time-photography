@@ -2531,6 +2531,12 @@ body:has(.sessions-panel.fullscreen) .log:not(.peek):not(.expanded) { transform:
 .al-again.hidden, .cs-test:not(.has-photos) .al-again { display: none; }
 .al-again-kind { align-self: stretch; display: flex; align-items: center; padding: 9px 10px; background: var(--noct-pending, #f0a020); color: #0a0d0a; font: 600 11px/1 var(--noct-font-mono); letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; }
 .al-again-text { flex: 1; padding: 7px 12px; font: 400 12.5px/1.4 var(--noct-font-sans); }
+/* O "?" do aviso âmbar também é âmbar, com folga do texto; o x de fechar como o dos avisos que sobem (dono, 2026-12-08) */
+.al-again .info-tip.al-again-tip { margin-left: 8px; vertical-align: -3px; color: var(--noct-pending); border-color: var(--noct-pending); }
+.al-again .info-tip.al-again-tip:hover, .al-again .info-tip.al-again-tip:focus { color: var(--noct-pending); border-color: var(--noct-pending); background: rgba(var(--noct-pending-rgb), .12); }
+.al-again .info-tip.al-again-tip .info-tip-text { border-color: var(--noct-pending); }
+.al-again-close { margin: 0 8px 0 0; color: var(--noct-pending); opacity: .8; }
+.al-again-close:hover { color: var(--noct-pending); opacity: 1; background: rgba(var(--noct-pending-rgb), .12); }
 #csAlignOff { margin: 12px 22px 0; flex: 0 0 auto; }
 #csAlignNote.warn { color: var(--noct-pending, #f0a020); }
 .al-again-btn { margin: 5px 6px; border-color: var(--noct-pending, #f0a020); color: var(--noct-pending, #f0a020); white-space: nowrap; }
@@ -3037,11 +3043,25 @@ body.cams-reading #cameraList button { opacity: .4; }
 /* "This project already has an alignment" (A2 + botão para ver todas, 2026-12-08) */
 .al-ask { margin: 4px 0 0; }
 .al-ask-rows { border-top: 1px solid var(--noct-border); }
-.al-ask-row { display: grid; grid-template-columns: 130px 44px 1fr; gap: 12px; padding: 9px 0; border-bottom: 1px solid color-mix(in srgb, var(--noct-border) 45%, transparent); font: 500 12px var(--noct-font-mono); color: var(--noct-text-muted); align-items: baseline; }
+.al-ask-row { display: grid; grid-template-columns: 22px 120px 40px 1fr; gap: 12px; padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--noct-border) 45%, transparent); font: 500 12px/22px var(--noct-font-mono); color: var(--noct-text-muted); align-items: start; }
 .al-ask-row b { color: var(--noct-text); font-weight: 700; }
-.al-ask-row.bad b { color: var(--noct-danger); } .al-ask-row.new b { color: var(--noct-primary); } .al-ask-row.warn b { color: var(--noct-pending); }
-.al-ask-row span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.al-ask-row span.all { white-space: normal; line-height: 1.6; }
-.al-ask-toggle { height: auto; margin-top: 10px; padding: 0; border: 0; background: transparent; color: var(--noct-primary); font: 700 10px var(--noct-font-mono); letter-spacing: .12em; text-transform: uppercase; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
-.al-ask-toggle i { width: 16px; height: 16px; border: 1px solid var(--noct-border); display: inline-grid; place-items: center; font-style: normal; }
+.al-ask-row.bad { color: var(--noct-text-muted); } .al-ask-row.bad b, .al-ask-row.bad .al-ask-chev { color: var(--noct-danger); }
+.al-ask-row.new b, .al-ask-row.new .al-ask-chev { color: var(--noct-primary); } .al-ask-row.warn b, .al-ask-row.warn .al-ask-chev { color: var(--noct-pending); }
+.al-ask-names { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.al-ask-names.all { white-space: normal; line-height: 1.7; padding-top: 2px; }
+/* A seta, como a dos grupos da lista Cameras: caixa de 22 px, seta no meio, gira com suavidade ao abrir */
+.al-ask-chev { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 1px solid currentColor; background: transparent; cursor: pointer; }
+.al-ask-chev svg { display: block; transition: transform .2s cubic-bezier(.2,.7,.2,1); }
+.al-ask-row.open .al-ask-chev svg { transform: rotate(90deg); }
+.al-ask-chev:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+.al-ask-chev.none { visibility: hidden; pointer-events: none; }
 .al-ask-tail { margin: 12px 0 0 !important; padding: 0 !important; }
+
+/* Miniatura de sessão carregando: uma faixa clara corre devagar pela caixa (dono, 2026-12-08) */
+.export-thumb { position: relative; overflow: hidden; }
+.export-thumb.thumb-loading { background-color: #050805; }
+.export-thumb.thumb-loading::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, rgba(var(--noct-primary-rgb, 80, 255, 80), .16) 50%, transparent 80%); transform: translateX(-100%); animation: thumb-loading 1.3s ease-in-out infinite; }
+.export-thumb.thumb-loading::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(var(--noct-primary-rgb, 80, 255, 80), .5); transform-origin: left; animation: thumb-loading-bar 1.3s ease-in-out infinite; }
+@keyframes thumb-loading { to { transform: translateX(100%); } }
+@keyframes thumb-loading-bar { 0% { transform: scaleX(0); opacity: 1; } 80% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .export-thumb.thumb-loading::after, .export-thumb.thumb-loading::before { animation: none; } }

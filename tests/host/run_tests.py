@@ -2495,6 +2495,9 @@ def scenario_align_cameras(t, name, photos):
         check(t, "realign: confirming opens the Align cameras window at step 1", t.js("() => !document.getElementById('csAlign').classList.contains('hidden') && document.getElementById('csAlignStep1').classList.contains('on')"))
         t.button("Cancel"); time.sleep(0.6)
         check(t, "realign: Cancel goes back to Camera settings with the Test shot (opened from there)", t.js("() => !document.getElementById('camSettingsOverlay').classList.contains('hidden') && document.getElementById('csAlign').classList.contains('hidden')"))
+        # O "?" do aviso é âmbar, com folga do texto, e o x fecha o aviso (dono, 2026-12-08)
+        cl = t.js("() => { const n = document.querySelector('#csGallery .al-saved'); const x = n.querySelector('.al-again-close'); const had = !!x && !n.classList.contains('hidden'); x && x.click(); return [had, n.classList.contains('hidden')]; }")
+        check(t, "realign: the x of the amber bar closes it", cl == [True, True], cl)
         t.button("Done")
         time.sleep(0.4)
         s2 = t.shoot()
@@ -3656,6 +3659,18 @@ def scenario_rig_update(t, name, photos):
         t.dialog_click("Apply")
         time.sleep(3)
         t.dismiss()
+        # Aviso "This project already has an alignment": cada grupo abre a própria lista pela seta à esquerda (dono, 2026-12-08)
+        t.js("() => document.getElementById('alignBtn').click()"); time.sleep(1.0)
+        ga = t.js("() => [...document.querySelectorAll('#dialogOverlay .al-ask-row')].map(r => [r.children[1].textContent, r.classList.contains('many'), !r.querySelector('.al-ask-chev').classList.contains('none')])")
+        check(t, "align notice: one row per kind of change, each with its own arrow when it has more than 5 cameras", len(ga) >= 2 and all(g[1] == g[2] for g in ga) and any(g[1] for g in ga), ga)
+        op = t.js("""() => { const rows = [...document.querySelectorAll('#dialogOverlay .al-ask-row.many')]; const r = rows[0]; r.querySelector('.al-ask-chev').click();
+          const others = rows.slice(1).every(o => !o.classList.contains('open') && o.querySelector('.al-ask-names').textContent.includes('more'));
+          return [r.classList.contains('open'), !r.querySelector('.al-ask-names').textContent.includes('more'), others, !document.querySelector('#dialogOverlay .al-ask-toggle')]; }""")
+        check(t, "align notice: the arrow opens only its own group (the full list), the others stay short; no button for all", op == [True, True, True, True], op)
+        t.shot("align-notice-groups")
+        t.js("() => document.querySelector('#dialogOverlay .al-ask-row.many .al-ask-chev').click()"); time.sleep(0.3)
+        check(t, "align notice: the arrow closes it again", t.js("() => { const r = document.querySelector('#dialogOverlay .al-ask-row.many'); return !r.classList.contains('open') && r.querySelector('.al-ask-names').textContent.includes('more'); }"))
+        t.dialog_click("Cancel"); time.sleep(0.4)
         t.page.click("#rigProfileBtn"); time.sleep(0.6)
         bar = t.js("() => { const f = document.querySelector('.rig-prof-upd'); return f ? f.textContent : ''; }")
         check(t, "update profile: with other cameras connected, the Rig profile menu ends with 'Update to these cameras…' and the −N +M (N3)",
