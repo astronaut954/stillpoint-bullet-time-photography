@@ -2500,13 +2500,20 @@
     const items = sessionItems(session);
     const found = {};
     let tall = 0;  // fotos em pé
-    const probes = items.filter((i) => i.file && i.previewable).map((item) => sessionPhoto(session.name, item.file, 320).then((url) => new Promise((done) => {
+    // A proporção vem do tamanho de cada foto (lista da sessão, guardada em disco): antes carregava a prévia de cada foto
+    // de cada sessão só para medir (desempenho, 2026-12-08). A foto editada mostrada no lugar do original é medida pela
+    // prévia, porque o Lightroom pode ter recortado.
+    const shownEdited = (file) => { const p = session.inProject && session.showEdited !== false && session.photos.find((x) => x.file === file); return !!(p && p.edited); };
+    const probes = items.filter((i) => i.file && i.previewable).map((item) => (shownEdited(item.file) ? Promise.resolve(null) : photoSizeOf(session.name, item.file)).then((sz) => {
+      if (sz && sz.w > 0) { found[item.group] = ratioName(sz.w, sz.h); if (sz.h > sz.w) tall++; return; }
+      return sessionPhoto(session.name, item.file, 320).then((url) => new Promise((done) => {
       if (!url) return done();
       const probe = new Image();
       probe.onload = () => { found[item.group] = ratioName(probe.naturalWidth, probe.naturalHeight); if (probe.naturalHeight > probe.naturalWidth) tall++; done(); };
       probe.onerror = () => done();
       probe.src = url;
-    })));
+    }));
+    }));
     const pending = Promise.all(probes).then(() => {
       delete ratioPending[session.name];
       const groups = Object.keys(found);
@@ -5786,12 +5793,24 @@
   // corre), em vez de ficar preta; ao redesenhar a lista, mostra na hora a última imagem já pronta daquela sessão até a
   // nova chegar (dono, 2026-12-08: com sessões grandes as miniaturas ficavam pretas um bom tempo)
   const thumbLast = new Map();
+  // Progresso ao lado de Select all / Unselect all: "Preparing sessions · 12 of 40" enquanto há miniatura carregando
+  function thumbProgress() {
+    [["exportList", "exportPreparing"], ["projectList", "projectPreparing"]].forEach(([list, out]) => {
+      const ul = $(list), o = $(out);
+      if (!ul || !o) return;
+      const all = ul.querySelectorAll(".export-thumb").length, wait = ul.querySelectorAll(".export-thumb.thumb-loading").length;
+      o.classList.toggle("hidden", !wait);
+      o.textContent = wait ? "Preparing sessions \u00b7 " + (all - wait) + " of " + all : "";
+    });
+  }
+  let thumbProgressTimer = 0;
+  const thumbProgressSoon = () => { if (!thumbProgressTimer) thumbProgressTimer = requestAnimationFrame(() => { thumbProgressTimer = 0; thumbProgress(); }); };
   function thumbFill(box, key, load) {
     const last = thumbLast.get(key);
     if (last) box.style.backgroundImage = "url(" + last + ")";
-    else box.classList.add("thumb-loading");
+    else { box.classList.add("thumb-loading"); thumbProgressSoon(); }
     Promise.resolve().then(load).catch(() => null).then((url) => {
-      box.classList.remove("thumb-loading");
+      box.classList.remove("thumb-loading"); thumbProgressSoon();
       if (!url) return;
       thumbLast.set(key, url);
       if (url !== last) box.style.backgroundImage = "url(" + url + ")";
@@ -6554,10 +6573,24 @@
   function photoSizeOf(sessionName, file) {
     const key = sessionName + "/" + file;
     if (!photoSizes[key]) {
-      photoSizes[key] = (typeof window.photoSize === "function" ? window.photoSize(sessionName, file) : Promise.resolve(null))
+      // (pela lista da sessão inteira, num pedido só e guardada em disco; a foto que não estiver nela é medida sozinha)
+      const one = () => (typeof window.photoSize === "function" ? window.photoSize(sessionName, file) : Promise.resolve(null))
         .then((r) => (r && r.width > 0 ? { w: r.width, h: r.height } : null)).catch(() => null);
+      photoSizes[key] = sessionSizesOf(sessionName).then((m) => (m && m[file] ? { w: m[file][0], h: m[file][1] } : one()));
     }
     return photoSizes[key];
+  }
+  // Tamanho de todas as fotos da sessão num pedido só (desempenho, 2026-12-08). Refeito quando a sessão muda de fotos.
+  const sessionSizeMaps = {};
+  function sessionSizesOf(name) {
+    const s = sessions.find((x) => x.name === name);
+    const key = s ? s.photos.length + "|" + (s.photos.length ? s.photos[s.photos.length - 1].file : "") : "";
+    const have = sessionSizeMaps[name];
+    if (have && have.key === key) return have.p;
+    if (have) Object.keys(photoSizes).forEach((k) => { if (k.startsWith(name + "/")) delete photoSizes[k]; });
+    const p = typeof window.sessionSizes === "function" ? Promise.resolve(window.sessionSizes(name)).catch(() => null) : Promise.resolve(null);
+    sessionSizeMaps[name] = { key, p };
+    return p;
   }
   // Ícones do Flip: a foto (triângulo de contorno) e ela espelhada (triângulo cheio) dos dois lados de um eixo tracejado
   const FLIP_SVG = {

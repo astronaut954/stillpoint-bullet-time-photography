@@ -4378,6 +4378,67 @@ namespace
                     window.resolve(id, 0, Json("size").Add("width", w).Add("height", h).Str());
                 }, session);
             }, nullptr);
+            // sessionSizes(sessão): largura e altura de TODAS as fotos da sessão num pedido só (desempenho, 2026-12-08).
+            // Fica guardado em disco, em .previews/sizes.txt da sessão ("arquivo bytes largura altura" por linha): depois
+            // de fotografada a foto não muda, então cada sessão é medida uma vez só, e as aberturas seguintes leem a lista.
+            window.bind("sessionSizes", [&](const std::string& id, const std::string& request, void*)
+            {
+                const auto args = ParseStringArgs(request);
+                const std::string session = args.size() > 0 ? args[0] : "";
+                previews.Post([&, id, session]
+                {
+                    std::error_code ec;
+                    const std::filesystem::path dir = store.SessionDir(session);
+                    std::string out = "{";
+                    bool first = true;
+                    if (!dir.empty())
+                    {
+                        const std::filesystem::path cacheFile = dir / ".previews" / "sizes.txt";
+                        std::map<std::string, std::tuple<long long, int, int>> known;
+                        {
+                            std::ifstream in(cacheFile);
+                            std::string name; long long bytes; int w, h;
+                            for (std::string ln; std::getline(in, ln);)
+                            {
+                                const size_t a = ln.rfind(' '); if (a == std::string::npos) continue;
+                                const size_t b = ln.rfind(' ', a - 1); if (b == std::string::npos || b == 0) continue;
+                                const size_t c = ln.rfind(' ', b - 1); if (c == std::string::npos || c == 0) continue;
+                                try { name = ln.substr(0, c); bytes = std::stoll(ln.substr(c + 1, b - c - 1)); w = std::stoi(ln.substr(b + 1, a - b - 1)); h = std::stoi(ln.substr(a + 1)); }
+                                catch (...) { continue; }
+                                known[name] = { bytes, w, h };
+                            }
+                        }
+                        bool changed = false;
+                        std::string lines;
+                        for (const auto& entry : std::filesystem::directory_iterator(dir, ec))
+                        {
+                            if (!entry.is_regular_file(ec)) continue;
+                            const std::string file = entry.path().filename().string();
+                            if (!IsJpegPhoto(file) && !IsRawPhoto(file)) continue;
+                            const long long bytes = static_cast<long long>(entry.file_size(ec));
+                            int w = 0, h = 0;
+                            const auto it = known.find(file);
+                            if (it != known.end() && std::get<0>(it->second) == bytes) { w = std::get<1>(it->second); h = std::get<2>(it->second); }
+                            else { changed = true; if (!Export::PhotoSize(entry.path(), w, h)) w = h = 0; }
+                            if (w <= 0 || h <= 0) continue;
+                            lines += file + " " + std::to_string(bytes) + " " + std::to_string(w) + " " + std::to_string(h) + "\n";
+                            {
+                                std::lock_guard<std::mutex> lock(sizeMutex);
+                                sizeCache[session + "/" + file] = { w, h };
+                            }
+                            out += std::string(first ? "" : ",") + JsonString(file) + ":[" + std::to_string(w) + "," + std::to_string(h) + "]";
+                            first = false;
+                        }
+                        if (changed || known.empty())
+                        {
+                            std::filesystem::create_directories(cacheFile.parent_path(), ec);
+                            std::ofstream o(cacheFile, std::ios::binary | std::ios::trunc);
+                            o << lines;
+                        }
+                    }
+                    window.resolve(id, 0, out + "}");
+                }, session);
+            }, nullptr);
         }
         // projectExportDefaults(json): guarda as últimas configurações de export do Project
         window.bind("projectExportDefaults", [&](const std::string& request) -> std::string

@@ -751,7 +751,20 @@ bool PhotoPixelSize(const fs::path& file, int& width, int& height)
     const std::string name = file.filename().string();
     if (!IsRaw(name) && !IsTiff(name))
     {
-        const std::string original = ReadFile(file);
+        // Só o começo do arquivo: o tamanho e a orientação ficam no cabeçalho do JPEG (antes lia a foto inteira, alguns
+        // MB por foto; desempenho, 2026-12-08). Se o cabeçalho não couber, lê tudo.
+        std::string original;
+        {
+            std::ifstream in(file, std::ios::binary);
+            original.resize(512 * 1024);
+            in.read(original.data(), static_cast<std::streamsize>(original.size()));
+            original.resize(static_cast<size_t>(in.gcount()));
+        }
+        {
+            int w0 = 0, h0 = 0, c0 = 0;
+            if (original.empty() || !stbi_info_from_memory(reinterpret_cast<const stbi_uc*>(original.data()), static_cast<int>(original.size()), &w0, &h0, &c0))
+                original = ReadFile(file);
+        }
         int w = 0, h = 0, channels = 0;
         if (!original.empty() && stbi_info_from_memory(reinterpret_cast<const stbi_uc*>(original.data()), static_cast<int>(original.size()), &w, &h, &channels) && w > 0 && h > 0)
         {

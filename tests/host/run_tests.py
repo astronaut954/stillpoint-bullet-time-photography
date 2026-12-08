@@ -398,6 +398,15 @@ def scenario_open_and_export(t):
     check(t, "a session was shot with the 4 simulated cameras", name is not None)
     if not name:
         return None
+    # Tamanho de todas as fotos da sessão num pedido só, guardado em disco (desempenho, 2026-12-08)
+    sz = t.js("(n) => window.sessionSizes(n)", name)
+    o0 = t.originals(name)
+    jp = [f for f in os.listdir(o0) if f.lower().endswith((".jpg", ".jpeg", ".cr2", ".cr3"))]
+    cache = os.path.join(o0, ".previews", "sizes.txt")
+    check(t, "sessionSizes: one request gives the size of every photo of the session, and it is kept on disk",
+          isinstance(sz, dict) and sorted(sz) == sorted(jp) and all(v[0] > 0 and v[1] > 0 for v in sz.values()) and os.path.exists(cache), (sz, jp))
+    sz2 = t.js("(n) => window.sessionSizes(n)", name)
+    check(t, "sessionSizes: asked again (now from the disk), the same sizes", sz2 == sz, sz2)
     t.open_session(name)
     check(t, "Edit in Lightroom Classic: the session shows In Lightroom", t.edit_in_lightroom(name))
     col = t.wait(lambda: t.lr_collection(name))

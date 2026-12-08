@@ -3267,3 +3267,4 @@ Telas: janela principal (e tela cheia), Reorder by photo, Match automatically (p
 - [ ] Undo/Redo que troca a tela (reabre uma janela, muda de etapa): sem o aviso que sobe; a linha fica na Activity. Undo/Redo na mesma tela: com o aviso.
 - [ ] Rig profile com câmeras tiradas do rig (Remove all): **Overwrite** de Camera order (ou de outra parte) guarda e a parte passa a "saved".
 - [ ] "This project already has an alignment" com um grupo grande aberto: a janela não passa da tela; a lista rola dentro dela.
+- [ ] Desempenho com muitas sessões grandes: abrir o programa, a janela principal (etiquetas Mixed ratios) e o EXPORT SESSIONS fica mais rápido a partir da segunda vez; ao lado de Select all / Unselect all aparece "Preparing sessions · n of N" enquanto há miniatura carregando (Export e Project).
