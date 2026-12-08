@@ -3265,3 +3265,5 @@ Telas: janela principal (e tela cheia), Reorder by photo, Match automatically (p
 - [ ] "This project already has an alignment": cada grupo com mais de 5 câmeras tem a própria seta à esquerda, que abre e fecha só a lista daquele grupo, com animação suave.
 - [ ] Export e Project: miniatura de sessão ainda carregando mostra uma faixa que corre, em vez de ficar preta.
 - [ ] Undo/Redo que troca a tela (reabre uma janela, muda de etapa): sem o aviso que sobe; a linha fica na Activity. Undo/Redo na mesma tela: com o aviso.
+- [ ] Rig profile com câmeras tiradas do rig (Remove all): **Overwrite** de Camera order (ou de outra parte) guarda e a parte passa a "saved".
+- [ ] "This project already has an alignment" com um grupo grande aberto: a janela não passa da tela; a lista rola dentro dela.

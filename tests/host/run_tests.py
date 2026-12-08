@@ -3667,6 +3667,9 @@ def scenario_rig_update(t, name, photos):
           const others = rows.slice(1).every(o => !o.classList.contains('open') && o.querySelector('.al-ask-names').textContent.includes('more'));
           return [r.classList.contains('open'), !r.querySelector('.al-ask-names').textContent.includes('more'), others, !document.querySelector('#dialogOverlay .al-ask-toggle')]; }""")
         check(t, "align notice: the arrow opens only its own group (the full list), the others stay short; no button for all", op == [True, True, True, True], op)
+        time.sleep(0.4)
+        fit = t.js("() => { const d = document.querySelector('#dialogOverlay .dialog').getBoundingClientRect(); const r = document.querySelector('#dialogOverlay .al-ask-rows'); return [d.top >= 0 && d.bottom <= innerHeight, r.scrollHeight <= r.clientHeight + 1 || getComputedStyle(r).overflowY === 'auto']; }")
+        check(t, "align notice: with a group open, the window stays inside the screen and the list scrolls", fit == [True, True], fit)
         t.shot("align-notice-groups")
         t.js("() => document.querySelector('#dialogOverlay .al-ask-row.many .al-ask-chev').click()"); time.sleep(0.3)
         check(t, "align notice: the arrow closes it again", t.js("() => { const r = document.querySelector('#dialogOverlay .al-ask-row.many'); return !r.classList.contains('open') && r.querySelector('.al-ask-names').textContent.includes('more'); }"))
@@ -4115,6 +4118,13 @@ def scenario_rig_profile(t, name, photos):
     t.js("() => document.querySelector('.rig-miss-head .rig-miss-all').click()")
     t.wait(gone, 10)
     check(t, "... 'Remove all' does the same for the whole group", gone() and not inrig() and api("list")["unsaved"], api("list")["rigCameras"])
+    # Overwrite de uma parte depois do Remove: a câmera tirada do rig sai do perfil e a parte fica "saved" (bug, 2026-12-08)
+    cur = api("list")["current"]
+    keep = api("export", cur)["blob"]
+    api("save", "order")
+    pst = {p["key"]: p["status"] for p in api("list")["parts"]}
+    check(t, "... after Remove, Overwrite of Camera order saves it: the part is no longer 'not saved'", pst.get("order") == "saved", pst)
+    api("import", cur, keep)   # (o resto do cenário segue com o perfil como estava)
     # A câmera tirada do rig que volta a ligar é reconhecida de novo (entra no rig como nova)
     t.env["STILLPOINT_FAKE_CAMERAS"] = "4"
     t.restart_app()

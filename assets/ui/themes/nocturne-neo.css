@@ -3042,7 +3042,8 @@ body.cams-reading #cameraList button { opacity: .4; }
 .pu-box.mixed i { background: var(--noct-primary); }
 /* "This project already has an alignment" (A2 + botão para ver todas, 2026-12-08) */
 .al-ask { margin: 4px 0 0; }
-.al-ask-rows { border-top: 1px solid var(--noct-border); }
+/* A lista aberta rola dentro do aviso: a janela não passa da altura da tela (dono, 2026-12-08) */
+.al-ask-rows { border-top: 1px solid var(--noct-border); max-height: max(150px, calc(100vh - 360px)); overflow-y: auto; overscroll-behavior: contain; padding-right: 6px; }
 .al-ask-row { display: grid; grid-template-columns: 22px 120px 40px 1fr; gap: 12px; padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--noct-border) 45%, transparent); font: 500 12px/22px var(--noct-font-mono); color: var(--noct-text-muted); align-items: start; }
 .al-ask-row b { color: var(--noct-text); font-weight: 700; }
 .al-ask-row.bad { color: var(--noct-text-muted); } .al-ask-row.bad b, .al-ask-row.bad .al-ask-chev { color: var(--noct-danger); }

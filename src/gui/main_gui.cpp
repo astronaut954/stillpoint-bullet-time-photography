@@ -4515,7 +4515,18 @@ namespace
                 if (op == "save")
                 {
                     if (!RigProfile::PartExists(a, rigState)) error = a == "alignment" ? "There is no alignment in this project yet." : "There are no cameras in this project yet.";
-                    else { RigProfile::ClearPart(a, p.state); RigProfile::CopyPart(a, rigState, p.state); setPart(p, a, true); }
+                    else
+                    {
+                        RigProfile::ClearPart(a, p.state); RigProfile::CopyPart(a, rigState, p.state); setPart(p, a, true);
+                        // Câmeras tiradas do rig (Remove) saem do perfil ao guardar qualquer parte: antes ficavam nele, e
+                        // a parte continuava "not saved" depois do Overwrite (dono, 2026-12-08)
+                        for (auto it = p.state.cameras.begin(); it != p.state.cameras.end();)
+                        {
+                            if (rigState.cameras.count(it->first)) { ++it; continue; }
+                            p.state.order.erase(std::remove(p.state.order.begin(), p.state.order.end(), it->first), p.state.order.end());
+                            it = p.state.cameras.erase(it);
+                        }
+                    }
                 }
                 else { RigProfile::ClearPart(a, p.state); setPart(p, a, false); }
                 if (error.empty() && !RigProfile::Save(root, p)) error = "The profile could not be saved.";

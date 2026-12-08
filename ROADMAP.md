@@ -2244,6 +2244,16 @@ Objetivo: profissionalizar o equipamento — menos travamentos, gargalos e queda
      dividem os mesmos) — o dono vai investigar.
      **DEPOIS DE TERMINAR O RIG PROFILE:** simulação de todos os casos de ⌘Z e ⌘⇧Z onde fizer sentido, para ver se
      seguimos um padrão; corrigir o que não estiver no padrão.
+     **2026-12-08 (decisões do dono sobre o Review do Update profile):** diagnóstico aceito ("do perfil antigo, o que
+     levo para o novo e o que vou ter de refazer?"); câmeras não conectadas podem ficar no perfil (má conexão, sem
+     bateria...); nenhuma câmera conectada fica de fora (a coluna Order sai); decisão por grupo, com uma opção discreta de
+     ajuste individual dentro do grupo; Moved/renumeração resolvido pelo antes e depois no redesenho. Próximo: protótipos.
+     Ver o alinhamento na janela principal: testar primeiro só o alinhamento (sem o recorte), depois do Rig profile.
+     **PREVIEW DO TEST SHOT (dono, 2026-12-08, para mais adiante; hoje está ruim):** (1) modo teatro ou tela cheia para
+     ver as fotos das câmeras maiores e mudar as configurações ao mesmo tempo; (2) fotografar de novo só uma câmera ou
+     só as que foram modificadas (ou as que a pessoa escolher), em vez de todas.
+     **DESEMPENHO com muitas sessões grandes (2026-12-08):** proposta enviada ao dono (tamanhos e proporções guardados
+     em disco, um pedido por sessão, fila com prioridade para o que está na tela, progresso visível); aguarda decisão.
      **LEITURAS E AVISOS (2026-12-02, decisões do dono):** a conferência do rig e o Keep usam a leitura recente
      (mesmas câmeras, sem mudança pedida, menos de 1 min; a ordem não conta); um pedido de leitura por vez; o Camera
      settings só relê sozinho com até 20 câmeras (C); Mixed ratios: uma linha geral na Activity e uma por sessão em
