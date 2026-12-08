@@ -2489,7 +2489,7 @@ def scenario_align_cameras(t, name, photos):
         check(t, "realign: one camera changed its zoom: amber 'Align again · SL3_2 zoom changed'", note[:5] == ["SL3_2 zoom changed", True, False, "Align again|Align cameras", "gallery-head"] and note[5].endswith("It gets no automatic alignment until you align again; the others stay aligned."), note)
         t.shot("align-again-bar")
         t.js("() => document.querySelector('#csGallery .al-again-btn').click()"); time.sleep(0.8)
-        dg = t.js("() => { const o = document.getElementById('dialogOverlay'); return [!o.classList.contains('hidden'), o.textContent.includes('This project already has an alignment'), o.textContent.includes('SL3_2 zoom changed')]; }")
+        dg = t.js("() => { const o = document.getElementById('dialogOverlay'); return [!o.classList.contains('hidden'), o.textContent.includes('This project already has an alignment'), o.textContent.includes('Zoom changed') && o.textContent.includes('SL3_2')]; }")
         check(t, "realign: 'Align cameras' in the amber bar asks the same question as the button of the main window", dg == [True, True, True], dg)
         t.button("Align cameras"); time.sleep(0.8)
         check(t, "realign: confirming opens the Align cameras window at step 1", t.js("() => !document.getElementById('csAlign').classList.contains('hidden') && document.getElementById('csAlignStep1').classList.contains('on')"))
@@ -3681,6 +3681,15 @@ def scenario_rig_update(t, name, photos):
         check(t, "... a filter shows only those cameras; the ones not connected leave the profile unless ticked; the window keeps its size",
               len(gone) == 2 and all(g == ["Not connected", 0] for g in gone) and "Leaves the profile." in detail
               and t.js("() => document.querySelector('.pu-sheet').getBoundingClientRect().height") == h0, (gone, detail))
+        hb = lambda: t.js("() => [...document.querySelectorAll('.pu-table thead .pu-head-box')].map(b => b.getAttribute('aria-checked'))")
+        t.js("() => [...document.querySelectorAll('.pu-seg button')][0].click()"); time.sleep(0.2)
+        h1 = hb()
+        t.js("() => document.querySelector('.pu-table thead .pu-head-box').click()"); time.sleep(0.2)
+        h2 = hb(); ticked_all = t.js("() => [...document.querySelectorAll('.pu-table tbody tr')].every(r => r.children[2].querySelector('.pu-box.x'))")
+        t.undo(); time.sleep(0.3)
+        check(t, "... the box in the column title shows a dash when some are ticked and some not, ticks all of them, and ⌘Z undoes it",
+              h1[0] == "mixed" and h2[0] == "true" and ticked_all and hb()[0] == "mixed", (h1, h2, ticked_all, hb()))
+        t.js("() => [...document.querySelectorAll('.pu-seg button')].find(c => c.textContent.startsWith('Not connected')).click()"); time.sleep(0.2)
         t.js("() => document.querySelector('.pu-table tbody tr .pu-box').click()"); time.sleep(0.2)
         press("Next"); time.sleep(0.3)
         s1 = summary()
@@ -3730,10 +3739,13 @@ def scenario_rig_update(t, name, photos):
         t.redo(); time.sleep(0.4)
         check(t, "... ⌘⇧Z goes forward again (step 2)", step() == 1, step())
         t.page.keyboard.press("Escape"); time.sleep(0.3)
+        ask = [t.dialog_title(), t.js("() => [...document.querySelectorAll('#dialogActions button')].map(b => b.textContent)")]
+        check(t, "... leaving the update asks first (Keep updating / Leave)", ask == ["Leave the update?", ["Keep updating", "Leave"]], ask)
+        t.dialog_click("Leave"); time.sleep(0.3)
         closed = t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')")
         t.undo(); time.sleep(0.4)
         check(t, "... Cancel (or Esc) in the middle, then ⌘Z: the window opens again where it was", closed and step() == 1 and not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), (closed, step()))
-        t.page.keyboard.press("Escape"); time.sleep(0.3)
+        t.page.keyboard.press("Escape"); time.sleep(0.3); t.dialog_click("Leave"); time.sleep(0.3)
         # Find by photo: o Reorder by photo, e depois o passo 2; Overwrite grava por cima do perfil em uso
         t.dismiss()
         t.page.click("#rigProfileBtn"); time.sleep(0.5)
@@ -3799,7 +3811,7 @@ def scenario_rig_update(t, name, photos):
         t.undo(); time.sleep(3)
         d = api("list")
         check(t, "... ⌘Z brings 'Test Rig' back as it was (and opens the window at step 3)", next(p for p in d["profiles"] if p["name"] == "Test Rig")["cameras"] == 27 and step() == 2, [(p["name"], p["cameras"]) for p in d["profiles"]])
-        t.page.keyboard.press("Escape"); time.sleep(0.3)
+        t.page.keyboard.press("Escape"); time.sleep(0.3); t.dialog_click("Leave"); time.sleep(0.3)
     finally:
         t.env.pop("STILLPOINT_FAKE_RIG_DEMO", None)
         t.env["STILLPOINT_FAKE_CAMERAS"] = "4"

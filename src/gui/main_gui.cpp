@@ -4588,13 +4588,27 @@ namespace
             // Update profile (N3 e S3a, 2026-12-04): "updatePlan" → blob com cada câmera (ver RigProfile::UpdatePlan), na
             // ordem de agora · "updateSave", nome, "new" | "overwrite", "série|in|settings|align"...: guarda o perfil
             // atualizado (novo com o nome, ou por cima do perfil em uso) e o carrega no Project, como o "load"
-            const auto liveCameras = [&]
+            // order: os nomes das câmeras na ordem de agora, um por linha, vindos da tela (a do Reorder by photo ou a da
+            // lista); sem eles, a ordem das câmeras no controlador. (Antes só o controlador: a ordem nova das fotos ainda
+            // podia não ter chegado nas câmeras quando o passo 2 era montado; 2026-12-08)
+            const auto liveCameras = [&](const std::string& order)
             {
                 std::vector<Rig::Camera> out;
                 std::vector<const CameraContext*> list;
                 const auto& all = controller.GetCameras();
                 for (const auto& cam : all) if (cam.sessionOpen && !cam.connectionLost) list.push_back(&cam);
-                std::sort(list.begin(), list.end(), [](const CameraContext* x, const CameraContext* y) { return x->orderPrefix < y->orderPrefix; });
+                std::map<std::string, int> at;
+                {
+                    std::stringstream in(order);
+                    int k = 0;
+                    for (std::string nm; std::getline(in, nm);) if (!nm.empty()) at[nm] = ++k;
+                }
+                std::sort(list.begin(), list.end(), [&](const CameraContext* x, const CameraContext* y)
+                {
+                    const int ax = at.count(x->shortName) ? at[x->shortName] : 1000000 + x->orderPrefix;
+                    const int ay = at.count(y->shortName) ? at[y->shortName] : 1000000 + y->orderPrefix;
+                    return ax < ay;
+                });
                 for (const CameraContext* cam : list) { Rig::Camera c; c.serial = cam->portName; c.name = cam->shortName; c.model = cam->modelName; out.push_back(c); }
                 return out;
             };
@@ -4611,7 +4625,7 @@ namespace
             {
                 const RigProfile::Profile p = RigProfile::Load(root, current);
                 std::string rows = "[";
-                for (const auto& r : RigProfile::UpdatePlan(p, liveCameras()))
+                for (const auto& r : RigProfile::UpdatePlan(p, liveCameras(a)))
                     rows += (rows.size() > 1 ? "," : "") + Json("row").Add("serial", r.serial).Add("name", r.name).Add("model", r.model).Add("kind", r.kind)
                         .Add("pos", r.pos).Add("was", r.was).Add("replaces", r.replaces).Add("copyFrom", r.copyFromName)
                         .Add("hasSettings", r.hasSettings).Add("hasAlign", r.hasAlign).Str();
@@ -4627,14 +4641,14 @@ namespace
                 {
                     const RigProfile::Profile from = RigProfile::Load(root, current);
                     std::map<std::string, RigProfile::UpdateChoice> choice;
-                    for (size_t i = 3; i < args.size(); ++i)
+                    for (size_t i = 4; i < args.size(); ++i)
                     {
                         std::vector<std::string> f;
                         std::stringstream in(args[i]);
                         for (std::string x; std::getline(in, x, '|');) f.push_back(x);
                         if (f.size() == 4) choice[f[0]] = { f[1] == "1", f[2] == "1", f[3] == "1" };
                     }
-                    const auto live = liveCameras();
+                    const auto live = liveCameras(args.size() > 3 ? args[3] : std::string());
                     RigProfile::Profile p = RigProfile::Updated(from, rigState, live, RigProfile::UpdatePlan(from, live), choice);
                     p.name = name;
                     if (!RigProfile::Save(root, p)) error = "The profile could not be saved.";

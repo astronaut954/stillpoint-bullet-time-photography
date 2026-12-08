@@ -577,7 +577,7 @@
     const redo = e.key === "y" || e.shiftKey;
     const list = redo ? history.redo : history.undo, top = list[list.length - 1];
     if (order.open && top && !top.orderWindow && !top.orderFlow) { toast(redo ? "Nothing to redo" : "Nothing to undo", TOAST_MS, { silent: true }); return; }
-    if (!redo && rupd.open && !$("rigUpdOverlay").classList.contains("hidden") && history.undo.length <= rupd.base) { toast("Nothing to undo", TOAST_MS, { silent: true }); return; }
+    if (!redo && rupd.open && history.undo.length <= rupd.base) { toast("Nothing to undo", TOAST_MS, { silent: true }); return; }
     if (redo) doRedo(); else doUndo();
   }, true);
 
@@ -1691,6 +1691,10 @@
   const reverseLoop = reverseLoopOption.querySelector("input");
   // Tocando: clicar ou arrastar uma miniatura para o play (pedido do dono, 2026-12-05, como no Reorder by photo)
   ui.sessionGallery.querySelector(".carousel").addEventListener("pointerdown", () => stopPlay(), true);
+  // Clique esquerdo ou direito na foto grande, tocando: pausa, e a fileira vai até a foto (2026-12-08, em todas as telas)
+  ui.sessionGallery.querySelector(".stage").addEventListener("pointerdown", (e) => {
+    if ((e.button === 0 || e.button === 2) && playTimer && !e.target.closest("button")) { stopPlay(); sessionGallery.reveal(); }
+  }, true);
 
   // Velocidade do play: de 0,25x a 5x; 1x = 220 ms por foto
   const PLAY_SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 5];
@@ -3072,6 +3076,9 @@
   });
   // Tocando: clicar ou arrastar uma foto para o play (pedido do dono, 2026-12-05; também na janela principal)
   ui.orderGallery.querySelector(".carousel").addEventListener("pointerdown", () => orderPlayStop(), true);
+  ui.orderGallery.querySelector(".stage").addEventListener("pointerdown", (e) => {
+    if ((e.button === 0 || e.button === 2) && orderPlay.timer && !e.target.closest("button")) { orderPlayStop(); orderGallery.reveal(); }
+  }, true);
   // Barra de tocar sobre a foto grande do Reorder by photo (e do Find by photo do Update profile), como na tela cheia
   // da sessão e no passo 3 do Match: ‹ ▶ › Speed − + Reverse loop; aparece com o mouse (pedido do dono, 2026-12-05)
   const orderPlay = { timer: 0, dir: 1 };
@@ -3193,11 +3200,39 @@
     const sv = al.saved;
     if (!sv || !sv.savedAt) { alOpen(); return; }
     const changes = alChanges();
+    const tail = "If you align again, the new alignment replaces that one when you save it. Until you save, nothing changes.";
+    // A2 (escolha do dono, 2026-12-08): uma linha por tipo de mudança, com o número e os primeiros nomes; um botão abre
+    // e fecha a lista inteira
+    let extra = null;
+    if (changes.length) {
+      extra = el("div", "al-ask");
+      const rows = el("div", "al-ask-rows");
+      const groups = alChangeGroups();
+      const draw = (all) => {
+        rows.innerHTML = "";
+        groups.forEach((g) => {
+          const r = el("div", "al-ask-row " + g.cls);
+          const names = all || g.names.length <= 5 ? g.names.join(", ") : g.names.slice(0, 5).join(", ") + " \u2026 and " + (g.names.length - 5) + " more";
+          r.append(el("b", "", g.label), el("b", "", String(g.names.length)), el("span", all ? "all" : "", names));
+          rows.appendChild(r);
+        });
+      };
+      draw(false);
+      extra.appendChild(rows);
+      if (groups.some((g) => g.names.length > 5)) {
+        let open = false;
+        const tog = el("button", "al-ask-toggle");
+        tog.type = "button";
+        const paint = () => { tog.innerHTML = '<i aria-hidden="true">' + (open ? "\u2304" : "\u203a") + "</i>" + (open ? "Hide the cameras" : "Show all the cameras"); tog.setAttribute("aria-expanded", String(open)); };
+        tog.addEventListener("click", () => { open = !open; draw(open); paint(); });
+        paint();
+        extra.appendChild(tog);
+      }
+      extra.appendChild(el("p", "al-ask-tail", tail));
+    }
     dialog("This project already has an alignment",
-      "The cameras were aligned on " + alWhen(sv.savedAt) + ". " +
-      (changes.length ? "Since then: " + changes.join(" · ") + ". " : "") +
-      "If you align again, the new alignment replaces that one when you save it. Until you save, nothing changes.",
-      [{ label: "Cancel", onClick: () => { al.fromMain = false; } }, { label: "Align cameras", primary: true, onClick: () => alOpen() }]);
+      "The cameras were aligned on " + alWhen(sv.savedAt) + "." + (changes.length ? " Since then:" : " " + tail),
+      [{ label: "Cancel", onClick: () => { al.fromMain = false; } }, { label: "Align cameras", primary: true, onClick: () => alOpen() }], extra);
   }
   // Align cameras pela janela principal (painel Cameras, forma P3): abre direto a janela do alinhamento, sem passar pelo
   // Test shot (ela tem o próprio Fire). Ao sair (Cancel ou Save alignment) volta para a janela principal.
@@ -3222,6 +3257,19 @@
   }
   // O resumo das mudanças: por tipo, com o número (os nomes só quando são até 2 do mesmo tipo); a lista inteira fica
   // no "?" (pedido do dono, 2026-12-05: com muitas câmeras o aviso ficava enorme)
+  // As mudanças desde o alinhamento, por tipo: { label, cls, names }
+  function alChangeGroups() {
+    const sv = al.saved || {};
+    const kinds = [["missing", "Not connected", "bad"], ["order", "Moved", "warn"], ["zoom", "Zoom changed", "warn"], ["other", "Changed", "warn"]];
+    const out = [];
+    kinds.forEach(([k, label, cls]) => {
+      const names = (sv.changes || []).filter((c) => (k === "other" ? !["missing", "order", "zoom"].includes(c.reason) : c.reason === k)).map((c) => c.camera);
+      if (names.length) out.push({ label, cls, names });
+    });
+    const added = (sv.added || []).map((a) => (a && a.camera) || a);
+    if (added.length) out.push({ label: "New", cls: "new", names: added });
+    return out;
+  }
   function alChangesShort() {
     const sv = al.saved;
     if (!sv || !sv.savedAt) return { text: "", full: "", count: 0 };
@@ -4916,6 +4964,7 @@
   // Aberto pelo Update profile: as etapas no canto de cima e os botões Back / Next, como nas outras etapas (2026-12-05)
   function orderFlowUi(on) {
     $("orderSteps").classList.toggle("hidden", !on);
+    $("orderLeave").classList.toggle("hidden", !on);
     ui.orderCancel.textContent = on ? "Back" : "Cancel";
     ui.orderSave.textContent = on ? "Next" : "Save order";
   }
@@ -4952,6 +5001,7 @@
   ui.orderBtn.addEventListener("click", openOrder);
   ui.orderRetake.addEventListener("click", takeOrderPhotos);
   ui.orderCancel.addEventListener("click", () => closeOrder(false));
+  $("orderLeave").addEventListener("click", () => rigUpdCancel());
   ui.orderSave.addEventListener("click", () => closeOrder(true));
 
   // =================== Teclado ===================
@@ -8271,6 +8321,8 @@
     // Enquanto o botão está apertado o cursor é o mesmo na tela toda, não só em cima da foto grande
     const holdCursor = (value) => { document.body.style.setProperty("--drag-cursor", value || getComputedStyle(stage).cursor); document.body.classList.add("align-drag"); };
     stage.addEventListener("pointerdown", (e) => {
+      // (clique direito na foto grande, tocando: também para o play, como em todas as telas; 2026-12-08)
+      if (e.button === 2 && playing && !e.target.closest("button")) { e.preventDefault(); pl.playStop(); return; }
       if (e.button !== 0 || e.target.closest("button") || e.target.closest(".align-tools, .align-play, .align-flyout") || !sizes[item.file]) return;
       e.preventDefault();
       // Tocando a sequência: clicar ou arrastar na foto grande sai do modo de tocar, e o mesmo gesto, se a pessoa
@@ -8664,6 +8716,8 @@
           const pauseF = (reveal) => { const was = !!exp.timer; stopPreview(); exp.framingPlaying = false; paintPlay(); if (was && reveal !== false) { const li = outer.querySelector(".export-strip-slot:not(.leaving) .export-strip > li.selected"); if (li) stripReveal(li); } };
           exp.framingPause = pauseF;
           exp.framingToggle = () => { if (!stage.isConnected) return; if (exp.timer) pauseF(); else playF(); };
+          // (clique esquerdo ou direito na foto grande, tocando: pausa, e a fileira vai até a foto)
+          stage.addEventListener("pointerdown", (e) => { if ((e.button === 0 || e.button === 2) && exp.timer && !e.target.closest("button")) pauseF(); }, true);
           stage.appendChild(playBtn);
           // No teatro: ‹ ▶ › Speed e Reverse loop sobre a foto, como no 2 Edit (pedido do dono, 2026-11-27)
           {
@@ -9347,6 +9401,8 @@
     const caption = el("div", "stage-caption");
     preview.append(img, caption);
     outer.insertBefore(preview, rows);
+    // Clique esquerdo ou direito na foto grande, tocando: pausa (e a fileira vai até a foto), como em todas as telas
+    preview.addEventListener("pointerdown", (e) => { if ((e.button === 0 || e.button === 2) && exp.timer && !e.target.closest("button")) pause(); });
     // Fileira
     const stripScroll = el("div", "export-strip-scroll");
     const strip = el("ul", "export-strip fit-strip");
@@ -10675,7 +10731,7 @@
   function rigUpdSnap() {
     const choice = {};
     Object.keys(rupd.choice).forEach((k) => { choice[k] = Object.assign({}, rupd.choice[k]); });
-    return { open: rupd.open, step: rupd.step, plan: rupd.plan, choice, filter: rupd.filter, name: rupd.name, from: rupd.from, sel: rupd.sel, byPhoto: !!rupd.byPhoto };
+    return { open: rupd.open, step: rupd.step, plan: rupd.plan, choice, filter: rupd.filter, name: rupd.name, from: rupd.from, sel: rupd.sel, byPhoto: !!rupd.byPhoto, order: rupd.order };
   }
   function rigUpdSet(snap) {
     Object.assign(rupd, snap, { choice: {} });
@@ -10706,10 +10762,21 @@
     if (ask && !saved) setTimeout(() => { if (!rupd.open) rigAsk(ask); }, 200);
   }
   // Cancel / Esc: fecha, e o ⌘Z reabre onde estava
+  // Sair do Update profile (Cancel em qualquer etapa, ou Esc) pergunta antes (pedido do dono, 2026-12-08)
   function rigUpdCancel() {
+    dialog("Leave the update?", "Nothing is saved: \u201c" + rupd.from + "\u201d stays as it is. \u2318Z opens the update again where you left it.",
+      [{ label: "Keep updating" }, { label: "Leave", primary: true, onClick: rigUpdLeave }]);
+  }
+  function rigUpdLeave() {
+    // (saindo do Reorder by photo da atualização, o ⌘Z reabre o Reorder by photo, com as fotos na ordem em que estavam)
+    const names = order.open && order.keep ? orderGallery.items.map((i) => i.name) : null;
+    if (names) { order.onDone = null; closeOrder(false); }
     const before = rigUpdSnap();
     rigUpdClose();
-    if (before.step > 0) rigUpdRecord("Close Update profile", before, rigUpdSnap());
+    const after = rigUpdSnap();
+    recordAction({ label: "Close Update profile", orderFlow: !!names,
+      undo: () => { rigUpdSet(before); if (names && rupd.photos) rigUpdToPhotos(names); return true; },
+      redo: () => { if (order.open && order.keep) { order.onDone = null; closeOrder(false); } rigUpdSet(after); return true; } });
   }
   function rigUpdFoot(buttons) {
     const f = $("rigUpdFoot");
@@ -10780,7 +10847,8 @@
   }
   function rigUpdPlan(photo) {
     const before = rigUpdSnap();
-    rigProfCall("updatePlan").then((d) => {
+    rupd.order = photo ? photo.names.slice() : cameraOrderNames();
+    rigProfCall("updatePlan", rupd.order.join("\n")).then((d) => {
       let plan = null;
       try { plan = d && d.blob ? JSON.parse(d.blob) : null; } catch (e) {}
       if (!plan) { toast("The cameras could not be compared with the profile.", 0, { warn: true }); return; }
@@ -10859,7 +10927,31 @@
     const left = el("div", "pu-tablewrap");
     const table = el("table", "pu-table");
     table.innerHTML = '<colgroup><col style="width:26%"><col style="width:38%"><col style="width:12%"><col style="width:12%"><col style="width:12%"></colgroup>' +
-      '<thead><tr><th>Camera</th><th>What happened</th><th class="c">Order</th><th class="c">Set.</th><th class="c">Align.</th></tr></thead>';
+      '<thead><tr><th>Camera</th><th>What happened</th><th class="c"></th><th class="c"></th><th class="c"></th></tr></thead>';
+    // Uma caixa no título de cada coluna: marca ou desmarca todas as câmeras da lista (do filtro escolhido); quando
+    // umas estão marcadas e outras não, mostra o traço, como em "Same framing for all ticked sessions" (2026-12-08)
+    const can = (r, key) => key === "in" ? true
+      : key === "settings" ? rupd.choice[r.serial].in && rupd.plan.profileSettings && (r.kind === "replaces" || r.kind === "newplace" ? !!r.copyFrom : r.hasSettings)
+      : rupd.choice[r.serial].in && rupd.plan.profileAlign && r.hasAlign && r.kind !== "replaces" && r.kind !== "newplace";
+    const ths = table.querySelectorAll("thead th");
+    [["in", "Order"], ["settings", "Set."], ["align", "Align."]].forEach(([key, label], i) => {
+      const list = rows.filter((r) => (rupd.filter === "all" || r.kind === rupd.filter) && can(r, key));
+      const on = list.filter((r) => rupd.choice[r.serial][key]).length;
+      const state = !list.length ? "off" : on === list.length ? "on" : on ? "mixed" : "off";
+      const b = el("button", "pu-box pu-head-box" + (state === "on" ? " x" : state === "mixed" ? " mixed" : ""));
+      b.type = "button"; b.disabled = !list.length;
+      b.innerHTML = "<i>" + (state === "on" ? "\u2713" : state === "mixed" ? "\u2013" : "") + "</i>";
+      b.appendChild(document.createTextNode(label));
+      b.setAttribute("aria-checked", state === "mixed" ? "mixed" : state === "on" ? "true" : "false");
+      b.title = (state === "on" ? "Untick" : "Tick") + " every camera in the list";
+      b.addEventListener("click", () => {
+        const before = rigUpdSnap(), val = state !== "on";
+        list.forEach((r) => { rupd.choice[r.serial][key] = val; });
+        const top = left.scrollTop; rigUpdRender(); const w = $("rigUpdBody").querySelector(".pu-tablewrap"); if (w) w.scrollTop = top;
+        rigUpdRecord("Update profile: " + (val ? "tick" : "untick") + " " + label.replace(".", "").toLowerCase() + " for every camera in the list", before, rigUpdSnap());
+      });
+      ths[2 + i].appendChild(b);
+    });
     const tb = el("tbody");
     const box = (r, key, enabled) => {
       const c = rupd.choice[r.serial];
@@ -10900,7 +10992,7 @@
     // (a caixa que rola começa num pixel inteiro, como no Camera settings: csSnapBody)
     requestAnimationFrame(() => { left.style.top = "0px"; const r = left.getBoundingClientRect(); const dy = Math.round(r.top) - r.top; left.style.top = (Math.abs(dy) < 0.01 ? 0 : dy) + "px"; });
     // (pelas fotos, o Back volta direto ao Reorder by photo, com as fotos: antes eram dois cliques; 2026-12-05)
-    rigUpdFoot([["Back", "", () => { if (rupd.byPhoto && rupd.photos) rigUpdToPhotos(cameraOrderNames()); else { rupd.step = 0; rigUpdRender(); } }], "|", ["Next", "btn-primary", () => { rupd.step = 2; rigUpdRender(); }]]);
+    rigUpdFoot([["Cancel", "", rigUpdCancel], ["Back", "", () => { if (rupd.byPhoto && rupd.photos) rigUpdToPhotos(cameraOrderNames()); else { rupd.step = 0; rigUpdRender(); } }], "|", ["Next", "btn-primary", () => { rupd.step = 2; rigUpdRender(); }]]);
   }
   // O nome sugerido: o do perfil com o número seguinte que ainda não existe ("Test Rig" → "Test Rig 2")
   function rigUpdSuggest() {
@@ -10982,7 +11074,7 @@
     };
     input.addEventListener("input", check);
     input.addEventListener("keydown", (e) => { if (e.key === "Enter" && check()) { e.preventDefault(); rigUpdDo("new"); } });
-    rigUpdFoot([["Back", "", () => { rupd.step = 1; rigUpdRender(); }], "|", ["Overwrite “" + rupd.from + "”", "", () => rigUpdDo("overwrite")], ["Save as new", "btn-primary", () => { if (check()) rigUpdDo("new"); }]]);
+    rigUpdFoot([["Cancel", "", rigUpdCancel], ["Back", "", () => { rupd.step = 1; rigUpdRender(); }], "|", ["Overwrite “" + rupd.from + "”", "", () => rigUpdDo("overwrite")], ["Save as new", "btn-primary", () => { if (check()) rigUpdDo("new"); }]]);
     check();
     if (!rupd.noFocus) setTimeout(() => { input.focus(); input.select(); }, 0);
   }
@@ -10991,7 +11083,7 @@
     const n = rigUpdCounts();
     const picks = rupd.plan.rows.map((r) => { const c = rupd.choice[r.serial]; return r.serial + "|" + (c.in ? 1 : 0) + "|" + (c.settings ? 1 : 0) + "|" + (c.align ? 1 : 0); });
     Promise.all([rigProfBlob("snapshot"), rigProfBlob("export", from)]).then(([snap, before]) =>
-      rigProfCall("updateSave", name, mode, ...picks).then((d) => {
+      rigProfCall("updateSave", name, mode, (rupd.order || cameraOrderNames()).join("\n"), ...picks).then((d) => {
         if (!d || d.error) return;
         const atSave = rigUpdSnap();
         rigUpdClose(true);
@@ -13176,6 +13268,10 @@
       strip.appendChild(t);
     });
     photos.appendChild(strip);
+    // Clique esquerdo ou direito nas fotos grandes, tocando: pausa, e a fileira vai até a câmera (2026-12-08)
+    photos.addEventListener("pointerdown", (e) => {
+      if ((e.button === 0 || e.button === 2) && matchWin.playing && !e.target.closest("button, .cs-review-mini")) { csMatchStopPlay(); csMatchReveal(); }
+    }, true);
     wrap.appendChild(photos);
     body.appendChild(wrap);
     stripKeep(strip, "match", strip.querySelector(".cs-review-mini.current"));

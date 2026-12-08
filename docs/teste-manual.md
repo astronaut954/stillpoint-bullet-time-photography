@@ -3252,3 +3252,10 @@ Telas: janela principal (e tela cheia), Reorder by photo, Match automatically (p
 - [ ] No passo 2 (Review), Back volta direto ao Reorder by photo, com as fotos.
 - [ ] ⌘Z no passo 2 reabre o Reorder by photo como estava no Next; os seguintes desfazem as mudanças das fotos, uma a uma: a fileira vai até a foto e a borda dela pisca duas vezes (também no ⌘⇧Z).
 - [ ] Camera settings: o aviso "Align again" resumido ("20 cameras not connected · 35 new cameras…"), com os nomes no "?".
+
+## 97. Update profile e avisos (2026-12-08)
+- [ ] Cancel em todas as etapas (e no Reorder by photo da atualização); sair pergunta "Leave the update?" (Keep updating / Leave); ⌘Z reabre onde estava.
+- [ ] Passo 2: a caixa no título de Order, Set. e Align. marca ou desmarca todas as câmeras da lista; traço quando estão misturadas; ⌘Z desfaz.
+- [ ] Levar uma câmera nova para outra posição no Reorder by photo: no passo 2 ela vira New place, e a próxima nova ocupa o lugar da câmera que saiu.
+- [ ] "This project already has an alignment": uma linha por tipo, com os primeiros nomes; "Show all the cameras" abre e fecha a lista inteira.
+- [ ] Tocando, clique esquerdo ou direito na foto grande pausa (e a fileira vai até a foto), em todas as telas com tocador.

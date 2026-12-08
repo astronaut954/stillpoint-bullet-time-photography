@@ -3030,3 +3030,18 @@ body.cams-reading #cameraList button { opacity: .4; }
 /* Reorder by photo aberto pelo Update profile: as etapas à direita do título (2026-12-05) */
 #orderOverlay .sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
 #orderOverlay .sheet-head #orderSteps.hidden { display: none; }
+/* Update profile, passo 2: caixa no título de cada coluna (marca / desmarca todas; traço quando estão misturadas) */
+.pu-table th .pu-head-box { font: 700 10px var(--noct-font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--noct-text-dim); }
+.pu-table th .pu-head-box.x, .pu-table th .pu-head-box.mixed { color: var(--noct-text); }
+.pu-box.mixed i { background: var(--noct-primary); }
+/* "This project already has an alignment" (A2 + botão para ver todas, 2026-12-08) */
+.al-ask { margin: 4px 0 0; }
+.al-ask-rows { border-top: 1px solid var(--noct-border); }
+.al-ask-row { display: grid; grid-template-columns: 130px 44px 1fr; gap: 12px; padding: 9px 0; border-bottom: 1px solid color-mix(in srgb, var(--noct-border) 45%, transparent); font: 500 12px var(--noct-font-mono); color: var(--noct-text-muted); align-items: baseline; }
+.al-ask-row b { color: var(--noct-text); font-weight: 700; }
+.al-ask-row.bad b { color: var(--noct-danger); } .al-ask-row.new b { color: var(--noct-primary); } .al-ask-row.warn b { color: var(--noct-pending); }
+.al-ask-row span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.al-ask-row span.all { white-space: normal; line-height: 1.6; }
+.al-ask-toggle { height: auto; margin-top: 10px; padding: 0; border: 0; background: transparent; color: var(--noct-primary); font: 700 10px var(--noct-font-mono); letter-spacing: .12em; text-transform: uppercase; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.al-ask-toggle i { width: 16px; height: 16px; border: 1px solid var(--noct-border); display: inline-grid; place-items: center; font-style: normal; }
+.al-ask-tail { margin: 12px 0 0 !important; padding: 0 !important; }
