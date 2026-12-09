@@ -3104,3 +3104,15 @@ body.cams-reading #cameraList button { opacity: .4; }
 .al-ratio-row { outline: 2px solid transparent; outline-offset: 4px; }
 .al-ratio-row.al-ratio-flash { animation: al-ratio-flash .8s steps(1, end) 2; }
 @keyframes al-ratio-flash { 0% { outline-color: var(--noct-pending); } 50% { outline-color: transparent; } }
+/* "Only current" ao lado de References: chave sem cantos arredondados; ligada, verde (2026-12-09) */
+.align-solo { display: inline-flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; cursor: pointer; color: var(--noct-text-muted); font: 700 10px var(--noct-font-mono); letter-spacing: .12em; text-transform: uppercase; }
+.align-solo-track { position: relative; width: 28px; height: 14px; border: 1px solid var(--noct-border); background: var(--noct-surface-inner); transition: background .15s ease, border-color .15s ease; }
+.align-solo-knob { position: absolute; left: 2px; top: 2px; width: 8px; height: 8px; background: var(--noct-text-muted); transition: transform .15s ease, background .15s ease; }
+.align-solo.on { color: var(--noct-primary); }
+.align-solo.on .align-solo-track { border-color: var(--noct-primary); background: rgba(var(--noct-primary-rgb, 80, 255, 80), .18); }
+.align-solo.on .align-solo-knob { transform: translateX(14px); background: var(--noct-primary); }
+.align-solo:hover .align-solo-track { border-color: var(--noct-primary); }
+.align-block.solo-on .align-ref:not(.align-ref-me) { opacity: .4; }
+/* Settings › Alignment: a barra da opacidade com largura de verdade (antes ficava curta) */
+.settings-ref-opacity { display: flex; align-items: center; gap: 12px; max-width: 360px; }
+.settings-ref-opacity .noct-range { flex: 1; min-width: 0; }

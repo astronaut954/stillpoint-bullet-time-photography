@@ -3280,3 +3280,5 @@ Telas: janela principal (e tela cheia), Reorder by photo, Match automatically (p
 - [ ] Align cameras, passo 3, sem proporção: os quatro canvases possíveis (1:1, 4:3, 3:2, 16:9) tracejados em âmbar, com os nomes; o SAVE ALIGNMENT leva a coluna até o fim.
 - [ ] Edição global (Edit all photos): em laranja tracejado, a área que todas as fotos cobrem juntas.
 - [ ] Settings: nova aba Alignment, com Reference opacity (o padrão dos dois cliques nas References).
+- [ ] Shift também na edição global: o lado da área laranja oposto à alça fica parado e todas crescem para o lado da alça.
+- [ ] "Only current" ao lado de References (atalho O): a foto atual a 100% e as referências escondidas.

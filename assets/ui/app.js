@@ -7485,7 +7485,10 @@
       for (let cols = 1; cols <= 5; cols += 1) { tools.style.setProperty("--cols", cols); if (tools.offsetHeight <= avail) break; }
     };
     paintTools(true);
-    exp.alignToolKey = (letter) => { const t = TOOLS.find((x) => x[3] === letter); if (!t) return false; pickTool(t[0]); return true; };
+    exp.alignToolKey = (letter) => {
+      if (letter === "o" && exp.alignSolo && !playing) { exp.alignSolo(); return true; }  // (Only current)
+      const t = TOOLS.find((x) => x[3] === letter); if (!t) return false; pickTool(t[0]); return true;
+    };
     // Fileira de miniaturas, com um ponto da cor da referência
     const stripScroll = el("div", "export-strip-scroll");
     const strip = el("ul", "export-strip");
@@ -7565,7 +7568,16 @@
     // Coluna de controles
     const panel = el("div", "align-panel");
     const block = (title, extra) => { const b = el("div", "align-block"); if (title) { const h = el("h3", "", title); if (extra) h.appendChild(extra); b.appendChild(h); } panel.appendChild(b); return b; };
-    const refs = block("References");
+    // "Only current" (pedido do dono, 2026-12-09): a foto atual a 100% e as referências escondidas; atalho O
+    const solo = document.createElement("button"); solo.type = "button"; solo.className = "align-solo"; solo.setAttribute("role", "switch");
+    solo.innerHTML = '<span class="align-solo-track"><span class="align-solo-knob"></span></span><span class="align-solo-text">Only current</span>';
+    solo.dataset.itip = "Shows only the current photo, at 100%, and hides Previous and Next. Turn it off to see them again (O).";
+    const paintSolo = () => { solo.setAttribute("aria-checked", String(!!alignPrefs.solo)); solo.classList.toggle("on", !!alignPrefs.solo); if (refs) refs.classList.toggle("solo-on", !!alignPrefs.solo); };
+    const toggleSolo = () => { alignPrefs.solo = !alignPrefs.solo; saveAlignPrefs(); paintSolo(); layout(); };
+    solo.addEventListener("click", toggleSolo);
+    exp.alignSolo = toggleSolo;
+    const refs = block("References", solo);
+    paintSolo();
     // Opacidade: uma barra por referência; a barra "All" move as três juntas (decisão do dono, 2026-11-03)
     if (!alignPrefs.op) alignPrefs.op = {};
     const opOf = (key) => (alignPrefs.op[key] != null ? alignPrefs.op[key] : alignPrefs.opacity);
@@ -7643,7 +7655,7 @@
       const q = exp.alignAllAnchor || { x: 0.5, y: 0.5 };
       return { x: fr.x + fr.w * Math.max(0, Math.min(1, q.x)), y: fr.y + fr.h * Math.max(0, Math.min(1, q.y)) };
     };
-    let shiftPin = null;  // (Shift + alça: o ponto da foto que fica parado durante o gesto)
+    let shiftPin = null, shiftPinCanvas = null;  // (Shift + alça: o ponto da foto que fica parado durante o gesto; no canvas, para a edição global)
     const anchorFrac = () => {
       if (shiftPin) return shiftPin;
       if (exp.alignAll && sizes[item.file]) { const P = globalP(); return anchorFracAt(P.x, P.y); }
@@ -7687,7 +7699,7 @@
       const fr = lockRect || usefulRect(); if (!fr) return false;
       const d = { mx: cand.dx - a.dx, my: cand.dy - a.dy, k: cand.scale / a.scale, th: cand.rot - a.rot };
       if (!d.mx && !d.my && d.k === 1 && !d.th) return false;
-      const P = globalP();
+      const P = shiftPinCanvas || globalP();
       const members = items.map((it, k) => { const sz = sizes[it.file]; if (!sz) return null; const al = k === cur ? Object.assign({}, a) : Object.assign({}, effectiveAlign(sz, alignOf(st, it.file), fr, st)); return { file: it.file, sz, al, me: k === cur }; }).filter(Boolean);
       // Ao girar, a ampliação que o giro anterior pediu é desfeita antes (como numa foto só: o tamanho volta ao que a
       // pessoa deixou quando o giro deixa): ela é o quanto o tamanho de todas está acima do "base" de cada uma, e só
@@ -8400,6 +8412,19 @@
       }
       return out;
     };
+    let globalPoly = null;  // (a área comum, em pontos do canvas: para o Shift da edição global)
+    // Ponto da borda da área comum, saindo do centro do canvas na direção v: dentro dela, ampliar todas a partir dele
+    // nunca descobre o canvas
+    const globalEdgePoint = (v) => {
+      const fr = usefulRect(); if (!fr || !globalPoly) return null;
+      const O = { x: fr.x + fr.w / 2, y: fr.y + fr.h / 2 }, L = Math.hypot(v.x, v.y); if (!L) return null;
+      const u = { x: v.x / L, y: v.y / L }, P = globalPoly;
+      const inside = (q) => { let sg = 0; for (let i = 0; i < P.length; i++) { const A = P[i], B = P[(i + 1) % P.length], c = (B.x - A.x) * (q.y - A.y) - (B.y - A.y) * (q.x - A.x); if (Math.abs(c) < 1e-9) continue; const s1 = c > 0 ? 1 : -1; if (!sg) sg = s1; else if (s1 !== sg) return false; } return true; };
+      if (!inside(O)) return null;
+      let lo = 0, hi = 1e6;
+      for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (inside({ x: O.x + u.x * m, y: O.y + u.y * m })) lo = m; else hi = m; }
+      return { x: O.x + u.x * lo * 0.999, y: O.y + u.y * lo * 0.999 };
+    };
     const globalArea = (frame) => {
       if (!exp.alignAll || playing) { globalSvg.style.display = "none"; return; }
       let poly = null;
@@ -8411,6 +8436,7 @@
         const q = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([x, y]) => ({ x: al.dx + al.scale * (x * cs - y * sn), y: al.dy + al.scale * (x * sn + y * cs) }));
         poly = poly ? clipPoly(poly, q) : q;
       });
+      globalPoly = poly && poly.length >= 3 ? poly : null;
       if (!poly || poly.length < 3) { globalSvg.style.display = "none"; return; }
       globalSvg.style.display = "";
       globalSvg.setAttribute("width", stage.clientWidth); globalSvg.setAttribute("height", stage.clientHeight);
@@ -8442,7 +8468,7 @@
         l.style.left = (cx + al.dx * scaleK - w / 2) + "px"; l.style.top = (cy + al.dy * scaleK - h / 2) + "px";
         l.style.transform = "scale(" + al.scale + ") rotate(" + al.rot + "deg)";
         l.querySelector("img").style.transform = flipCss(alignFlip(al)).trim();  // (a moldura e as alças não espelham)
-        l.style.opacity = playing ? 1 : l.classList.contains("align-ref") ? opOf(refKeyOf[k]) : alignPrefs.opacity;
+        l.style.opacity = playing ? 1 : l.classList.contains("align-ref") ? (alignPrefs.solo ? 0 : opOf(refKeyOf[k])) : (alignPrefs.solo ? 1 : alignPrefs.opacity);
         if (playing) box.style.display = "none";
         else if (+k === cur) { box.style.display = ""; box.style.width = w + "px"; box.style.height = h + "px"; box.style.left = l.style.left; box.style.top = l.style.top; box.style.transform = l.style.transform;
           // alças com o mesmo tamanho na tela, seja qual for o zoom da foto
@@ -8528,7 +8554,8 @@
     exp.alignAlt = (on) => stage.classList.toggle("alt", on);  // (a tecla muda o cursor na hora, sem mexer o mouse)
     // Shift segurado no modo da foto (This photo; não no Canvas nem editando todas): as alças trocam de cor e aparecem
     // as do meio de cada lado (pedido do dono, 2026-12-09)
-    const shiftResizeOn = () => !!alignScreen.shiftDown && !exp.alignCanvasMode && !exp.alignAll && !playing;
+    // (também na edição global: todas crescem a partir do mesmo ponto, o lado ou canto oposto da foto atual; 2026-12-09)
+    const shiftResizeOn = () => !!alignScreen.shiftDown && !exp.alignCanvasMode && !playing;
     stage.classList.toggle("shift-resize", shiftResizeOn());
     alignScreen.shiftPaint = () => { if (stage.isConnected) stage.classList.toggle("shift-resize", shiftResizeOn()); };
     // Enquanto o botão está apertado o cursor é o mesmo na tela toda, não só em cima da foto grande
@@ -8575,7 +8602,10 @@
         const ps = { x: r.left + cx + P.x * scaleK, y: r.top + cy + P.y * scaleK }, hs = { x: r.left + cx + H.x * scaleK, y: r.top + cy + H.y * scaleK };
         const len = Math.max(1, Math.hypot(hs.x - ps.x, hs.y - ps.y)), u = { x: (hs.x - ps.x) / len, y: (hs.y - ps.y) / len };
         const proj0 = Math.max(1, (e.clientX - ps.x) * u.x + (e.clientY - ps.y) * u.y);
-        drag = { kind: "scale", scale: a.scale, pinFrac, ps, u, proj0 }; shiftPin = pinFrac; stage.classList.add("resizing", "shift-resizing");
+        // (edição global: o ponto parado fica na borda da área laranja, do lado oposto ao da alça; assim todas crescem
+        // sem descobrir o canvas)
+        const gP = exp.alignAll ? globalEdgePoint({ x: P.x - H.x, y: P.y - H.y }) : null;
+        drag = { kind: "scale", scale: a.scale, pinFrac, ps, u, proj0 }; shiftPin = pinFrac; shiftPinCanvas = gP || P; stage.classList.add("resizing", "shift-resizing");
         stage.dataset.resize = h === "t" || h === "b" ? "ns" : h === "l" || h === "r" ? "ew" : h === "tr" || h === "bl" ? "nesw" : "nwse";
       } else if (toolNow === "scale" || (byHandle && e.target.classList.contains("align-handle"))) {
         drag = { kind: "scale", scale: a.scale, c, dist: Math.max(1, Math.hypot(e.clientX - c.x, e.clientY - c.y)) }; stage.classList.add("resizing");
@@ -8623,7 +8653,7 @@
       if (moveRaf) { cancelAnimationFrame(moveRaf); moveRaf = 0; if (moveEv) dragMove(moveEv); }  // a última posição do mouse vale
       const pan = drag.kind === "pan" || drag.kind === "zoom";
       if (drag.kind === "zoom" && !drag.moved && e && e.type === "pointerup") zoomTo(drag.at, drag.zoom * (drag.alt ? 1 / 1.5 : 1.5));
-      drag = null; shiftPin = null; stage.classList.remove("dragging", "resizing", "shift-resizing", "rotating", "panning", "zooming"); document.body.classList.remove("photo-drag", "align-drag");
+      drag = null; shiftPin = null; shiftPinCanvas = null; stage.classList.remove("dragging", "resizing", "shift-resizing", "rotating", "panning", "zooming"); document.body.classList.remove("photo-drag", "align-drag");
       if (pan) return;  // deslocar a vista não muda a foto
       a.dx = Math.round(a.dx); a.dy = Math.round(a.dy); sync(); layout(); save();
     };
