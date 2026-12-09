@@ -3282,3 +3282,5 @@ Telas: janela principal (e tela cheia), Reorder by photo, Match automatically (p
 - [ ] Settings: nova aba Alignment, com Reference opacity (o padrão dos dois cliques nas References).
 - [ ] Shift também na edição global: o lado da área laranja oposto à alça fica parado e todas crescem para o lado da alça.
 - [ ] "Only current" ao lado de References (atalho O): a foto atual a 100% e as referências escondidas.
+- [ ] Only current: atalho Q; ao sair da tela e voltar, a chave começa desligada.
+- [ ] Settings no layout S3: lista à esquerda em grupos (App: Appearance · Work: Projects, Shooting, Alignment, Export · Other apps: Lightroom & Photoshop · Other: Advanced); Download wait em Shooting.

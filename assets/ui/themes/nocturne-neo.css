@@ -3116,3 +3116,12 @@ body.cams-reading #cameraList button { opacity: .4; }
 /* Settings › Alignment: a barra da opacidade com largura de verdade (antes ficava curta) */
 .settings-ref-opacity { display: flex; align-items: center; gap: 12px; max-width: 360px; }
 .settings-ref-opacity .noct-range { flex: 1; min-width: 0; }
+
+/* Settings: lista de abas à esquerda, em grupos (protótipo S3, escolha do dono em 2026-12-09) */
+.settings-dialog { width: min(980px, 94vw); }
+.settings-side { display: grid; grid-template-columns: 210px 1fr; gap: 24px; min-height: 380px; }
+.settings-side .settings-tabs { display: flex; flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 2px; margin: 0; padding-right: 16px; border-right: 1px solid var(--noct-border); }
+.settings-side .settings-tabs .export-tab { text-align: left; }
+.settings-group { font: 700 9.5px var(--noct-font-mono); letter-spacing: .18em; text-transform: uppercase; color: var(--noct-text-muted); margin: 14px 0 4px; }
+.settings-group:first-child { margin-top: 0; }
+.settings-panes { min-width: 0; display: flex; flex-direction: column; gap: 16px; }

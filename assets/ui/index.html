@@ -442,14 +442,22 @@
       <h3>Settings</h3>
       <div class="settings-body">
         <!-- Abas (etapa 20, no desenho das abas do Export) -->
-        <div id="settingsTabs" class="export-tabs settings-tabs" role="tablist">
-          <button class="export-tab" type="button" role="tab" data-tab="general">General</button>
+        <!-- Lista à esquerda, em grupos (protótipo S3, escolha do dono em 2026-12-09) -->
+        <div class="settings-side">
+        <div id="settingsTabs" class="export-tabs settings-tabs" role="tablist" aria-orientation="vertical">
+          <div class="settings-group">App</div>
+          <button class="export-tab" type="button" role="tab" data-tab="general">Appearance</button>
+          <div class="settings-group">Work</div>
           <button class="export-tab" type="button" role="tab" data-tab="projects">Projects</button>
-          <button class="export-tab" type="button" role="tab" data-tab="export">Export</button>
+          <button class="export-tab" type="button" role="tab" data-tab="shooting">Shooting</button>
           <button class="export-tab" type="button" role="tab" data-tab="alignment">Alignment</button>
+          <button class="export-tab" type="button" role="tab" data-tab="export">Export</button>
+          <div class="settings-group">Other apps</div>
           <button class="export-tab" type="button" role="tab" data-tab="adobe">Lightroom &amp; Photoshop</button>
+          <div class="settings-group">Other</div>
           <button class="export-tab" type="button" role="tab" data-tab="advanced">Advanced</button>
         </div>
+        <div class="settings-panes">
         <div class="settings-pane" data-pane="general">
           <div class="settings-row">
             <span class="export-label">Theme</span>
@@ -507,7 +515,7 @@
             </div>
           </div>
         </div>
-        <div class="settings-pane" data-pane="advanced">
+        <div class="settings-pane" data-pane="shooting">
           <div class="settings-row">
             <span class="export-label">Download wait</span>
             <div>
@@ -515,6 +523,8 @@
               <div class="export-note">The longest the app waits, after a shot, with no photo arriving. While photos keep arriving, the app keeps waiting, so more cameras or bigger photos do not need more time. If this time passes with nothing arriving, the session stops with "Some photos did not arrive in time": only then raise it. Kept with the project.</div>
             </div>
           </div>
+        </div>
+        <div class="settings-pane" data-pane="advanced">
           <div class="settings-row">
             <span class="export-label">Debug</span>
             <div>
@@ -529,6 +539,8 @@
         <div id="settingsRestart" class="settings-restart hidden">
           <span>The change applies the next time Stillpoint opens.</span>
           <button id="settingsRestartBtn" class="btn btn-small btn-secondary">Restart now</button>
+        </div>
+        </div>
         </div>
       </div>
       <div class="dialog-actions">

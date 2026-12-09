@@ -4568,7 +4568,7 @@
       [["← Back", "btn-secondary", () => { al.step = 1; alRender(); }],
        ["Cancel", "btn-secondary", alCancel],
        ["Fire again", "btn-secondary", alFire, { disabled: al.busy || busy || csTest.capturing || !alConnected().length }],
-       ["Review alignment", "btn-primary", () => { al.step = 3; alRender(); }, { disabled: !allMarked || al.busy || moved, title: !allMarked ? "Every photo needs its three marks first" : moved ? "The cameras moved since these photos. Fire again first." : "" }]]);
+       ["Review alignment", "btn-primary", () => { al.step = 3; exp.alignSoloOn = false; alRender(); }, { disabled: !allMarked || al.busy || moved, title: !allMarked ? "Every photo needs its three marks first" : moved ? "The cameras moved since these photos. Fire again first." : "" }]]);
     if (al.firing) { const n = $("csAlignNote"); if (n) n.textContent = "Taking a photo with each camera"; }
     alFootWarn();
   }
@@ -6777,7 +6777,7 @@
         ui.dialogOverlay.classList.add("hidden");
         expTrack();  // o que estava antes da escolha
         st.crop.ratio = r; cropShare(session, st);
-        exp.active = session.name; if (fromActive !== session.name) exp.photo = 0; exp.aligning = true;
+        exp.active = session.name; if (fromActive !== session.name) exp.photo = 0; exp.aligning = true; exp.alignSoloOn = false;
         renderExport();
         expTrack();
         const top = history.undo[history.undo.length - 1];
@@ -7486,7 +7486,7 @@
     };
     paintTools(true);
     exp.alignToolKey = (letter) => {
-      if (letter === "o" && exp.alignSolo && !playing) { exp.alignSolo(); return true; }  // (Only current)
+      if (letter === "q" && exp.alignSolo && !playing) { exp.alignSolo(); return true; }  // (Only current)
       const t = TOOLS.find((x) => x[3] === letter); if (!t) return false; pickTool(t[0]); return true;
     };
     // Fileira de miniaturas, com um ponto da cor da referência
@@ -7568,12 +7568,13 @@
     // Coluna de controles
     const panel = el("div", "align-panel");
     const block = (title, extra) => { const b = el("div", "align-block"); if (title) { const h = el("h3", "", title); if (extra) h.appendChild(extra); b.appendChild(h); } panel.appendChild(b); return b; };
-    // "Only current" (pedido do dono, 2026-12-09): a foto atual a 100% e as referências escondidas; atalho O
+    // "Only current" (pedido do dono, 2026-12-09): a foto atual a 100% e as referências escondidas; atalho Q. Não fica
+    // guardado: ao entrar na tela começa sempre desligado (dono, 2026-12-09)
     const solo = document.createElement("button"); solo.type = "button"; solo.className = "align-solo"; solo.setAttribute("role", "switch");
     solo.innerHTML = '<span class="align-solo-track"><span class="align-solo-knob"></span></span><span class="align-solo-text">Only current</span>';
-    solo.dataset.itip = "Shows only the current photo, at 100%, and hides Previous and Next. Turn it off to see them again (O).";
-    const paintSolo = () => { solo.setAttribute("aria-checked", String(!!alignPrefs.solo)); solo.classList.toggle("on", !!alignPrefs.solo); if (refs) refs.classList.toggle("solo-on", !!alignPrefs.solo); };
-    const toggleSolo = () => { alignPrefs.solo = !alignPrefs.solo; saveAlignPrefs(); paintSolo(); layout(); };
+    solo.dataset.itip = "Shows only the current photo, at 100%, and hides Previous and Next. Turn it off to see them again (Q).";
+    const paintSolo = () => { solo.setAttribute("aria-checked", String(!!exp.alignSoloOn)); solo.classList.toggle("on", !!exp.alignSoloOn); if (refs) refs.classList.toggle("solo-on", !!exp.alignSoloOn); };
+    const toggleSolo = () => { exp.alignSoloOn = !exp.alignSoloOn; paintSolo(); layout(); };
     solo.addEventListener("click", toggleSolo);
     exp.alignSolo = toggleSolo;
     const refs = block("References", solo);
@@ -8468,7 +8469,7 @@
         l.style.left = (cx + al.dx * scaleK - w / 2) + "px"; l.style.top = (cy + al.dy * scaleK - h / 2) + "px";
         l.style.transform = "scale(" + al.scale + ") rotate(" + al.rot + "deg)";
         l.querySelector("img").style.transform = flipCss(alignFlip(al)).trim();  // (a moldura e as alças não espelham)
-        l.style.opacity = playing ? 1 : l.classList.contains("align-ref") ? (alignPrefs.solo ? 0 : opOf(refKeyOf[k])) : (alignPrefs.solo ? 1 : alignPrefs.opacity);
+        l.style.opacity = playing ? 1 : l.classList.contains("align-ref") ? (exp.alignSoloOn ? 0 : opOf(refKeyOf[k])) : (exp.alignSoloOn ? 1 : alignPrefs.opacity);
         if (playing) box.style.display = "none";
         else if (+k === cur) { box.style.display = ""; box.style.width = w + "px"; box.style.height = h + "px"; box.style.left = l.style.left; box.style.top = l.style.top; box.style.transform = l.style.transform;
           // alças com o mesmo tamanho na tela, seja qual for o zoom da foto
@@ -8937,7 +8938,7 @@
           if (locked) stage.classList.add("locked");
           stage.classList.add("export-preview", "framing-stage");
           // "Align photos" (pedaço 2): abre a tela de alinhamento no lugar do ⤢ (decisão do dono, 2026-11-03, protótipo X1)
-          const alignBtn = button("Align photos", () => { if (needsRatio(session, st)) askRatioForAlign(session, st, rerender); else { exp.aligning = true; exp.alignAll = false; exp.alignAllAnchor = null; exp.alignCanvasMode = false; rerender(); } },
+          const alignBtn = button("Align photos", () => { if (needsRatio(session, st)) askRatioForAlign(session, st, rerender); else { exp.aligning = true; exp.alignSoloOn = false; exp.alignAll = false; exp.alignAllAnchor = null; exp.alignCanvasMode = false; rerender(); } },
             { icon: "alignPhotos", title: "Align photos: move, resize and rotate each photo over the others", kind: "btn-secondary" });
           alignBtn.classList.add("framing-align-btn");
           if (locked) { alignBtn.disabled = true; alignBtn.classList.add("locked-ctl"); alignBtn.title = FRAMING_LOCKED_WHY; }
@@ -10468,7 +10469,7 @@
       b.id = "toastWaitBtn";
       b.addEventListener("click", () => {
         hideToast();
-        openSettings("advanced");
+        openSettings("shooting");
         ui.downloadWait.focus();
         ui.downloadWait.select();
       });
