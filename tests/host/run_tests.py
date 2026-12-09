@@ -3676,7 +3676,9 @@ def scenario_rig_update(t, name, photos):
     t.dismiss()
     api = lambda *args: t.js("(args) => window.rigProfile(...args)", list(args))
     foot = lambda: t.js("() => [...document.querySelectorAll('#rigUpdFoot button')].map(b => [b.textContent, b.disabled])")
-    press = lambda label: t.js("(l) => [...document.querySelectorAll('#rigUpdFoot button')].find(b => b.textContent === l).click()", label)
+    # (espera o botão aparecer: com a máquina de testes lenta, ele chegava depois da tentativa)
+    press = lambda label: (t.wait(lambda: t.js("(l) => [...document.querySelectorAll('#rigUpdFoot button')].some(b => b.textContent === l)", label), 8, 0.1),
+                           t.js("(l) => [...document.querySelectorAll('#rigUpdFoot button')].find(b => b.textContent === l).click()", label))
     step = lambda: t.js("() => [0, 1, 2].find(i => document.getElementById('rigUpdStep' + i).classList.contains('on'))")
     summary = lambda: t.js("() => [...document.querySelectorAll('.pu-list div')].map(d => d.children[0].textContent + '=' + d.children[1].textContent)")
     for f in ("stillpoint-rig.json", "stillpoint-rig-hidden.txt", "stillpoint-rig-profile.txt"):
