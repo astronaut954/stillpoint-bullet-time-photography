@@ -3277,3 +3277,6 @@ Telas: janela principal (e tela cheia), Reorder by photo, Match automatically (p
 - [ ] Align cameras, passo 3, sem proporção: borda do canvas tracejada; SAVE ALIGNMENT avisa em âmbar, rola até Aspect ratio e a faz piscar duas vezes.
 - [ ] Remove de câmeras do rig: só Camera order fica "not saved".
 - [ ] Faixa ALIGN AGAIN: "?" na coluna própria (Q1); na dica, um parágrafo por grupo (Not connected, New...).
+- [ ] Align cameras, passo 3, sem proporção: os quatro canvases possíveis (1:1, 4:3, 3:2, 16:9) tracejados em âmbar, com os nomes; o SAVE ALIGNMENT leva a coluna até o fim.
+- [ ] Edição global (Edit all photos): em laranja tracejado, a área que todas as fotos cobrem juntas.
+- [ ] Settings: nova aba Alignment, com Reference opacity (o padrão dos dois cliques nas References).

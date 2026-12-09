@@ -4898,7 +4898,9 @@
       toast("Choose an aspect ratio for the new sessions before saving.", TOAST_MS, { warn: true });
       const row = document.querySelector("#alignNewSessions .al-ratio-row") || $("alignNewSessions");
       if (row) {
-        row.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        // (a coluna desce até o fim, para a linha aparecer inteira com a folga de baixo; pedido do dono, 2026-12-09)
+        const sc = (() => { for (let p = row.parentElement; p; p = p.parentElement) { const o = getComputedStyle(p).overflowY; if ((o === "auto" || o === "scroll") && p.scrollHeight > p.clientHeight) return p; } return null; })();
+        if (sc) sc.scrollTo({ top: sc.scrollHeight, behavior: "smooth" }); else row.scrollIntoView({ block: "end", behavior: "smooth" });
         row.classList.remove("al-ratio-flash"); void row.offsetWidth; row.classList.add("al-ratio-flash");
         setTimeout(() => row.classList.remove("al-ratio-flash"), 1600);
       }
@@ -7573,7 +7575,7 @@
       const val = el("span", "align-opval", inp.value + "%");
       inp.addEventListener("input", () => { val.textContent = inp.value + "%"; onInput((+inp.value) / 100); layout(); });
       inp.addEventListener("change", saveAlignPrefs);
-      // Dois cliques: volta à opacidade padrão (60%, ou a das Settings › Export; pedido do dono, 2026-12-09)
+      // Dois cliques: volta à opacidade padrão (60%, ou a das Settings › Alignment; pedido do dono, 2026-12-09)
       inp.addEventListener("dblclick", () => { if (inp.disabled) return; inp.value = String(Math.round(refOpacityDefault() * 100)); inp.dispatchEvent(new Event("input")); saveAlignPrefs(); });
       r.append(inp, val);
       return { row: r, input: inp, val };
@@ -8382,6 +8384,38 @@
 
     // A área útil é o canvas (o recorte na proporção escolhida); a foto tem de cobri-lo sempre
     const usefulRect = () => commonFrame(items, sizes, st);  // o recorte é o canvas inteiro
+    // A área comum a todas as fotos (cada foto com o seu alinhamento), recortando um polígono pelo outro
+    const globalSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    globalSvg.setAttribute("class", "align-global-area"); stage.appendChild(globalSvg);
+    const clipPoly = (poly, quad) => {
+      let out = poly;
+      for (let i = 0; i < 4 && out.length; i++) {
+        const A = quad[i], B = quad[(i + 1) % 4], inp = out; out = [];
+        const side = (P) => (B.x - A.x) * (P.y - A.y) - (B.y - A.y) * (P.x - A.x);
+        for (let j = 0; j < inp.length; j++) {
+          const P = inp[j], Q = inp[(j + 1) % inp.length], sp = side(P), sq = side(Q);
+          if (sp >= 0) out.push(P);
+          if ((sp >= 0) !== (sq >= 0)) { const t = sp / (sp - sq); out.push({ x: P.x + (Q.x - P.x) * t, y: P.y + (Q.y - P.y) * t }); }
+        }
+      }
+      return out;
+    };
+    const globalArea = (frame) => {
+      if (!exp.alignAll || playing) { globalSvg.style.display = "none"; return; }
+      let poly = null;
+      items.forEach((it, k) => {
+        const sz = sizes[it.file]; if (!sz) return;
+        const al = k === cur ? a : effectiveAlign(sz, alignOf(st, it.file), frame, st);
+        const rad = al.rot * Math.PI / 180, cs = Math.cos(rad), sn = Math.sin(rad), hw = sz.w / 2, hh = sz.h / 2;
+        // (cantos na ordem horária na tela, para o recorte)
+        const q = [[-hw, -hh], [hw, -hh], [hw, hh], [-hw, hh]].map(([x, y]) => ({ x: al.dx + al.scale * (x * cs - y * sn), y: al.dy + al.scale * (x * sn + y * cs) }));
+        poly = poly ? clipPoly(poly, q) : q;
+      });
+      if (!poly || poly.length < 3) { globalSvg.style.display = "none"; return; }
+      globalSvg.style.display = "";
+      globalSvg.setAttribute("width", stage.clientWidth); globalSvg.setAttribute("height", stage.clientHeight);
+      globalSvg.innerHTML = '<polygon points="' + poly.map((P) => (cx + P.x * scaleK).toFixed(1) + "," + (cy + P.y * scaleK).toFixed(1)).join(" ") + '"/>';
+    };
     const layout = () => {
       const W = stage.clientWidth, H = stage.clientHeight;
       if (!W || !H || !sizes[item.file]) return;
@@ -8428,6 +8462,25 @@
       { const fl = cx + frame.x * scaleK, ft = cy + frame.y * scaleK, fw2 = frame.w * scaleK, fh2 = frame.h * scaleK;
         layers.style.clipPath = stage.classList.contains("clean") || playing ? "inset(" + Math.max(0, ft) + "px " + Math.max(0, W - fl - fw2) + "px " + Math.max(0, H - ft - fh2) + "px " + Math.max(0, fl) + "px)" : ""; }
       const sz = sizes[item.file];
+      // Align cameras, passo 3, sem proporção escolhida: em vez de um canvas, os quatro possíveis tracejados em âmbar,
+      // cada um com o nome (pedido do dono, 2026-12-09)
+      const open = !!rigStep && stage.classList.contains("ratio-open");
+      stage.querySelectorAll(".align-ratio-cand").forEach((x) => x.remove());
+      if (open) {
+        ratio.style.display = "none";
+        ["1:1", "4:3", "3:2", "16:9"].forEach((rk, ri) => {
+          const f = commonFrame(items, sizes, Object.assign({}, st, { crop: Object.assign({}, st.crop, { ratio: rk }) }));
+          if (!f) return;
+          const d = el("div", "align-ratio-cand");
+          d.style.left = (cx + f.x * scaleK) + "px"; d.style.top = (cy + f.y * scaleK) + "px"; d.style.width = (f.w * scaleK) + "px"; d.style.height = (f.h * scaleK) + "px";
+          d.dataset.ratio = rn(f.w, f.h).replace("~", "");
+          d.style.setProperty("--i", ri);  // (os nomes em degraus, para não se encobrirem quando os cantos ficam perto)
+          stage.appendChild(d);
+        });
+      }
+      // Edição global: em laranja, a área que todas as fotos cobrem juntas (até onde dá para mexer em todas sem travar;
+      // pedido do dono, 2026-12-09)
+      globalArea(frame);
       cf.textContent = "Canvas " + Math.round(frame.w) + " × " + Math.round(frame.h) + " px (" + rn(frame.w, frame.h) + ")" + (sz ? " · this photo " + sz.w + " × " + sz.h + " px (" + rn(sz.w, sz.h) + ")" : "");
       cf.title = "The canvas is what every export gets: what every photo covers as shot and, with an aspect ratio, the largest frame in that ratio inside it. No photo is enlarged on its own; each one is moved, resized and rotated behind the canvas.";
     };
@@ -11811,7 +11864,7 @@
       inp.value = String(Math.round(refOpacityDefault() * 100)); inp.setAttribute("aria-label", "Default opacity of the references");
       const val = el("span", "align-opval", inp.value + "%");
       inp.addEventListener("input", () => { val.textContent = inp.value + "%"; });
-      inp.addEventListener("change", () => { alignPrefs.defaultOpacity = (+inp.value) / 100; saveAlignPrefs(); log("Alignment references: default opacity " + inp.value + "%", "tech"); });
+      inp.addEventListener("change", () => { alignPrefs.defaultOpacity = (+inp.value) / 100; saveAlignPrefs(); log("Settings › Alignment: reference opacity " + inp.value + "%", "tech"); });
       inp.addEventListener("dblclick", () => { inp.value = "60"; val.textContent = "60%"; alignPrefs.defaultOpacity = 0.6; saveAlignPrefs(); });
       box.append(inp, val);
     }

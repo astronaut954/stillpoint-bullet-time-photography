@@ -3096,7 +3096,11 @@ body.cams-reading #cameraList button { opacity: .4; }
 
 /* Align cameras, passo 3: sem proporção escolhida, a borda do canvas fica tracejada; o Save sem proporção faz a linha
    Aspect ratio piscar duas vezes em âmbar (2026-12-09) */
-.align-stage.ratio-open .align-ratio.crop-frame, .align-stage.ratio-open .align-ratio.crop-frame:not(.free) { border-style: dashed; }
+.align-ratio-cand { position: absolute; z-index: 1; box-sizing: border-box; border: 2px dashed var(--noct-pending); pointer-events: none; }
+.align-ratio-cand::after { content: attr(data-ratio); position: absolute; right: 6px; top: calc(6px + var(--i, 0) * 20px); font: 700 9px var(--noct-font-mono); letter-spacing: .1em; color: var(--noct-pending); background: rgba(var(--noct-bg-rgb), .85); padding: 2px 6px; }
+/* Edição global: a área que todas as fotos cobrem juntas, em laranja */
+.align-global-area { position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; overflow: visible; }
+.align-global-area polygon { fill: color-mix(in srgb, var(--noct-global) 8%, transparent); stroke: var(--noct-global); stroke-width: 2; stroke-dasharray: 6 4; }
 .al-ratio-row { outline: 2px solid transparent; outline-offset: 4px; }
 .al-ratio-row.al-ratio-flash { animation: al-ratio-flash .8s steps(1, end) 2; }
 @keyframes al-ratio-flash { 0% { outline-color: var(--noct-pending); } 50% { outline-color: transparent; } }
