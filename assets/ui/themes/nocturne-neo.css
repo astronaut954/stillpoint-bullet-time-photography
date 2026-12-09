@@ -1660,6 +1660,15 @@ td.cs-color .cs-more { margin-left: 0; margin-right: 8px; vertical-align: middle
 .align-handle-tl { left: 0; top: 0; cursor: nwse-resize; } .align-handle-br { right: 0; bottom: 0; cursor: nwse-resize; }
 .align-handle-tr { right: 0; top: 0; cursor: nesw-resize; } .align-handle-bl { left: 0; bottom: 0; cursor: nesw-resize; }
 .align-handle:hover, .align-stage.resizing .align-handle { background: var(--noct-primary); }
+/* Alças do meio de cada lado: só com Shift (no modo da foto); com Shift as alças ficam verdes com borda preta */
+.align-handle-side { display: none; }
+.align-handle-t { left: 50%; top: 0; cursor: ns-resize; } .align-handle-b { left: 50%; bottom: 0; cursor: ns-resize; }
+.align-handle-l { left: 0; top: 50%; cursor: ew-resize; } .align-handle-r { right: 0; top: 50%; cursor: ew-resize; }
+.align-stage.shift-resize .align-handle-side, .align-stage.shift-resizing .align-handle-side { display: block; }
+.align-stage.shift-resize .align-handle, .align-stage.shift-resizing .align-handle { background: var(--noct-primary); border-color: #000; }
+.align-stage.shift-resize .align-handle:hover, .align-stage.shift-resizing .align-handle { background: var(--noct-primary-hover, var(--noct-primary)); }
+.align-stage.resizing[data-resize="ns"], .align-stage.resizing[data-resize="ns"] * { cursor: ns-resize !important; }
+.align-stage.resizing[data-resize="ew"], .align-stage.resizing[data-resize="ew"] * { cursor: ew-resize !important; }
 .align-rot-line { position: absolute; left: 50%; top: 0; width: 1px; height: 26px; margin-top: -26px; background: var(--noct-primary); transform: scaleY(var(--inv, 1)); transform-origin: bottom center; }
 /* Cursor de girar (seta em arco preta com contorno branco, no estilo dos cursores do sistema; decisão do dono, opção B),
    sobre a alça redonda e durante o giro */
@@ -1738,7 +1747,8 @@ body.align-drag, body.align-drag * { cursor: var(--drag-cursor, default) !import
 .align-layers { position: absolute; inset: 0; overflow: hidden; }
 .align-layer { position: absolute; transform-origin: center center; pointer-events: none; }
 .align-layer img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; display: block; }
-.align-layer.align-ref img { filter: grayscale(1) brightness(1.1); }
+/* (a referência já chega cinza e tingida, pintada numa imagem: sem filtro nem mistura, que travavam no Mac) */
+.align-layer { will-change: transform; }
 .align-layer .align-tint { position: absolute; inset: 0; mix-blend-mode: multiply; }
 /* Quadro da proporção escolhida: neon, sólido, o resto escurecido; o quadro comum (o original, sem corte): tracejado */
 .align-common { position: absolute; border: 1px dashed var(--noct-text-muted); pointer-events: none; z-index: 2; }
@@ -2532,7 +2542,8 @@ body:has(.sessions-panel.fullscreen) .log:not(.peek):not(.expanded) { transform:
 .al-again-kind { align-self: stretch; display: flex; align-items: center; padding: 9px 10px; background: var(--noct-pending, #f0a020); color: #0a0d0a; font: 600 11px/1 var(--noct-font-mono); letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; }
 .al-again-text { flex: 1; padding: 7px 12px; font: 400 12.5px/1.4 var(--noct-font-sans); }
 /* O "?" do aviso âmbar também é âmbar, com folga do texto; o x de fechar como o dos avisos que sobem (dono, 2026-12-08) */
-.al-again .info-tip.al-again-tip { margin-left: 8px; vertical-align: -3px; color: var(--noct-pending); border-color: var(--noct-pending); }
+.al-again .info-tip.al-again-tip { flex: 0 0 auto; align-self: center; margin: 0 16px 0 4px; color: var(--noct-pending); border-color: var(--noct-pending); }
+.al-again .info-tip.al-again-tip .info-tip-text { white-space: pre-line; }
 .al-again .info-tip.al-again-tip:hover, .al-again .info-tip.al-again-tip:focus { color: var(--noct-pending); border-color: var(--noct-pending); background: rgba(var(--noct-pending-rgb), .12); }
 .al-again .info-tip.al-again-tip .info-tip-text { border-color: var(--noct-pending); }
 .al-again-close { margin: 0 8px 0 0; color: var(--noct-pending); opacity: .8; }
@@ -3071,3 +3082,21 @@ body.cams-reading #cameraList button { opacity: .4; }
 .thumb-progress { font: 500 10.5px/1 var(--noct-font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--noct-text-muted); white-space: nowrap; }
 .thumb-progress::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 8px; background: var(--noct-primary); vertical-align: 1px; animation: thumb-progress-blink 1s steps(2, start) infinite; }
 @keyframes thumb-progress-blink { to { visibility: hidden; } }
+
+/* Foto grande carregando: faixa que corre e "Loading photo", só depois de um instante (2026-12-09) */
+.stage-loading::before { content: "Loading photo"; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5; padding: 6px 12px; background: rgba(2, 10, 4, .85); border: 1px solid var(--noct-border); color: var(--noct-primary); font: 500 11px/1 var(--noct-font-mono); letter-spacing: .16em; text-transform: uppercase; opacity: 0; animation: stage-loading-in .2s ease .25s forwards; pointer-events: none; }
+.stage-loading::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; z-index: 5; background: var(--noct-primary); transform-origin: left; opacity: 0; animation: stage-loading-in .2s ease .25s forwards, thumb-loading-bar 1.3s ease-in-out .25s infinite; pointer-events: none; }
+@keyframes stage-loading-in { to { opacity: 1; } }
+
+/* Export abrindo com muitas fotos: a janela aparece na hora, com "Loading sessions" no lugar do conteúdo */
+#exportOverlay.exp-opening .export-body { position: relative; }
+#exportOverlay.exp-opening .export-body > * { visibility: hidden; }
+#exportOverlay.exp-opening .export-body::before { content: "Loading sessions"; position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); padding: 8px 14px; border: 1px solid var(--noct-border); color: var(--noct-primary); font: 500 12px/1 var(--noct-font-mono); letter-spacing: .16em; text-transform: uppercase; }
+#exportOverlay.exp-opening .export-body::after { content: ""; position: absolute; left: 50%; top: calc(45% + 22px); width: 180px; margin-left: -90px; height: 2px; background: var(--noct-primary); transform-origin: left; animation: thumb-loading-bar 1.3s ease-in-out infinite; }
+
+/* Align cameras, passo 3: sem proporção escolhida, a borda do canvas fica tracejada; o Save sem proporção faz a linha
+   Aspect ratio piscar duas vezes em âmbar (2026-12-09) */
+.align-stage.ratio-open .align-ratio.crop-frame, .align-stage.ratio-open .align-ratio.crop-frame:not(.free) { border-style: dashed; }
+.al-ratio-row { outline: 2px solid transparent; outline-offset: 4px; }
+.al-ratio-row.al-ratio-flash { animation: al-ratio-flash .8s steps(1, end) 2; }
+@keyframes al-ratio-flash { 0% { outline-color: var(--noct-pending); } 50% { outline-color: transparent; } }

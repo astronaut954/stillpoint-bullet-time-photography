@@ -4579,8 +4579,9 @@ namespace
                     else
                     {
                         RigProfile::ClearPart(a, p.state); RigProfile::CopyPart(a, rigState, p.state); setPart(p, a, true);
-                        // Câmeras tiradas do rig (Remove) saem do perfil ao guardar qualquer parte: antes ficavam nele, e
-                        // a parte continuava "not saved" depois do Overwrite (dono, 2026-12-08)
+                        // Câmeras tiradas do rig (Remove) saem do perfil ao guardar a Camera order: a remoção conta só nela
+                        // (decisão do dono, 2026-12-09; antes valia em qualquer parte)
+                        if (a == "order")
                         for (auto it = p.state.cameras.begin(); it != p.state.cameras.end();)
                         {
                             if (rigState.cameras.count(it->first)) { ++it; continue; }

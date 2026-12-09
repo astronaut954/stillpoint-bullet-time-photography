@@ -2249,6 +2249,9 @@ Objetivo: profissionalizar o equipamento — menos travamentos, gargalos e queda
      bateria...); nenhuma câmera conectada fica de fora (a coluna Order sai); decisão por grupo, com uma opção discreta de
      ajuste individual dentro do grupo; Moved/renumeração resolvido pelo antes e depois no redesenho. Próximo: protótipos.
      Ver o alinhamento na janela principal: testar primeiro só o alinhamento (sem o recorte), depois do Rig profile.
+     **PASSO A PASSO DO BLANK PROFILE (aprovado pelo dono, 2026-12-09):** faixa de passos que acompanha a pessoa e abre as
+     telas existentes (1 Camera positions · 2 Settings · 3 Alignment · Save), cada passo pode ser pulado e retomado; mesmos
+     passos e nomes do Update profile. Fazer depois do novo Review do Update profile.
      **PREVIEW DO TEST SHOT (dono, 2026-12-08, para mais adiante; hoje está ruim):** (1) modo teatro ou tela cheia para
      ver as fotos das câmeras maiores e mudar as configurações ao mesmo tempo; (2) fotografar de novo só uma câmera ou
      só as que foram modificadas (ou as que a pessoa escolher), em vez de todas.

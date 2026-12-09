@@ -2417,14 +2417,28 @@
 
   // Uma foto por câmera: o RAW e o JPEG da mesma câmera ficam juntos (a prévia
   // usa o JPEG quando existe). Nome: o modelo da câmera, quando ela é conhecida.
+  // Itens da sessão (uma câmera = um item). Guardado por sessão enquanto as fotos e as câmeras não mudam: era chamado
+  // milhares de vezes ao abrir o Export e procurava cada câmera na lista inteira (desempenho, 2026-12-09). Devolve
+  // cópias dos itens, porque quem chama às vezes muda a ordem deles.
+  const sessionItemsMemo = new WeakMap();
   function sessionItems(session) {
+    let sig = "";
+    for (const p of session.photos) sig += p.order + "/" + p.file + "/" + (p.previewable ? 1 : 0) + "/" + (p.camera || "") + "|";
+    const memo = sessionItemsMemo.get(session.photos);
+    if (memo && memo.cams === cameras && memo.sig === sig) return memo.items.map((it) => Object.assign({}, it));
+    const items = sessionItemsBuild(session);
+    sessionItemsMemo.set(session.photos, { cams: cameras, sig, items });
+    return items.map((it) => Object.assign({}, it));
+  }
+  function sessionItemsBuild(session) {
     const items = [];
     const byGroup = {};
+    const camByName = new Map(cameras.map((c) => [c.name, c]));
     session.photos.forEach((p) => {
       const group = p.camera ? pad(p.order) + "_" + p.camera : p.file;
       let item = byGroup[group];
       if (!item) {
-        const cam = cameras.find((c) => c.name === p.camera);
+        const cam = camByName.get(p.camera);
         item = byGroup[group] = {
           group: group, movable: !!p.camera,
           session: session.name, order: p.order, files: [],
@@ -3310,7 +3324,7 @@
     });
     const added = (sv.added || []).length;
     if (added) { bits.push(plural(added, "new camera", "new cameras")); full.push("New: " + (sv.added.map((a) => (a && a.camera) || a).join(", ")) + "."); }
-    return { text: bits.join(" · "), full: full.join(" "), count: (sv.changes || []).length + added };
+    return { text: bits.join(" · "), full: full.join("\n\n"), count: (sv.changes || []).length + added };  // (um parágrafo por grupo: dono, 2026-12-09)
   }
   function alRenderEntry() {
     const saved = al.saved && al.saved.savedAt;
@@ -3322,7 +3336,9 @@
     const txt = alNote.querySelector(".al-again-text");
     txt.textContent = !on ? "" : short.text + " since the alignment of " + alWhen(al.saved.savedAt) + ". "
       + (short.count === 1 ? "It gets" : "Those that changed get") + " no automatic alignment until you align again; the others stay aligned.";
-    if (on && short.count > 2) { const tip = makeTip(short.full); tip.classList.add("al-again-tip"); txt.appendChild(tip); }
+    // O "?" numa coluna só dele, entre o texto e o botão (Q1, escolha do dono em 2026-12-09)
+    alNote.querySelectorAll(".al-again-tip").forEach((x) => x.remove());
+    if (on && short.count > 2) { const tip = makeTip(short.full); tip.classList.add("al-again-tip"); alNote.insertBefore(tip, alNote.querySelector(".al-again-btn")); }
     alNote.dataset.key = on ? al.saved.savedAt + "|" + short.full + "|" + short.text : "";
     alNote.classList.toggle("hidden", !on || alNote.dataset.key === alNoteClosed);
     alNote.classList.toggle("warn", on);
@@ -4853,7 +4869,7 @@
     }
     alFoot("", [["← Back", "btn-secondary", () => { al.step = 2; alRender(); }], ["Cancel", "btn-secondary", alCancel],
       [!gone.length ? "Save alignment" : gone.length === 1 ? "Save without it" : "Save without them", "btn-primary", alSave,
-        { disabled: !alLive().some((p) => al.solved[p.camera]) || !!ed.ratioOpen, title: ed.ratioOpen ? "The cameras shot in different shapes. Choose an aspect ratio in New sessions first." : "" }]]);
+        { disabled: !alLive().some((p) => al.solved[p.camera]), title: ed.ratioOpen ? "The cameras shot in different shapes. Choose an aspect ratio in New sessions first." : "" }]]);
     alFootWarn();
     if (ed.ready) alEditFootNote(ed);
   }
@@ -4876,7 +4892,18 @@
     });
     if (!cameras.length) return;
     const left = alGoneAll().map((g) => "Camera " + alNum(g));
-    if (ed && ed.ratioOpen) return;
+    // Sem proporção: o Save avisa (aviso âmbar), a coluna rola até a Aspect ratio e a borda dela pisca duas vezes
+    // (pedido do dono, 2026-12-09; antes o botão ficava desligado)
+    if (ed && ed.ratioOpen) {
+      toast("Choose an aspect ratio for the new sessions before saving.", TOAST_MS, { warn: true });
+      const row = document.querySelector("#alignNewSessions .al-ratio-row") || $("alignNewSessions");
+      if (row) {
+        row.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        row.classList.remove("al-ratio-flash"); void row.offsetWidth; row.classList.add("al-ratio-flash");
+        setTimeout(() => row.classList.remove("al-ratio-flash"), 1600);
+      }
+      return;
+    }
     const ratio = ed ? ed.st.crop.ratio : "asshot", orient = ed ? ed.st.crop.orient || "" : "";
     const shape = ratio === "asshot" ? "as shot" : orient === "v" ? RATIO_TURNED[ratio] || ratio : ratio;
     Promise.resolve(window.alignSave(JSON.stringify({ cameras, ratio, orient, res: ed && ed.st.crop.res === "low" ? "low" : "" }))).then((info) => {
@@ -5341,7 +5368,17 @@
     openExport();
   }
 
-  function openExport(projectNames) {
+  // Com muitas fotos, a janela aparece na hora com "Loading sessions" e só depois é montada: antes ficava alguns
+  // segundos sem resposta ao clique (vídeo do dono, 2026-12-08)
+  function openExport(projectNames, then) {
+    const ov = $("exportOverlay");
+    const heavy = exportable().reduce((n, s) => n + s.photos.length, 0) > 3000;
+    if (!heavy || !ov.classList.contains("hidden")) { openExportNow(projectNames); if (then) then(); return; }
+    ov.classList.add("exp-opening");
+    ov.classList.remove("hidden");
+    requestAnimationFrame(() => setTimeout(() => { try { openExportNow(projectNames); if (then) then(); } finally { ov.classList.remove("exp-opening"); } }, 0));
+  }
+  function openExportNow(projectNames) {
     if (exportPrefs && (OUTPUT_KINDS.includes(exportPrefs.mode) || exportPrefs.mode === "framing")) exp.mode = exportPrefs.mode;
     if (exportPrefs && exportPrefs.collapsed) exp.collapsed = Object.assign({}, exportPrefs.collapsed);
     exp.previewHidden = false;  // a prévia abre sempre visível; "Hide preview" vale até fechar a janela (decisão do dono, 2026-11-03)
@@ -5794,6 +5831,43 @@
   // nova chegar (dono, 2026-12-08: com sessões grandes as miniaturas ficavam pretas um bom tempo)
   const thumbLast = new Map();
   // Progresso ao lado de Select all / Unselect all: "Preparing sessions · 12 of 40" enquanto há miniatura carregando
+  // Foto grande carregando (Export, Align photos, Align cameras): a área mostra uma faixa que corre e "Loading photo"
+  // até a imagem chegar. Só aparece se demorar mais que um instante (CSS), para não piscar quando já está pronta.
+  // Foto de referência do alinhamento em cinza (um pouco mais clara) multiplicada pela cor da referência, pronta numa
+  // imagem (guardada por foto e cor)
+  const refTintCache = new Map();
+  function refTinted(url, color) {
+    const key = color + "|" + url;
+    if (refTintCache.has(key)) return refTintCache.get(key);
+    const p = new Promise((done) => {
+      const im = new Image();
+      im.onload = () => {
+        try {
+          const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight;
+          const g = c.getContext("2d"); g.drawImage(im, 0, 0);
+          const d = g.getImageData(0, 0, c.width, c.height), px = d.data;
+          const tr = parseInt(color.slice(1, 3), 16) / 255, tg = parseInt(color.slice(3, 5), 16) / 255, tb = parseInt(color.slice(5, 7), 16) / 255;
+          for (let i = 0; i < px.length; i += 4) {
+            const y = Math.min(255, (0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]) * 1.1);
+            px[i] = y * tr; px[i + 1] = y * tg; px[i + 2] = y * tb;
+          }
+          g.putImageData(d, 0, 0);
+          c.toBlob((b) => done(b ? URL.createObjectURL(b) : null), "image/jpeg", 0.9);
+        } catch (e) { done(null); }
+      };
+      im.onerror = () => done(null);
+      im.src = url;
+    });
+    refTintCache.set(key, p);
+    if (refTintCache.size > 24) { const k0 = refTintCache.keys().next().value; refTintCache.get(k0).then((u) => { if (u) URL.revokeObjectURL(u); }); refTintCache.delete(k0); }
+    return p;
+  }
+  function stageLoading(area, img) {
+    if (!area || !img) return;
+    area.classList.add("stage-loading");
+    const done = () => { img.removeEventListener("load", done); img.removeEventListener("error", done); area.classList.remove("stage-loading"); };
+    img.addEventListener("load", done); img.addEventListener("error", done);
+  }
   function thumbProgress() {
     [["exportList", "exportPreparing"], ["projectList", "projectPreparing"]].forEach(([list, out]) => {
       const ul = $(list), o = $(out);
@@ -6447,12 +6521,13 @@
     // (shown: a foto que está na tela; item só muda junto com a imagem, senão a foto de antes aparecia um instante
     // com o alinhamento da seguinte, ou a seguinte sem o dela: gravação do dono, 2026-11-27)
     let wanted = item;
+    box.classList.add("stage-loading");  // (até a primeira foto chegar: mostra que está carregando; 2026-12-09)
     const load = () => {
       const mine = wanted; if (!mine) return;
       sessionPhotoOriginal(session.name, mine.file, 1600).then((url) => {
         if (!url || wanted !== mine) return;
         const pre = new Image();
-        const put = () => { if (wanted !== mine) return; item = mine; nat = { w: pre.naturalWidth, h: pre.naturalHeight }; img.onload = null; img.src = url; layout(); };
+        const put = () => { if (wanted !== mine) return; item = mine; nat = { w: pre.naturalWidth, h: pre.naturalHeight }; img.onload = null; img.src = url; box.classList.remove("stage-loading"); layout(); };
         pre.onload = () => { if (pre.decode) pre.decode().then(put, put); else put(); };
         pre.src = url;
       });
@@ -6602,6 +6677,7 @@
   let alignPrefs = { prev: true, next: true, opacity: 0.6 };
   try { Object.assign(alignPrefs, JSON.parse(localStorage.getItem("stillpoint.alignPrefs") || "{}") || {}); } catch (e) {}
   function saveAlignPrefs() { try { localStorage.setItem("stillpoint.alignPrefs", JSON.stringify(alignPrefs)); } catch (e) {} }
+  function refOpacityDefault() { const v = +alignPrefs.defaultOpacity; return v >= 0.05 && v <= 1 ? v : 0.6; }
   // base: o tamanho escolhido pela pessoa; scale: o tamanho em uso (o base, ou mais, quando o giro obriga a crescer
   // para continuar cobrindo a área útil; volta ao base conforme o giro é desfeito)
   // flip: o espelhamento da foto (Align photos › Flip; pedido do dono, 2026-11-11): 1 = na horizontal, 2 = na vertical,
@@ -6930,11 +7006,14 @@
   // teste do dono, 2026-11-27) e, na primeira vez, é avisado quando chegam (then)
   const sizesCache = {};
   function sizesNow(session, st, then) {
-    const items = alignItemsOf(session, st), key = items.map((it) => it.file).join("|");
     let c = sizesCache[session.name];
-    if (c && c.key === key && c.sizes) return c.sizes;
+    // (atalho: mesma lista de fotos e já medida; desempenho, 2026-12-09)
+    const src = st && st.rigStep ? st.rigStep.items : session.photos;
+    if (c && c.sizes && c.src === src && c.len === src.length) return c.sizes;
+    const items = alignItemsOf(session, st), key = items.map((it) => it.file).join("|");
+    if (c && c.key === key && c.sizes) { c.src = src; c.len = src.length; return c.sizes; }
     if (!(c && c.key === key)) {
-      c = sizesCache[session.name] = { key, sizes: null, waiters: [] };
+      c = sizesCache[session.name] = { key, sizes: null, waiters: [], src, len: src.length };
       const mine = c;
       Promise.all(items.map((it) => alignSizeOf(session, st, it.file))).then((list) => {
         const sizes = {};
@@ -7251,7 +7330,8 @@
     // o meio move (como arrastar a prévia)
     const box = el("div", "align-box");
     const handles = {};
-    ["tl", "tr", "bl", "br"].forEach((c) => { handles[c] = el("div", "align-handle align-handle-" + c); box.appendChild(handles[c]); });
+    // (t, b, l, r: as alças do meio de cada lado, que só aparecem com Shift; pedido do dono, 2026-12-09)
+    ["tl", "tr", "bl", "br", "t", "b", "l", "r"].forEach((c) => { handles[c] = el("div", "align-handle align-handle-" + c + (c.length === 1 ? " align-handle-side" : "")); handles[c].dataset.h = c; box.appendChild(handles[c]); });
     const rotLine = el("div", "align-rot-line"); const rotHandle = el("div", "align-rot-handle");
     box.append(rotLine, rotHandle);
     let tagText = pad(item.order || cur + 1) + " · Drag to move · scroll to zoom · hold space and drag to pan · ⌥ scroll to rotate · Ctrl scroll to pan up or down (with ⌥, sideways) · ⌘ arrows 1 px (⇧ 10)";
@@ -7493,6 +7573,8 @@
       const val = el("span", "align-opval", inp.value + "%");
       inp.addEventListener("input", () => { val.textContent = inp.value + "%"; onInput((+inp.value) / 100); layout(); });
       inp.addEventListener("change", saveAlignPrefs);
+      // Dois cliques: volta à opacidade padrão (60%, ou a das Settings › Export; pedido do dono, 2026-12-09)
+      inp.addEventListener("dblclick", () => { if (inp.disabled) return; inp.value = String(Math.round(refOpacityDefault() * 100)); inp.dispatchEvent(new Event("input")); saveAlignPrefs(); });
       r.append(inp, val);
       return { row: r, input: inp, val };
     };
@@ -7559,7 +7641,9 @@
       const q = exp.alignAllAnchor || { x: 0.5, y: 0.5 };
       return { x: fr.x + fr.w * Math.max(0, Math.min(1, q.x)), y: fr.y + fr.h * Math.max(0, Math.min(1, q.y)) };
     };
+    let shiftPin = null;  // (Shift + alça: o ponto da foto que fica parado durante o gesto)
     const anchorFrac = () => {
+      if (shiftPin) return shiftPin;
       if (exp.alignAll && sizes[item.file]) { const P = globalP(); return anchorFracAt(P.x, P.y); }
       if (alignAnchored(a)) return { x: a.ax, y: a.ay };
       const sz = sizes[item.file]; if (!sz) return { x: 0.5, y: 0.5 };
@@ -7892,7 +7976,9 @@
     if (rigStep) {
       // Passo 3 do Align cameras (protótipo A1, aprovado em 2026-11-26): a proporção com que as sessões novas nascem
       const mixed = rigStep.mixed(), open = mixed && st.crop.ratio === "asshot";
-      const r = row("Aspect ratio");
+      // Sem proporção escolhida, a borda do canvas fica tracejada (pedido do dono, 2026-12-09)
+      stage.classList.toggle("ratio-open", open);
+      const r = row("Aspect ratio"); r.classList.add("al-ratio-row");
       const ratioSeg = segmented(ratioOptions(session.name, st), open ? "" : st.crop.ratio, (v) => rigStep.ratio(v, st.crop.orient),
         (v) => (v === "asshot" && mixed ? "The cameras shot in different shapes: choose a ratio. As shot is back when every camera shoots the same ratio." : ""));
       const group = el("span", "ratio-group");
@@ -8262,8 +8348,10 @@
       const l = el("div", "align-layer" + (key ? " align-ref" : " align-current"));
       const im = document.createElement("img"); im.alt = "";
       l.appendChild(im);
-      if (key) { const tint = el("div", "align-tint"); tint.style.background = REF_COLORS[key]; l.appendChild(tint); }
-      photoUrl(it.file, 1600).then((url) => { if (url) im.src = url; });
+      if (!key) stageLoading(stage, im);
+      // Referência: cinza e tingida já "pintada" numa imagem só (antes eram filtro + camada de mistura por cima, que o
+      // WebKit do Mac refazia a cada movimento: o alinhamento manual travava; desempenho, 2026-12-09)
+      photoUrl(it.file, 1600).then((url) => { if (!url) return; if (key) refTinted(url, REF_COLORS[key]).then((u) => { im.src = u || url; }); else im.src = url; });
       return l;
     };
     // Na ordem da lista References (pedido do dono, 2026-11-16): a Previous photo por cima, a atual no meio e a Next
@@ -8385,6 +8473,11 @@
     const zoomAt = (e, factor) => zoomTo(zoomAnchor(e), view.zoom * factor);
     stage.addEventListener("pointermove", (e) => { stage.classList.toggle("alt", e.altKey); });
     exp.alignAlt = (on) => stage.classList.toggle("alt", on);  // (a tecla muda o cursor na hora, sem mexer o mouse)
+    // Shift segurado no modo da foto (This photo; não no Canvas nem editando todas): as alças trocam de cor e aparecem
+    // as do meio de cada lado (pedido do dono, 2026-12-09)
+    const shiftResizeOn = () => !!alignScreen.shiftDown && !exp.alignCanvasMode && !exp.alignAll && !playing;
+    stage.classList.toggle("shift-resize", shiftResizeOn());
+    alignScreen.shiftPaint = () => { if (stage.isConnected) stage.classList.toggle("shift-resize", shiftResizeOn()); };
     // Enquanto o botão está apertado o cursor é o mesmo na tela toda, não só em cima da foto grande
     const holdCursor = (value) => { document.body.style.setProperty("--drag-cursor", value || getComputedStyle(stage).cursor); document.body.classList.add("align-drag"); };
     stage.addEventListener("pointerdown", (e) => {
@@ -8419,6 +8512,18 @@
         // medido a partir da âncora, com ela perto da alça, um movimento pequeno do mouse virava um giro enorme;
         // gravação do dono, 2026-11-26)
         drag = { kind: "rot", rot: a.rot, c, angle: Math.atan2(e.clientY - c.y, e.clientX - c.x) }; stage.classList.add("rotating");
+      } else if (byHandle && e.target.classList.contains("align-handle") && shiftResizeOn()) {
+        // Shift + alça (como o Shift do Photoshop): o canto ou o lado oposto fica parado e a foto cresce ou diminui
+        // só para o lado da alça, sempre na mesma proporção. Não mexe na âncora (pedido do dono, 2026-12-09).
+        const h = e.target.dataset.h || "br";
+        const fx = h.includes("l") ? 1 : h.includes("r") ? 0 : 0.5, fy = h.includes("t") ? 1 : h.includes("b") ? 0 : 0.5;
+        const pinFrac = { x: fx, y: fy };
+        const r = stage.getBoundingClientRect(), P = anchorAt(a, pinFrac), H = anchorAt(a, { x: 1 - fx === 0.5 ? 0.5 : 1 - fx, y: 1 - fy === 0.5 ? 0.5 : 1 - fy });
+        const ps = { x: r.left + cx + P.x * scaleK, y: r.top + cy + P.y * scaleK }, hs = { x: r.left + cx + H.x * scaleK, y: r.top + cy + H.y * scaleK };
+        const len = Math.max(1, Math.hypot(hs.x - ps.x, hs.y - ps.y)), u = { x: (hs.x - ps.x) / len, y: (hs.y - ps.y) / len };
+        const proj0 = Math.max(1, (e.clientX - ps.x) * u.x + (e.clientY - ps.y) * u.y);
+        drag = { kind: "scale", scale: a.scale, pinFrac, ps, u, proj0 }; shiftPin = pinFrac; stage.classList.add("resizing", "shift-resizing");
+        stage.dataset.resize = h === "t" || h === "b" ? "ns" : h === "l" || h === "r" ? "ew" : h === "tr" || h === "bl" ? "nesw" : "nwse";
       } else if (toolNow === "scale" || (byHandle && e.target.classList.contains("align-handle"))) {
         drag = { kind: "scale", scale: a.scale, c, dist: Math.max(1, Math.hypot(e.clientX - c.x, e.clientY - c.y)) }; stage.classList.add("resizing");
         // (o cursor fica o mesmo enquanto o botão está apertado, esteja o mouse em cima do que estiver)
@@ -8428,7 +8533,7 @@
       }
       // O cursor do gesto, e não o que a foto grande tinha naquele ponto: girando pela alça com o Select, o cursor
       // virava a mão (era o da área fora da foto); visto na gravação do dono, 2026-11-25
-      holdCursor(drag.kind === "rot" ? getComputedStyle(rotHandle).cursor : drag.kind === "scale" ? (stage.dataset.resize === "nesw" ? "nesw-resize" : "nwse-resize") : "move");
+      holdCursor(drag.kind === "rot" ? getComputedStyle(rotHandle).cursor : drag.kind === "scale" ? stage.dataset.resize + "-resize" : "move");
     });
     let moveEv = null, moveRaf = 0;
     stage.addEventListener("pointermove", (e) => {
@@ -8452,6 +8557,10 @@
         // pessoa ter de refazer o caminho até o ponto em que ela parou (pedido do dono, 2026-11-26)
         if (Math.abs(a.dx - tx) > 1e-6 || Math.abs(a.dy - ty) > 1e-6) { drag.x = e.clientX; drag.y = e.clientY; drag.dx = a.dx; drag.dy = a.dy; }
       }
+      else if (drag.kind === "scale" && drag.pinFrac) {
+        const proj = Math.max(1, (e.clientX - drag.ps.x) * drag.u.x + (e.clientY - drag.ps.y) * drag.u.y);
+        tryApply((cand) => { cand.scale = Math.max(0.05, Math.min(20, drag.scale * proj / drag.proj0)); });
+      }
       else if (drag.kind === "scale") tryApply((cand) => { cand.scale = Math.max(0.05, Math.min(20, drag.scale * Math.max(1, Math.hypot(e.clientX - c.x, e.clientY - c.y)) / drag.dist)); });
       else { const ang = Math.atan2(e.clientY - c.y, e.clientX - c.x); let d = (ang - drag.angle) * 180 / Math.PI; if (e.shiftKey) d = Math.round(d / 15) * 15; tryApply((cand) => { cand.rot = Math.round((drag.rot + d) * 100) / 100; }); }
       sync(); layout();
@@ -8461,7 +8570,7 @@
       if (moveRaf) { cancelAnimationFrame(moveRaf); moveRaf = 0; if (moveEv) dragMove(moveEv); }  // a última posição do mouse vale
       const pan = drag.kind === "pan" || drag.kind === "zoom";
       if (drag.kind === "zoom" && !drag.moved && e && e.type === "pointerup") zoomTo(drag.at, drag.zoom * (drag.alt ? 1 / 1.5 : 1.5));
-      drag = null; stage.classList.remove("dragging", "resizing", "rotating", "panning", "zooming"); document.body.classList.remove("photo-drag", "align-drag");
+      drag = null; shiftPin = null; stage.classList.remove("dragging", "resizing", "shift-resizing", "rotating", "panning", "zooming"); document.body.classList.remove("photo-drag", "align-drag");
       if (pan) return;  // deslocar a vista não muda a foto
       a.dx = Math.round(a.dx); a.dy = Math.round(a.dy); sync(); layout(); save();
     };
@@ -8511,6 +8620,13 @@
     if (playing) { exp.keyMove = null; exp.alignToolKey = null; exp.keyNav = (d) => pl.playStep(d); }
   }
 
+  {
+    const shiftSet = (down) => { if (alignScreen.shiftDown === down) return; alignScreen.shiftDown = down; if (alignScreen.shiftPaint) alignScreen.shiftPaint(); };
+    document.addEventListener("keydown", (e) => { if (e.key === "Shift") shiftSet(true); }, true);
+    document.addEventListener("keyup", (e) => { if (e.key === "Shift") shiftSet(false); }, true);
+    window.addEventListener("blur", () => shiftSet(false));
+    document.addEventListener("pointermove", (e) => { if (!!e.shiftKey !== !!alignScreen.shiftDown) shiftSet(!!e.shiftKey); }, true);
+  }
   function lentSizeRow(l, box, rerender, label) {
       const size = row(label || "Print size");
       const unitIn = l.unit === "in";
@@ -8718,6 +8834,7 @@
       const show = (i, text, file) => {
         const item = items[i];
         if (!item) return;
+        stageLoading(preview, img);
         // Passo 2: a prévia já com o Framing do passo 1 (proporção, posição e alinhamento), como sai na exportação
         sessionPhoto(session.name, item.file, 1600).then((url) => (url && exp.step === 3 ? framedUrl(session, items, st, item, url) : mirroredUrl(url, flipInUse(session, st, item.file), 1600)))
           .then((url) => { if (url && exp.active === session.name) img.src = url; });
@@ -9412,11 +9529,12 @@
     if (!s || !sessions.length) return;
     if (!$("projectOverlay").classList.contains("hidden")) closeProjectWindow();
     exp.exitAfter = false;
-    openExport();
-    if (!exportable().some((x) => x.name === s.name)) return;
-    if (!exp.selected.has(s.name)) { exp.selected.add(s.name); exp.selectedTouched = true; rememberSelection(); }
-    exp.active = s.name; exp.photo = 0; exp.step = 2; exp.aligning = false;
-    renderExport();
+    openExport(undefined, () => {
+      if (!exportable().some((x) => x.name === s.name)) return;
+      if (!exp.selected.has(s.name)) { exp.selected.add(s.name); exp.selectedTouched = true; rememberSelection(); }
+      exp.active = s.name; exp.photo = 0; exp.step = 2; exp.aligning = false;
+      renderExport();
+    });
   }
   function editStep(session, items, st, outer, rows, rerender) {
     exp.keyNav = null; exp.keyMove = null; exp.alignToolKey = null; exp.alignAlt = null;
@@ -11685,6 +11803,17 @@
         setLentBand(v);
         recordAction({ label: "Lenticular band: " + v, undo: () => setLentBand(before), redo: () => setLentBand(v) });
       }));
+    }
+    // Opacidade padrão das referências do alinhamento (dois cliques numa barra das References voltam a ela; 2026-12-09)
+    if ($("settingsRefOpacity")) {
+      const box = $("settingsRefOpacity"); box.innerHTML = "";
+      const inp = document.createElement("input"); inp.type = "range"; inp.className = "noct-range"; inp.min = "5"; inp.max = "100";
+      inp.value = String(Math.round(refOpacityDefault() * 100)); inp.setAttribute("aria-label", "Default opacity of the references");
+      const val = el("span", "align-opval", inp.value + "%");
+      inp.addEventListener("input", () => { val.textContent = inp.value + "%"; });
+      inp.addEventListener("change", () => { alignPrefs.defaultOpacity = (+inp.value) / 100; saveAlignPrefs(); log("Alignment references: default opacity " + inp.value + "%", "tech"); });
+      inp.addEventListener("dblclick", () => { inp.value = "60"; val.textContent = "60%"; alignPrefs.defaultOpacity = 0.6; saveAlignPrefs(); });
+      box.append(inp, val);
     }
     // Modo debug: vale na hora
     $("settingsDebug").innerHTML = "";

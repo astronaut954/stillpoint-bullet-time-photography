@@ -193,7 +193,7 @@ namespace RigProfile
         if (part == "settings")
         {
             if (!profile.hasSettings) return "none";
-            if (removed()) return "changed";
+            // (câmera tirada do rig conta só em Camera order, que diz quais câmeras fazem parte; decisão do dono, 2026-12-09)
             // (câmera nova que o perfil não tem não conta mais: B1, 2026-12-04; substitui a decisão de 2026-11-28)
             for (const auto& [serial, cam] : profile.state.cameras)
             {

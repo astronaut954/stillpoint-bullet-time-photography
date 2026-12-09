@@ -3268,3 +3268,12 @@ Telas: janela principal (e tela cheia), Reorder by photo, Match automatically (p
 - [ ] Rig profile com câmeras tiradas do rig (Remove all): **Overwrite** de Camera order (ou de outra parte) guarda e a parte passa a "saved".
 - [ ] "This project already has an alignment" com um grupo grande aberto: a janela não passa da tela; a lista rola dentro dela.
 - [ ] Desempenho com muitas sessões grandes: abrir o programa, a janela principal (etiquetas Mixed ratios) e o EXPORT SESSIONS fica mais rápido a partir da segunda vez; ao lado de Select all / Unselect all aparece "Preparing sessions · n of N" enquanto há miniatura carregando (Export e Project).
+
+## 99. Desempenho do Export e do alinhamento; Shift nas alças; Aspect ratio no Save (2026-12-09)
+- [ ] Muitas sessões grandes: EXPORT SESSIONS abre na hora com "Loading sessions"; trocar de sessão mostra "Loading photo" se a foto demorar.
+- [ ] Alinhamento manual (Align photos e Align cameras) sem travar ao arrastar, girar e dar zoom.
+- [ ] Shift no modo da foto: alças verdes com borda preta e alças no meio de cada lado; arrastar uma alça com Shift deixa o lado ou canto oposto parado. Não no Canvas.
+- [ ] Dois cliques numa barra das References: volta a 60% (ou ao valor de Settings › Export › Alignment references).
+- [ ] Align cameras, passo 3, sem proporção: borda do canvas tracejada; SAVE ALIGNMENT avisa em âmbar, rola até Aspect ratio e a faz piscar duas vezes.
+- [ ] Remove de câmeras do rig: só Camera order fica "not saved".
+- [ ] Faixa ALIGN AGAIN: "?" na coluna própria (Q1); na dica, um parágrafo por grupo (Not connected, New...).

@@ -2169,8 +2169,13 @@ def scenario_align_cameras(t, name, photos):
         # Bloco New sessions (protótipo A1; decisões B e S4 do dono, 2026-11-26): a câmera 02 fotografa em 16:9 e as
         # outras em 3:2, então "As shot" não vale e é preciso escolher uma proporção antes de salvar
         r0 = rig_state(t)
-        check(t, "align, step 3: with cameras in different shapes, New sessions offers the ratios with As shot unavailable and nothing chosen; Save alignment waits",
-              r0["title"] == "New sessions" and r0["seg"] == "As shot- 3:2 4:3 16:9 1:1" and r0["save"] == "Save alignment-", r0)
+        check(t, "align, step 3: with cameras in different shapes, New sessions offers the ratios with As shot unavailable and nothing chosen",
+              r0["title"] == "New sessions" and r0["seg"] == "As shot- 3:2 4:3 16:9 1:1" and r0["save"] == "Save alignment", r0)
+        # Sem proporção: borda do canvas tracejada; o Save avisa em âmbar, rola até a Aspect ratio e a faz piscar (2026-12-09)
+        dash = t.js("() => { const f = document.querySelector('#csAlign .align-stage .align-ratio'); return [document.querySelector('#csAlign .align-stage').classList.contains('ratio-open'), f ? getComputedStyle(f).borderTopStyle : '']; }")
+        t.js("() => [...document.querySelectorAll('#csAlign button')].find((x) => x.textContent.trim() === 'Save alignment').click()"); time.sleep(0.3)
+        sv = t.js("() => { const ts = [...document.querySelectorAll('.toast')].pop(); const row = document.querySelector('#alignNewSessions .al-ratio-row'); return [ts ? ts.classList.contains('kind-warn') && /Choose an aspect ratio/.test(ts.textContent) : false, !!row && row.classList.contains('al-ratio-flash'), !document.getElementById('csAlign').classList.contains('hidden')]; }")
+        check(t, "align, step 3: no ratio chosen: the canvas border is dashed; Save alignment shows an amber notice, flashes Aspect ratio and stays", dash == [True, "dashed"] and sv == [True, True, True], (dash, sv))
         check(t, "align, step 3: the Mixed ratios label next to Keeps says which camera and asks for a ratio", "Camera 02 shot 16:9; the others 3:2." in r0["mixed"] and "Choose an aspect ratio in New sessions" in r0["mixed"], r0["mixed"])
         rig_ratio(t, "16:9")
         r1 = rig_state(t)
@@ -3291,6 +3296,27 @@ def scenario_align_tools(t, name, photos):
         d = st()
         check(t, "align tools: away from it the bar sits dim in its place, inside the big photo (no grip)", not d["near"] and d["barOp"] == "0.3" and d["barIn"], d)
         check(t, "align tools: the cross in the middle of the canvas is on from the start, with the handles", d["cross"] and abs(d["crossAt"][0]) <= 1 and abs(d["crossAt"][1]) <= 1 and not d["clean"] and d["handle"] != "none" and d["guides"] == ["cross*", "edges*"], d)
+        # Shift + alça (como o Shift do Photoshop): alças verdes com borda preta, as do meio de cada lado aparecem e o lado
+        # oposto ao da alça fica parado (pedido do dono, 2026-12-09)
+        hpos = lambda h: t.js("(h) => { const e = document.querySelector('.align-stage .align-handle-' + h); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, getComputedStyle(e).display, getComputedStyle(e).backgroundColor, getComputedStyle(e).borderTopColor]; }", h)
+        before_side = hpos("r")[2]
+        t.page.keyboard.down("Shift"); time.sleep(0.2)
+        hr, hl = hpos("r"), hpos("l")
+        sz0 = float(vals()[2])
+        check(t, "Shift in Align photos: the side handles appear and the handles turn green with a black border", before_side == "none" and hr[2] != "none" and t.js("() => document.querySelector('.align-stage').classList.contains('shift-resize')") and hr[4] in ("rgb(0, 0, 0)",), (before_side, hr))
+        t.page.mouse.move(hr[0], hr[1]); t.page.mouse.down()
+        for k in range(1, 9): t.page.mouse.move(hr[0] + k * 5, hr[1]); time.sleep(0.02)
+        t.page.mouse.up(); time.sleep(0.4)
+        hl2 = hpos("l"); sz1 = float(vals()[2])
+        check(t, "Shift + right handle: the photo grows to the right only, the left side stays where it was", sz1 > sz0 + 0.5 and abs(hl2[0] - hl[0]) <= 2.5 and abs(hl2[1] - hl[1]) <= 2.5, (sz0, sz1, hl, hl2))
+        t.page.keyboard.up("Shift"); time.sleep(0.2)
+        check(t, "Shift released: the side handles hide again", hpos("r")[2] == "none" and not t.js("() => document.querySelector('.align-stage').classList.contains('shift-resize')"))
+        t.page.keyboard.press("Control+z"); time.sleep(0.6)
+        # Dois cliques numa barra das References: volta à opacidade padrão (60%)
+        t.js("() => { const i = document.querySelector('.align-panel .align-ref-me .align-opacity input'); i.value = '25'; i.dispatchEvent(new Event('input')); i.dispatchEvent(new Event('change')); }"); time.sleep(0.2)
+        t.page.dblclick(".align-panel .align-ref-me .align-opacity input"); time.sleep(0.3)
+        op = t.js("() => { const i = document.querySelector('.align-panel .align-ref-me .align-opacity input'); return [i.value, i.parentNode.querySelector('.align-opval').textContent]; }")
+        check(t, "References: double-click a slider and it goes back to the default opacity (60%)", op == ["60", "60%"], op)
         box = t.page.locator(".align-stage").bounding_box()
         t.page.mouse.move(box["x"] + 30, box["y"] + 60)
         time.sleep(0.5)
@@ -4130,6 +4156,8 @@ def scenario_rig_profile(t, name, photos):
     # Overwrite de uma parte depois do Remove: a câmera tirada do rig sai do perfil e a parte fica "saved" (bug, 2026-12-08)
     cur = api("list")["current"]
     keep = api("export", cur)["blob"]
+    pst0 = {p["key"]: p["status"] for p in api("list")["parts"]}
+    check(t, "... after Remove, only Camera order shows 'not saved' (Camera settings does not count the removed camera)", pst0.get("order") == "changed" and pst0.get("settings") != "changed", pst0)
     api("save", "order")
     pst = {p["key"]: p["status"] for p in api("list")["parts"]}
     check(t, "... after Remove, Overwrite of Camera order saves it: the part is no longer 'not saved'", pst.get("order") == "saved", pst)
