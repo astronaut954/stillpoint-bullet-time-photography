@@ -44,6 +44,12 @@ def rig_ratio(t, label):
     time.sleep(1.2)
 
 
+def _box_ready(t, sel, wait=15):
+    # (espera o elemento ter tamanho na tela: com a máquina de testes lenta, ele às vezes ainda não estava lá)
+    t.wait(lambda: t.js("(q) => { const e = document.querySelector(q); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }", sel), wait, 0.1)
+    return t.page.locator(sel).first.bounding_box()
+
+
 def rig_state(t):
     return t.js("""() => ({ seg: [...document.querySelectorAll('#alignNewSessions .export-row:not(#alignNewRes) .segmented:not(.orient-seg) button')].map((b) => b.textContent + (b.classList.contains('on') ? '*' : '') + (b.disabled ? '-' : '')).join(' '),
       orient: [...document.querySelectorAll('#alignNewSessions .orient-seg button')].map((b) => (b.classList.contains('on') ? '*' : '.') + (b.disabled ? '-' : '')).join(' '),
@@ -1896,7 +1902,7 @@ def scenario_align_cameras(t, name, photos):
         sel = t.js("() => document.querySelector('#csAlignMain .ma-item.sel').dataset.camera")
         f = [x for x in os.listdir(os.path.join(order_dir, sess)) if "_" + sel + "_IMG_" in x][0]
         centers = _mark_centers(os.path.join(order_dir, sess, f))
-        box = t.page.locator("#csAlignMain .ma-row > .al-photo").bounding_box()
+        box = _box_ready(t, "#csAlignMain .ma-row > .al-photo")
         click = lambda k: (t.page.mouse.click(box["x"] + centers[k][0] * box["width"] + 12, box["y"] + centers[k][1] * box["height"] - 9), time.sleep(0.25))
         order = lambda: t.js("() => [...document.querySelectorAll('#csAlignOrder .al-ord')].map(e => e.classList.contains('done') ? 'done' : e.classList.contains('on') ? 'on' : '-').join(' ')")
         check(t, "align: the order of the clicks is shown (Top mark is the one to click), with the link cursor over the photo",
@@ -2219,7 +2225,7 @@ def scenario_align_cameras(t, name, photos):
         check(t, "align: a new alignment starts without marks (click them again)", t.wait(lambda: t.js("() => /Click the three marks/.test(document.getElementById('csAlignMain').textContent)"), 10))
         t.wait(lambda: t.js("() => { const p = document.querySelector('#csAlignMain .ma-row .al-zoom'); return !!p && p.style.backgroundImage.length > 10; }"), 15)
         time.sleep(0.5)
-        box = t.page.locator("#csAlignMain .ma-row > .al-photo").bounding_box()
+        box = _box_ready(t, "#csAlignMain .ma-row > .al-photo")
         for (x, y) in centers:
             t.page.mouse.click(box["x"] + x * box["width"], box["y"] + y * box["height"])
             time.sleep(0.25)
@@ -2592,7 +2598,7 @@ def scenario_guided_aim(t, name, photos):
         sel = t.js("() => document.querySelector('#csAlignMain .ma-item.sel').dataset.camera")
         f = [x for x in os.listdir(os.path.join(order_dir, sess)) if "_" + sel + "_IMG_" in x][0]
         centers = _mark_centers(os.path.join(order_dir, sess, f))
-        box = t.page.locator("#csAlignMain .ma-row > .al-photo").bounding_box()
+        box = _box_ready(t, "#csAlignMain .ma-row > .al-photo")
         for k in range(3):
             t.page.mouse.click(box["x"] + centers[k][0] * box["width"] + 5, box["y"] + centers[k][1] * box["height"] - 4)
             time.sleep(0.25)
@@ -2964,7 +2970,7 @@ def scenario_align_gone(t, name, photos):
         centers = _mark_centers(os.path.join(order_dir, sess, f))
         # (depois de um cenário com 200 câmeras o aviso "The rig is not the one of this project" lista todas e cobre a foto)
         t.js("() => document.querySelectorAll('.toast').forEach((e) => e.remove())")
-        box = t.page.locator("#csAlignMain .ma-row > .al-photo").bounding_box()
+        box = _box_ready(t, "#csAlignMain .ma-row > .al-photo")
         if not box:
             line("DEBUG align_gone: " + str(t.js("() => [document.getElementById('dialogOverlay').classList.contains('hidden') ? '' : document.getElementById('dialogTitle').textContent, document.querySelector('#csAlignMain') ? document.querySelector('#csAlignMain').innerHTML.slice(0, 600) : 'no main', [...document.querySelectorAll('.toast')].map(x => x.textContent).join('|')]")))
         for k in range(3):
@@ -3071,7 +3077,7 @@ def scenario_align_uneven(t, name, photos):
         # A terceira "marca" é um ponto da haste abaixo da marca azul: a do meio deixa de estar no meio
         low = (c[2][0] + (c[2][0] - c[1][0]) * 0.55, c[2][1] + (c[2][1] - c[1][1]) * 0.55)
         t.js("() => document.querySelectorAll('.toast').forEach((e) => e.remove())")
-        box = t.page.locator("#csAlignMain .ma-row > .al-photo").bounding_box()
+        box = _box_ready(t, "#csAlignMain .ma-row > .al-photo")
         for q in (c[0], c[1], low):
             t.page.mouse.click(box["x"] + q[0] * box["width"], box["y"] + q[1] * box["height"])
             time.sleep(0.25)
@@ -3152,7 +3158,7 @@ def scenario_align_drag(t, name, photos):
         f = [x for x in os.listdir(os.path.join(order_dir, sess)) if "_" + sel + "_IMG_" in x][0]
         c = _mark_centers(os.path.join(order_dir, sess, f))
         t.js("() => document.querySelectorAll('.toast').forEach((e) => e.remove())")
-        box = t.page.locator("#csAlignMain .ma-row > .al-photo").bounding_box()
+        box = _box_ready(t, "#csAlignMain .ma-row > .al-photo")
         for q in c:
             t.page.mouse.click(box["x"] + q[0] * box["width"], box["y"] + q[1] * box["height"])
             time.sleep(0.25)
