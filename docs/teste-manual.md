@@ -3288,3 +3288,4 @@ Telas: janela principal (e tela cheia), Reorder by photo, Match automatically (p
 - [ ] Edição global: arrastando (sem mudar tamanho nem giro), a área laranja tracejada só anda junto, com a mesma forma.
 - [ ] Edição global: girando, o retângulo das alças gira junto e a área tracejada não muda de forma (só cresce se todas precisarem crescer); ⌘Z volta o retângulo.
 - [ ] Etiqueta EDITED: na linha do título quando cabe; sem espaço, desce para uma linha só dela.
+- [ ] Edição global: a âncora (na foto e o botão do título) fica laranja.

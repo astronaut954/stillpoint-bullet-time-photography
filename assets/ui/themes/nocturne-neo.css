@@ -3135,3 +3135,10 @@ body.cams-reading #cameraList button { opacity: .4; }
 
 /* Etiqueta Edited na linha de baixo, quando a do título não tem espaço */
 .align-edited-row { margin: -2px 0 8px; } .align-edited-row .align-edited-tag { margin-left: 0; display: inline-block; }
+/* Edição global: a âncora também em laranja, na foto e no botão do título (pedido do dono, 2026-12-10) */
+.align-stage.all-on .align-anchor-mark .ank-line { stroke: var(--noct-global); }
+.align-stage.all-on .align-anchor-mark .ank-core { fill: var(--noct-global); }
+.align-block.all-on .align-anchor-btn { color: var(--noct-global); border-color: var(--noct-global); }
+.align-block.all-on .align-anchor-dot:hover { border-color: var(--noct-global); }
+.align-block.all-on .align-anchor-dot.on { background: var(--noct-global); border-color: var(--noct-global); }
+.align-block.all-on .align-anchor-btn.on { background: var(--noct-global); border-color: var(--noct-global); color: var(--noct-on-primary); }

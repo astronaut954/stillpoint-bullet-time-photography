@@ -44,7 +44,7 @@ def rig_ratio(t, label):
     time.sleep(1.2)
 
 
-def _box_ready(t, sel, wait=15):
+def _box_ready(t, sel, wait=40):
     # (espera o elemento ter tamanho na tela: com a máquina de testes lenta, ele às vezes ainda não estava lá)
     t.wait(lambda: t.js("(q) => { const e = document.querySelector(q); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }", sel), wait, 0.1)
     return t.page.locator(sel).first.bounding_box()
@@ -2399,6 +2399,8 @@ def scenario_align_cameras(t, name, photos):
         # Protótipo A (dono, 2026-12-10): as alças vão para o retângulo em volta da área laranja, em laranja
         gb = t.js("() => { const b = document.querySelector('#exportSettings .align-box'), p = document.querySelector('#exportSettings .align-global-area polygon').getBoundingClientRect(), r = b.getBoundingClientRect(); return [b.classList.contains('global-box'), Math.abs(r.left - p.left) < 2 && Math.abs(r.right - p.right) < 2 && Math.abs(r.top - p.top) < 2 && Math.abs(r.bottom - p.bottom) < 2, getComputedStyle(b.querySelector('.align-handle')).borderTopColor]; }")
         check(t, "edit all: the handles and the rotate stem sit on the box around the orange area, in orange", gb[0] and gb[1] and gb[2] != "rgb(0, 255, 65)", gb)
+        ak = t.js("() => { const l = document.querySelector('#exportSettings .align-anchor-mark .ank-line'); return l ? getComputedStyle(l).stroke : ''; }")
+        check(t, "edit all: the anchor on the photo is orange too", ak and ak != "rgb(0, 255, 65)", ak)
         # Arrastando, a área laranja só anda junto: a mesma forma (pedido do dono, 2026-12-10)
         shape = lambda: t.js("() => { const pts = document.querySelector('#exportSettings .align-global-area polygon').getAttribute('points').trim().split(/\\s+/).map((q) => q.split(',').map(Number)); const x0 = pts[0][0], y0 = pts[0][1]; return pts.map(([x, y]) => [Math.round(x - x0), Math.round(y - y0)]); }")
         sb = t.page.locator("#exportSettings .align-stage").bounding_box()
