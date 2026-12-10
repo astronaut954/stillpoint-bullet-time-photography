@@ -3132,3 +3132,6 @@ body.cams-reading #cameraList button { opacity: .4; }
 .align-box.global-box .align-handle:hover, .align-stage.resizing .align-box.global-box .align-handle, .align-box.global-box .align-rot-handle:hover, .align-stage.rotating .align-box.global-box .align-rot-handle { background: var(--noct-global); }
 .align-box.global-box .align-rot-line { background: var(--noct-global); }
 .align-stage.shift-resize .align-box.global-box .align-handle, .align-stage.shift-resizing .align-box.global-box .align-handle { background: var(--noct-global); border-color: #000; }
+
+/* Etiqueta Edited na linha de baixo, quando a do título não tem espaço */
+.align-edited-row { margin: -2px 0 8px; } .align-edited-row .align-edited-tag { margin-left: 0; display: inline-block; }

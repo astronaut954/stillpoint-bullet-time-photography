@@ -3286,3 +3286,5 @@ Telas: janela principal (e tela cheia), Reorder by photo, Match automatically (p
 - [ ] Settings no layout S3: lista à esquerda em grupos (App: Appearance · Work: Projects, Shooting, Alignment, Export · Other apps: Lightroom & Photoshop · Other: Advanced); Download wait em Shooting.
 - [ ] Edição global (protótipo A): alças, haste de girar e moldura em laranja, no retângulo em volta da área laranja; com Shift, o lado do retângulo oposto à alça fica parado.
 - [ ] Edição global: arrastando (sem mudar tamanho nem giro), a área laranja tracejada só anda junto, com a mesma forma.
+- [ ] Edição global: girando, o retângulo das alças gira junto e a área tracejada não muda de forma (só cresce se todas precisarem crescer); ⌘Z volta o retângulo.
+- [ ] Etiqueta EDITED: na linha do título quando cabe; sem espaço, desce para uma linha só dela.

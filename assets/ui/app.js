@@ -7459,7 +7459,12 @@
     tools.appendChild(el("span", "align-tools-sep"));
     const allBtn = el("button", "align-tool align-all-btn"); allBtn.type = "button";
     allBtn.innerHTML = '<svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><rect x="2.5" y="6.5" width="9" height="9"/><path d="M5.5 6.5v-3h10v10h-4"/></svg>';
-    allBtn.addEventListener("click", () => { exp.alignAll = !exp.alignAll; paintAll(); });
+    allBtn.addEventListener("click", () => {
+      exp.alignAll = !exp.alignAll;
+      // (o giro de cada foto ao ligar: o retângulo da área gira o quanto todas giraram desde então, e volta com o ⌘Z)
+      if (exp.alignAll) { exp.alignAllRot0 = {}; const fr = usefulRect(); items.forEach((it, k) => { const sz = sizes[it.file]; if (sz && fr) exp.alignAllRot0[it.file] = (k === cur ? a : effectiveAlign(sz, alignOf(st, it.file), fr, st)).rot; }); }
+      paintAll();
+    });
     tools.appendChild(allBtn);
     // A barra fica sempre no lugar, apagada; com o mouse na área dela, acende (forma G4, escolha do dono em
     // 2026-11-26, depois de experimentar a metade para fora; antes havia um puxador com seta)
@@ -8030,6 +8035,16 @@
     // (a etiqueta "Edited", com moldura; o T3, "· edited" no título, foi desfeito a pedido do dono em 2026-11-26)
     const rigTag = el("span", "align-edited-tag hidden", "Edited");
     self.querySelector("h3").insertBefore(rigTag, self.querySelector("h3 .align-cur"));
+    // Sem espaço na linha do título, a etiqueta desce para uma linha só dela (E1 só quando aperta; dono, 2026-12-10)
+    const tagHome = rigTag.nextSibling, tagRow = el("div", "align-edited-row");
+    const fitTag = () => {
+      const h = self.querySelector("h3"); if (!h) return;
+      if (rigTag.parentNode !== h) h.insertBefore(rigTag, tagHome && tagHome.parentNode === h ? tagHome : null);
+      tagRow.remove();
+      if (rigTag.classList.contains("hidden")) return;
+      if (h.scrollWidth > h.clientWidth + 1) { h.after(tagRow); tagRow.appendChild(rigTag); }
+    };
+    if (window.ResizeObserver) new ResizeObserver(() => fitTag()).observe(self);
     // Âncora (protótipo AN2 aprovado, 2026-11-26): a grade de 9 pontos da foto no título do painel, como atalho, e o
     // losango "Anchor" na foto, que se arrasta para qualquer ponto dela
     const anchorWrap = el("span", "align-anchor");
@@ -8333,7 +8348,7 @@
         if (on && !note) { note = el("span", "align-rig"); row.appendChild(note); }
         if (note) { note.textContent = on ? "Rig " + String(Number(show[key]) === 0 ? show[key].replace("-", "") : show[key]) : ""; note.classList.toggle("hidden", !on); }
       });
-      rigTag.classList.toggle("hidden", !any);
+      rigTag.classList.toggle("hidden", !any); fitTag();
     };
     const sync = () => { fields.dx.value = a.dx.toFixed(0); fields.dy.value = a.dy.toFixed(0); fields.scale.value = (a.scale * 100).toFixed(1); fields.rot.value = a.rot.toFixed(2); markPosDots(); rigNotes(); anchorShow(); };
     rigNotes();
@@ -8417,6 +8432,8 @@
     // Arrastando (sem mudar tamanho nem giro), a área só anda junto: a mesma forma do começo do gesto, deslocada
     // (pedido do dono, 2026-12-10: as linhas mudavam de forma enquanto só arrastava)
     let globalMove = null;
+    // Ponto do retângulo (coordenadas dele, giradas) no canvas
+    const gbWorld = (x, y) => ({ x: x * globalBox.cs - y * globalBox.sn, y: x * globalBox.sn + y * globalBox.cs });
     // Ponto da borda da área comum, saindo do centro do canvas na direção v: dentro dela, ampliar todas a partir dele
     // nunca descobre o canvas
     const globalEdgePoint = (v) => {
@@ -8433,7 +8450,11 @@
       globalBox = null; box.classList.remove("global-box");
       if (!exp.alignAll || playing) { globalSvg.style.display = "none"; return; }
       let poly = null;
-      if (globalMove) poly = globalMove.poly.map((P) => ({ x: P.x + a.dx - globalMove.dx, y: P.y + a.dy - globalMove.dy }));
+      // Durante um gesto, todas as fotos recebem a mesma mudança (andar, girar, mudar o tamanho): a área é a do começo
+      // do gesto com essa mesma mudança, e só muda de forma se crescer (pedido do dono, 2026-12-10)
+      if (globalMove && !/\b(dragging|resizing|rotating)\b/.test(stage.className)) globalMove = null;
+      if (globalMove) { const g = globalMove.a0, k = a.scale / g.scale, th = (a.rot - g.rot) * Math.PI / 180, cs = Math.cos(th) * k, sn = Math.sin(th) * k;
+        poly = globalMove.poly.map((P) => { const x = P.x - g.dx, y = P.y - g.dy; return { x: a.dx + x * cs - y * sn, y: a.dy + x * sn + y * cs }; }); }
       else items.forEach((it, k) => {
         const sz = sizes[it.file]; if (!sz) return;
         const al = k === cur ? a : effectiveAlign(sz, alignOf(st, it.file), frame, st);
@@ -8446,13 +8467,17 @@
       if (!poly || poly.length < 3) { globalSvg.style.display = "none"; return; }
       // As alças, a haste e o giro vão para o retângulo em volta da área laranja, alinhado ao canvas (protótipo A,
       // escolha do dono em 2026-12-10)
+      // (o retângulo gira junto quando todas giram: o giro de cada foto desde que a edição global foi ligada; 2026-12-10)
       if (!exp.alignCanvasMode) {
-        const xs = poly.map((P) => P.x), ys = poly.map((P) => P.y);
-        globalBox = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+        const r0 = exp.alignAllRot0 && exp.alignAllRot0[item.file], thd = typeof r0 === "number" ? a.rot - r0 : 0, th = thd * Math.PI / 180, cs = Math.cos(th), sn = Math.sin(th);
+        const loc = poly.map((P) => ({ x: P.x * cs + P.y * sn, y: -P.x * sn + P.y * cs }));
+        const xs = loc.map((P) => P.x), ys = loc.map((P) => P.y);
+        globalBox = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys), thd, cs, sn };
+        const C = gbWorld((globalBox.x0 + globalBox.x1) / 2, (globalBox.y0 + globalBox.y1) / 2), bw = (globalBox.x1 - globalBox.x0) * scaleK, bh = (globalBox.y1 - globalBox.y0) * scaleK;
         box.style.display = ""; box.classList.add("global-box");
-        box.style.left = (cx + globalBox.x0 * scaleK) + "px"; box.style.top = (cy + globalBox.y0 * scaleK) + "px";
-        box.style.width = ((globalBox.x1 - globalBox.x0) * scaleK) + "px"; box.style.height = ((globalBox.y1 - globalBox.y0) * scaleK) + "px";
-        box.style.transform = "none"; [...box.children].forEach((hd) => { hd.style.setProperty("--inv", 1); });
+        box.style.left = (cx + C.x * scaleK - bw / 2) + "px"; box.style.top = (cy + C.y * scaleK - bh / 2) + "px";
+        box.style.width = bw + "px"; box.style.height = bh + "px";
+        box.style.transform = "rotate(" + thd + "deg)"; [...box.children].forEach((hd) => { hd.style.setProperty("--inv", 1); });
       }
       globalSvg.style.display = "";
       globalSvg.setAttribute("width", stage.clientWidth); globalSvg.setAttribute("height", stage.clientHeight);
@@ -8601,7 +8626,8 @@
         document.body.classList.add("photo-drag");  // a mão fechada continua fora da prévia
         drag = { kind: "pan", x: e.clientX, y: e.clientY, px: view.px, py: view.py }; stage.classList.add("panning"); holdCursor("grabbing"); return; }
       lockStart();
-      const c = globalBox ? (() => { const r = stage.getBoundingClientRect(); return { x: r.left + cx + (globalBox.x0 + globalBox.x1) / 2 * scaleK, y: r.top + cy + (globalBox.y0 + globalBox.y1) / 2 * scaleK }; })() : centerOnScreen();
+      const c = globalBox ? (() => { const r = stage.getBoundingClientRect(), C = gbWorld((globalBox.x0 + globalBox.x1) / 2, (globalBox.y0 + globalBox.y1) / 2); return { x: r.left + cx + C.x * scaleK, y: r.top + cy + C.y * scaleK }; })() : centerOnScreen();
+      if (exp.alignAll && globalPoly) globalMove = { poly: globalPoly.map((P) => ({ x: P.x, y: P.y })), a0: { dx: a.dx, dy: a.dy, rot: a.rot, scale: a.scale } };
       const byHandle = toolNow === "pointer" || toolNow === "handles";
       if (toolNow === "rotate" || (byHandle && e.target === rotHandle)) {
         // (o gesto é medido a partir do centro da foto como estava no começo, e o giro é aplicado em volta da âncora:
@@ -8619,11 +8645,11 @@
           // (edição global: o retângulo da área; o ponto parado é o ponto da área mais encostado no lado ou no canto
           // oposto, para o lado do retângulo ficar onde está e todas crescerem sem descobrir o canvas)
           const gb = globalBox, bx = (f) => gb.x0 + (gb.x1 - gb.x0) * f, by = (f) => gb.y0 + (gb.y1 - gb.y0) * f;
-          H = { x: bx(1 - fx), y: by(1 - fy) };
+          H = gbWorld(bx(1 - fx), by(1 - fy));
           const sx = fx === 0.5 ? 0 : fx === 0 ? -1 : 1, sy = fy === 0.5 ? 0 : fy === 0 ? -1 : 1;
-          P = globalPoly.reduce((best, Q) => (sx * Q.x + sy * Q.y > sx * best.x + sy * best.y ? Q : best), globalPoly[0]);
-          if (!sx) P = { x: (gb.x0 + gb.x1) / 2, y: P.y }; else if (!sy) P = { x: P.x, y: (gb.y0 + gb.y1) / 2 };
-          if (!sx || !sy) { const e2 = globalEdgePoint({ x: P.x - (gb.x0 + gb.x1) / 2, y: P.y - (gb.y0 + gb.y1) / 2 }); if (e2) P = e2; }
+          const lc = (Q) => ({ x: Q.x * gb.cs + Q.y * gb.sn, y: -Q.x * gb.sn + Q.y * gb.cs });
+          P = globalPoly.reduce((best, Q) => { const lq = lc(Q), lb = lc(best); return sx * lq.x + sy * lq.y > sx * lb.x + sy * lb.y ? Q : best; }, globalPoly[0]);
+          if (!sx || !sy) { const C = gbWorld((gb.x0 + gb.x1) / 2, (gb.y0 + gb.y1) / 2), lp = lc(P), D = !sx ? gbWorld(0, lp.y - (gb.y0 + gb.y1) / 2) : gbWorld(lp.x - (gb.x0 + gb.x1) / 2, 0); const e2 = globalEdgePoint(D); if (e2) P = e2; else P = { x: C.x + D.x, y: C.y + D.y }; }
         }
         const r = stage.getBoundingClientRect();
         const ps = { x: r.left + cx + P.x * scaleK, y: r.top + cy + P.y * scaleK }, hs = { x: r.left + cx + H.x * scaleK, y: r.top + cy + H.y * scaleK };
@@ -8639,7 +8665,6 @@
         stage.dataset.resize = e.target.classList.contains("align-handle-tr") || e.target.classList.contains("align-handle-bl") ? "nesw" : "nwse";
       } else {
         drag = { kind: "move", x: e.clientX, y: e.clientY, dx: a.dx, dy: a.dy }; stage.classList.add("dragging");
-        if (exp.alignAll && globalPoly) globalMove = { poly: globalPoly.map((P) => ({ x: P.x, y: P.y })), dx: a.dx, dy: a.dy };
       }
       // O cursor do gesto, e não o que a foto grande tinha naquele ponto: girando pela alça com o Select, o cursor
       // virava a mão (era o da área fora da foto); visto na gravação do dono, 2026-11-25
