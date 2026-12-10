@@ -4568,7 +4568,7 @@
       [["← Back", "btn-secondary", () => { al.step = 1; alRender(); }],
        ["Cancel", "btn-secondary", alCancel],
        ["Fire again", "btn-secondary", alFire, { disabled: al.busy || busy || csTest.capturing || !alConnected().length }],
-       ["Review alignment", "btn-primary", () => { al.step = 3; exp.alignSoloOn = false; alRender(); }, { disabled: !allMarked || al.busy || moved, title: !allMarked ? "Every photo needs its three marks first" : moved ? "The cameras moved since these photos. Fire again first." : "" }]]);
+       ["Review alignment", "btn-primary", () => { al.step = 3; exp.alignSoloOn = false; alignScreen.panelScroll = 0; alRender(); }, { disabled: !allMarked || al.busy || moved, title: !allMarked ? "Every photo needs its three marks first" : moved ? "The cameras moved since these photos. Fire again first." : "" }]]);
     if (al.firing) { const n = $("csAlignNote"); if (n) n.textContent = "Taking a photo with each camera"; }
     alFootWarn();
   }
@@ -6777,7 +6777,7 @@
         ui.dialogOverlay.classList.add("hidden");
         expTrack();  // o que estava antes da escolha
         st.crop.ratio = r; cropShare(session, st);
-        exp.active = session.name; if (fromActive !== session.name) exp.photo = 0; exp.aligning = true; exp.alignSoloOn = false;
+        exp.active = session.name; if (fromActive !== session.name) exp.photo = 0; exp.aligning = true; exp.alignSoloOn = false; alignScreen.panelScroll = 0;
         renderExport();
         expTrack();
         const top = history.undo[history.undo.length - 1];
@@ -8938,7 +8938,7 @@
           if (locked) stage.classList.add("locked");
           stage.classList.add("export-preview", "framing-stage");
           // "Align photos" (pedaço 2): abre a tela de alinhamento no lugar do ⤢ (decisão do dono, 2026-11-03, protótipo X1)
-          const alignBtn = button("Align photos", () => { if (needsRatio(session, st)) askRatioForAlign(session, st, rerender); else { exp.aligning = true; exp.alignSoloOn = false; exp.alignAll = false; exp.alignAllAnchor = null; exp.alignCanvasMode = false; rerender(); } },
+          const alignBtn = button("Align photos", () => { if (needsRatio(session, st)) askRatioForAlign(session, st, rerender); else { exp.aligning = true; exp.alignSoloOn = false; alignScreen.panelScroll = 0; exp.alignAll = false; exp.alignAllAnchor = null; exp.alignCanvasMode = false; rerender(); } },
             { icon: "alignPhotos", title: "Align photos: move, resize and rotate each photo over the others", kind: "btn-secondary" });
           alignBtn.classList.add("framing-align-btn");
           if (locked) { alignBtn.disabled = true; alignBtn.classList.add("locked-ctl"); alignBtn.title = FRAMING_LOCKED_WHY; }

@@ -3535,6 +3535,7 @@ def scenario_align_tools(t, name, photos):
         check(t, "align tools: an emptied box goes back to 0 (Size: 100, or the smallest that still covers)", float(v[3]) == 0 and float(v[0]) == 0 and 99.9 <= float(v[2]) < 130, v)
         # Sair do Align photos e entrar de novo: a ferramenta volta a ser a Select
         pick(".align-tool[data-tool=rotate]")
+        t.js("() => { const p = document.querySelector('.align-panel'); p.scrollTop = p.scrollHeight; p.dispatchEvent(new Event('scroll')); }"); time.sleep(0.2)
         t.button("Done aligning"); time.sleep(0.8)
         # Na aba Framing, a mão de arrastar só aparece quando arrastar faz algo (dono, 2026-11-26): foto com alinhamento
         # próprio se move no Align photos, então o cursor é o normal
@@ -3543,6 +3544,8 @@ def scenario_align_tools(t, name, photos):
               (fr.get("cursor") == "default") == ("Drag the photo" not in fr.get("tag", "")) and fr.get("cursor") in ("default", "grab"), fr)
         t.button("Align photos"); time.sleep(0.8)
         t.wait(lambda: t.js("() => !!document.querySelector('.align-stage .align-tools') && !document.querySelector('.align-stage .align-wait')"), 20)
+        time.sleep(0.3)
+        check(t, "align: entering Align photos again, the right column (References, This photo...) starts at the top", t.js("() => document.querySelector('.align-panel').scrollTop") == 0)
         check(t, "align tools: leaving Align photos and coming back picks Select again", t.js("() => document.querySelector('.align-stage').dataset.tool") == "pointer")
         # Caixa de número com o valor selecionado: uma letra não entra e também não apaga o que estava (gravação do dono, 2026-11-26)
         t.page.click(".align-panel .align-ctl input >> nth=2"); time.sleep(0.2)
