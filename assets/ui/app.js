@@ -8075,8 +8075,9 @@
     segPhoto.addEventListener("click", () => { if (exp.alignAll || !sizes[item.file] || alignAnchored(a)) return; const f = anchorFrac(); a.ax = f.x; a.ay = f.y; anchorShow(); layout(); save(); });
     segCanvas.addEventListener("click", () => { if (exp.alignAll || !sizes[item.file] || !alignAnchored(a)) return; exp.alignOneAnchor = canvasFracNow(); delete a.ax; delete a.ay; anchorShow(); layout(); save(); });
     anchorPop.appendChild(anchorSeg);
-    const anchorLab = el("span", "align-anchor-lab", "Canvas"), anchorNote = el("div", "align-anchor-note");
-    { const row = el("div", "align-anchor-row"); row.append(anchorLab, anchorGrid); anchorPop.append(row, anchorNote); }
+    // (sem o nome ao lado da grade, que fica centrada: a chave já diz qual é; pedido do dono, 2026-12-10)
+    const anchorNote = el("div", "align-anchor-note");
+    { const row = el("div", "align-anchor-row centered"); row.append(anchorGrid); anchorPop.append(row, anchorNote); }
     self.appendChild(anchorPop);
     const anchorPopOutside = (e) => { if (!anchorPop.contains(e.target) && !anchorBtn.contains(e.target)) anchorPopSet(false); };
     // (com a caixa aberta o Tab anda só dentro dela; Esc fecha e devolve o foco ao botão; teste do dono, 2026-11-27)
@@ -8145,7 +8146,6 @@
       anchorPop.classList.toggle("ref-photo", photoRef);
       segPhoto.classList.toggle("on", photoRef); segCanvas.classList.toggle("on", !photoRef); segPhoto.disabled = !!exp.alignAll;
       segPhoto.setAttribute("aria-pressed", String(photoRef)); segCanvas.setAttribute("aria-pressed", String(!photoRef));
-      anchorLab.textContent = photoRef ? "Photo" : "Canvas";
       anchorNote.textContent = exp.alignAll ? "All photos: the anchor is a point of the canvas." : photoRef ? "The anchor is a point of the photo and moves with it." : "The anchor stays on this point of the canvas when the photo moves.";
       [...anchorGrid.children].forEach((d) => d.classList.toggle("on", Math.abs(+d.dataset.x - f.x) < 0.004 && Math.abs(+d.dataset.y - f.y) < 0.004));
     };
@@ -8162,13 +8162,24 @@
     // (at: onde a âncora ficou; sx, sy: a linha vertical e a horizontal em que prendeu, se prendeu)
     const snapDraw = (cands, at, sx, sy) => {
       const fr = cands && usefulRect();
+      stage.classList.toggle("snapping", !!fr);  // (as alças dos cantos somem: nos cantos da foto fica só o círculo do ponto)
       if (!fr) { snapSvg.style.display = "none"; snapSvg.innerHTML = ""; return; }
       const X = (v) => cx + v * scaleK, Y = (v) => cy + v * scaleK, n = (v) => v.toFixed(1);
       const line = (cls, x1, y1, x2, y2) => '<line class="' + cls + '" x1="' + n(x1) + '" y1="' + n(y1) + '" x2="' + n(x2) + '" y2="' + n(y2) + '"/>';
       const L = X(fr.x), R = X(fr.x + fr.w), T = Y(fr.y), B = Y(fr.y + fr.h);
       let h = line("snap-mid", (L + R) / 2, T, (L + R) / 2, B) + line("snap-mid", L, (T + B) / 2, R, (T + B) / 2);
-      if (sx != null) h += line("snap-at", X(sx), T, X(sx), B);
-      if (sy != null) h += line("snap-at", L, Y(sy), R, Y(sy));
+      // (as linhas do ponto preso vão até o limite da foto, e nunca menos que o canvas; pedido do dono, 2026-12-10)
+      let x0 = fr.x, x1 = fr.x + fr.w, y0 = fr.y, y1 = fr.y + fr.h;
+      if (!exp.alignAll) {
+        const q = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) => anchorAt(a, { x: u, y: v }));
+        for (let i = 0; i < 4; i++) {
+          const A = q[i], B2 = q[(i + 1) % 4];
+          if (sx != null && (A.x - sx) * (B2.x - sx) <= 0 && A.x !== B2.x) { const y = A.y + (B2.y - A.y) * (sx - A.x) / (B2.x - A.x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+          if (sy != null && (A.y - sy) * (B2.y - sy) <= 0 && A.y !== B2.y) { const x = A.x + (B2.x - A.x) * (sy - A.y) / (B2.y - A.y); x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
+        }
+      }
+      if (sx != null) h += line("snap-at", X(sx), Y(y0), X(sx), Y(y1));
+      if (sy != null) h += line("snap-at", X(x0), Y(sy), X(x1), Y(sy));
       cands.forEach((q) => {
         const on = Math.hypot(q.x - at.x, q.y - at.y) < 0.01, r = q.center ? 6 : 4.5, x = X(q.x), y = Y(q.y), cls = "snap-pt" + (on ? " on" : "");
         h += q.kind === "canvas" ? '<rect class="' + cls + '" x="' + n(x - r) + '" y="' + n(y - r) + '" width="' + r * 2 + '" height="' + r * 2 + '"/>' : '<circle class="' + cls + '" cx="' + n(x) + '" cy="' + n(y) + '" r="' + r + '"/>';

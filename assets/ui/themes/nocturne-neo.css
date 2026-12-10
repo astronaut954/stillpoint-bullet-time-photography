@@ -3171,3 +3171,5 @@ body.cams-reading #cameraList button { opacity: .4; }
 /* A etiqueta da âncora troca de lado para não sair da área visível */
 .align-anchor-mark.tag-left .align-anchor-tag { left: auto; right: 20px; }
 .align-anchor-mark.tag-low .align-anchor-tag { top: 12px; }
+.align-anchor-row.centered { justify-content: center; }
+.align-stage.snapping .align-box:not(.global-box) .align-handle { visibility: hidden; }
