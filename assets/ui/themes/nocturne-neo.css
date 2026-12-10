@@ -3158,3 +3158,16 @@ body.cams-reading #cameraList button { opacity: .4; }
 .align-snap .snap-ring { fill: none; stroke: var(--snap); stroke-width: 1.5; }
 .align-snap .snap-label { fill: #020a04; stroke: var(--snap); stroke-width: 1; }
 .align-snap .snap-text { fill: var(--snap); font: 500 10px var(--noct-font-mono); letter-spacing: 1.4px; }
+/* Caixa da âncora: chave Photo / Canvas, grade que muda de forma (círculo: foto; quadrado: canvas) e a nota (R2) */
+.align-anchor-seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--noct-border-strong); }
+.align-anchor-ref { display: flex; gap: 6px; align-items: center; justify-content: center; padding: 6px 8px; margin: 0; border: 0; border-radius: 0; background: transparent; cursor: pointer; color: var(--noct-text-muted); font: 700 10px var(--noct-font-mono); letter-spacing: .14em; text-transform: uppercase; }
+.align-anchor-ref:hover { color: var(--noct-primary); }
+.align-anchor-ref.on { background: var(--noct-primary); color: var(--noct-on-primary); }
+.align-anchor-ref:disabled { opacity: .35; cursor: default; }
+.align-anchor-ref .ank-shape { display: inline-block; width: 8px; height: 8px; box-sizing: border-box; border: 1.5px solid currentColor; }
+.align-anchor-ref .ank-shape.photo, .align-anchor-pop.ref-photo .align-anchor-dot { border-radius: 50%; }
+.align-anchor-note { font: 400 11px/1.4 var(--noct-font-sans); color: var(--noct-text-muted); padding: 2px 4px; max-width: 210px; white-space: normal; letter-spacing: normal; text-transform: none; }
+.align-block.all-on .align-anchor-ref.on { background: var(--noct-global); }
+/* A etiqueta da âncora troca de lado para não sair da área visível */
+.align-anchor-mark.tag-left .align-anchor-tag { left: auto; right: 20px; }
+.align-anchor-mark.tag-low .align-anchor-tag { top: 12px; }

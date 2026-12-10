@@ -7669,11 +7669,12 @@
       if (alignAnchored(a)) return { x: a.ax, y: a.ay };
       const sz = sizes[item.file]; if (!sz) return { x: 0.5, y: 0.5 };
       const first = rigStep && rigStep.anchorOf ? rigStep.anchorOf(item.file) : null;
-      if (first) return first;
-      // (Export: o ponto da foto que está no centro do canvas)
+      if (first && !exp.alignOneAnchor) return first;
+      // (referência no canvas: o ponto da foto que está no ponto escolhido do canvas; sem escolha, o centro dele.
+      // A âncora fica parada no canvas quando a foto anda; protótipo R2, escolha do dono em 2026-12-10)
       const fr = usefulRect(); if (!fr) return { x: 0.5, y: 0.5 };
-      const rad = a.rot * Math.PI / 180, cs = Math.cos(rad), sn = Math.sin(rad);
-      const wx = (fr.x + fr.w / 2 - a.dx) / a.scale, wy = (fr.y + fr.h / 2 - a.dy) / a.scale;
+      const rad = a.rot * Math.PI / 180, cs = Math.cos(rad), sn = Math.sin(rad), q = exp.alignOneAnchor || { x: 0.5, y: 0.5 };
+      const wx = (fr.x + fr.w * q.x - a.dx) / a.scale, wy = (fr.y + fr.h * q.y - a.dy) / a.scale;
       return { x: Math.max(0, Math.min(1, (wx * cs + wy * sn) / sz.w + 0.5)), y: Math.max(0, Math.min(1, (-wx * sn + wy * cs) / sz.h + 0.5)) };
     };
     // Onde um ponto da foto (frações) fica no canvas com o alinhamento c
@@ -8050,6 +8051,7 @@
       d.title = "Anchor for Size and Rotate: " + ANCHOR_NAMES[i].toLowerCase() + " of the photo"; d.setAttribute("aria-label", d.title);
       d.addEventListener("click", () => {
         if (exp.alignAll) { exp.alignAllAnchor = { x: +d.dataset.x, y: +d.dataset.y }; anchorShow(); layout(); return; }  // (global: os 9 pontos do canvas)
+        if (!alignAnchored(a)) { exp.alignOneAnchor = { x: +d.dataset.x, y: +d.dataset.y }; anchorShow(); layout(); return; }  // (referência no canvas)
         a.ax = +d.dataset.x; a.ay = +d.dataset.y; anchorShow(); layout(); save();
       });
       anchorGrid.appendChild(d);
@@ -8063,16 +8065,18 @@
     anchorBtn.title = "Anchor: the point Size and Rotate act around"; anchorBtn.setAttribute("aria-label", anchorBtn.title); anchorBtn.setAttribute("aria-expanded", "false");
     anchorWrap.appendChild(anchorBtn);
     const anchorPop = el("div", "align-anchor-pop hidden");
-    const anchorItem = (svg, name) => { const b = el("button", "align-fly-item align-anchor-item"); b.type = "button"; b.innerHTML = svg; b.appendChild(el("span", "align-fly-name", name)); anchorPop.appendChild(b); return b; };
-    const anchorHome = anchorItem(CENTER_SVG, "Canvas center");
-    anchorHome.addEventListener("click", () => {
-      const fr = sizes[item.file] ? usefulRect() : null; if (!fr) return;
-      if (exp.alignAll) { exp.alignAllAnchor = null; anchorShow(); layout(); return; }
-      const f = anchorFracAt(fr.x + fr.w / 2, fr.y + fr.h / 2);
-      a.ax = f.x; a.ay = f.y; anchorShow(); layout(); save();
-    });
-    // ("Photo center" saiu a pedido do dono, 2026-11-26: é o quadrado do meio da grade)
-    { const row = el("div", "align-anchor-row"); row.append(el("span", "align-anchor-lab", "Photo"), anchorGrid); anchorPop.appendChild(row); }
+    // Chave Photo / Canvas (protótipo R2): a referência da âncora desta foto. Photo: um ponto da foto, que anda com
+    // ela (guardado no alinhamento). Canvas: um ponto do canvas, onde a âncora fica quando a foto anda. Trocar não
+    // tira a âncora do lugar. Na edição global a referência é sempre o canvas.
+    const canvasFracNow = () => { const fr = usefulRect(), at = anchorAt(a, anchorFrac()); return fr ? { x: (at.x - fr.x) / fr.w, y: (at.y - fr.y) / fr.h } : { x: 0.5, y: 0.5 }; };
+    const anchorSeg = el("div", "align-anchor-seg");
+    const segBtn = (ref, name) => { const b = el("button", "align-anchor-ref"); b.type = "button"; b.dataset.ref = ref; b.innerHTML = '<i class="ank-shape ' + ref + '"></i>'; b.appendChild(document.createTextNode(name)); anchorSeg.appendChild(b); return b; };
+    const segPhoto = segBtn("photo", "Photo"), segCanvas = segBtn("canvas", "Canvas");
+    segPhoto.addEventListener("click", () => { if (exp.alignAll || !sizes[item.file] || alignAnchored(a)) return; const f = anchorFrac(); a.ax = f.x; a.ay = f.y; anchorShow(); layout(); save(); });
+    segCanvas.addEventListener("click", () => { if (exp.alignAll || !sizes[item.file] || !alignAnchored(a)) return; exp.alignOneAnchor = canvasFracNow(); delete a.ax; delete a.ay; anchorShow(); layout(); save(); });
+    anchorPop.appendChild(anchorSeg);
+    const anchorLab = el("span", "align-anchor-lab", "Canvas"), anchorNote = el("div", "align-anchor-note");
+    { const row = el("div", "align-anchor-row"); row.append(anchorLab, anchorGrid); anchorPop.append(row, anchorNote); }
     self.appendChild(anchorPop);
     const anchorPopOutside = (e) => { if (!anchorPop.contains(e.target) && !anchorBtn.contains(e.target)) anchorPopSet(false); };
     // (com a caixa aberta o Tab anda só dentro dela; Esc fecha e devolve o foco ao botão; teste do dono, 2026-11-27)
@@ -8100,7 +8104,7 @@
     // com o mouse em cima ou arrastando)
     { const shape = (cls) => '<rect class="' + cls + ' ank-body" x="-5.5" y="-5.5" width="11" height="11"/><path class="' + cls + '" d="M-12 0h6.5M12 0h-6.5M0 -12v6.5M0 12v-6.5"/>';
       anchorMark.innerHTML = '<svg viewBox="-14 -14 28 28" width="28" height="28" aria-hidden="true">' + shape("ank-out") + shape("ank-line") + '<rect class="ank-core" x="-1.5" y="-1.5" width="3" height="3"/></svg><span class="align-anchor-tag">Anchor</span>'; }
-    anchorMark.title = "Anchor: Size and Rotate act around this point of the photo. Drag it anywhere on the photo; hold " + (navigator.platform.indexOf("Mac") >= 0 ? "⌘" : "Ctrl") + " to see and snap to the 9 points of the canvas and of the photo.";
+    anchorMark.title = "Anchor: Size and Rotate act around this point of the photo. Drag it anywhere on the photo; hold " + (navigator.platform.indexOf("Mac") >= 0 ? "⌘" : "Ctrl") + " to see and snap to the lines of the canvas and the 9 points of the photo.";
     stage.appendChild(anchorMark);
     // O ponto da foto (frações) que está num ponto do canvas
     const anchorFracAt = (wx0, wy0) => {
@@ -8116,7 +8120,7 @@
         return gi === 1 && gj === 1 ? "canvas center" : gi >= 0 && gj >= 0 ? "canvas " + ANCHOR_NAMES[gj * 3 + gi].toLowerCase() : "";
       }
       const f = anchorFrac(), at = anchorAt(a, f), fr = usefulRect();
-      if (fr && Math.hypot(at.x - (fr.x + fr.w / 2), at.y - (fr.y + fr.h / 2)) < 0.75) return "canvas center";
+      if (fr) for (let k = 0; k < 9; k++) if (Math.hypot(at.x - (fr.x + fr.w * (k % 3) / 2), at.y - (fr.y + fr.h * Math.floor(k / 3) / 2)) < 0.75) return k === 4 ? "canvas center" : "canvas " + ANCHOR_NAMES[k].toLowerCase();
       const i = [0, 0.5, 1].findIndex((v) => Math.abs(v - f.x) < 0.004), j = [0, 0.5, 1].findIndex((v) => Math.abs(v - f.y) < 0.004);
       return i >= 0 && j >= 0 ? "photo " + ANCHOR_NAMES[j * 3 + i].toLowerCase() : "";
     };
@@ -8131,10 +8135,18 @@
         // (a cruz do centro do canvas some, só na foto, enquanto a âncora está em cima dela: as duas nem sempre caíam
         // no mesmo pixel; o botão da cruz na barra continua como está; ideia do dono, 2026-11-26)
         cross.classList.toggle("under-anchor", where === "canvas center" && !playing);
-        anchorHome.classList.toggle("on", where === "canvas center"); anchorHome.setAttribute("aria-pressed", where === "canvas center" ? "true" : "false");
+        // (a etiqueta troca de lado para não sair da área visível; pedido do dono, 2026-12-10)
+        { const ax0 = cx + at.x * scaleK, ay0 = cy + at.y * scaleK, tw = text.length * 6.7 + 16;
+          anchorMark.classList.toggle("tag-left", ax0 + 20 + tw > stage.clientWidth - 4); anchorMark.classList.toggle("tag-low", ay0 - 9 < 4); }
     };
     const anchorShow = () => {
-      const f = exp.alignAll ? exp.alignAllAnchor || { x: 0.5, y: 0.5 } : sizes[item.file] ? anchorFrac() : { x: 0.5, y: 0.5 };
+      const photoRef = !exp.alignAll && alignAnchored(a);
+      const f = exp.alignAll ? exp.alignAllAnchor || { x: 0.5, y: 0.5 } : !sizes[item.file] ? { x: 0.5, y: 0.5 } : photoRef ? anchorFrac() : canvasFracNow();
+      anchorPop.classList.toggle("ref-photo", photoRef);
+      segPhoto.classList.toggle("on", photoRef); segCanvas.classList.toggle("on", !photoRef); segPhoto.disabled = !!exp.alignAll;
+      segPhoto.setAttribute("aria-pressed", String(photoRef)); segCanvas.setAttribute("aria-pressed", String(!photoRef));
+      anchorLab.textContent = photoRef ? "Photo" : "Canvas";
+      anchorNote.textContent = exp.alignAll ? "All photos: the anchor is a point of the canvas." : photoRef ? "The anchor is a point of the photo and moves with it." : "The anchor stays on this point of the canvas when the photo moves.";
       [...anchorGrid.children].forEach((d) => d.classList.toggle("on", Math.abs(+d.dataset.x - f.x) < 0.004 && Math.abs(+d.dataset.y - f.y) < 0.004));
     };
     // Pontos onde a âncora prende com a tecla: os 9 do canvas e, no modo de uma foto, os 9 da foto
@@ -8147,23 +8159,20 @@
     };
     const snapSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     snapSvg.setAttribute("class", "align-snap"); snapSvg.style.display = "none"; stage.appendChild(snapSvg);
-    const snapDraw = (cands, hit) => {
+    // (at: onde a âncora ficou; sx, sy: a linha vertical e a horizontal em que prendeu, se prendeu)
+    const snapDraw = (cands, at, sx, sy) => {
       const fr = cands && usefulRect();
       if (!fr) { snapSvg.style.display = "none"; snapSvg.innerHTML = ""; return; }
       const X = (v) => cx + v * scaleK, Y = (v) => cy + v * scaleK, n = (v) => v.toFixed(1);
       const line = (cls, x1, y1, x2, y2) => '<line class="' + cls + '" x1="' + n(x1) + '" y1="' + n(y1) + '" x2="' + n(x2) + '" y2="' + n(y2) + '"/>';
       const L = X(fr.x), R = X(fr.x + fr.w), T = Y(fr.y), B = Y(fr.y + fr.h);
       let h = line("snap-mid", (L + R) / 2, T, (L + R) / 2, B) + line("snap-mid", L, (T + B) / 2, R, (T + B) / 2);
-      if (hit) h += line("snap-at", X(hit.x), T, X(hit.x), B) + line("snap-at", L, Y(hit.y), R, Y(hit.y));
+      if (sx != null) h += line("snap-at", X(sx), T, X(sx), B);
+      if (sy != null) h += line("snap-at", L, Y(sy), R, Y(sy));
       cands.forEach((q) => {
-        const on = q === hit, r = q.center ? 6 : 4.5, x = X(q.x), y = Y(q.y), cls = "snap-pt" + (on ? " on" : "");
+        const on = Math.hypot(q.x - at.x, q.y - at.y) < 0.01, r = q.center ? 6 : 4.5, x = X(q.x), y = Y(q.y), cls = "snap-pt" + (on ? " on" : "");
         h += q.kind === "canvas" ? '<rect class="' + cls + '" x="' + n(x - r) + '" y="' + n(y - r) + '" width="' + r * 2 + '" height="' + r * 2 + '"/>' : '<circle class="' + cls + '" cx="' + n(x) + '" cy="' + n(y) + '" r="' + r + '"/>';
-        if (on) h += '<circle class="snap-ring" cx="' + n(x) + '" cy="' + n(y) + '" r="11"/>';
       });
-      if (hit) {
-        const t = hit.name.toUpperCase(), tw = t.length * 7.2 + 14, x = X(hit.x), y = Y(hit.y), lx = x + 16 + tw > stage.clientWidth ? x - 16 - tw : x + 16;
-        h += '<rect class="snap-label" x="' + n(lx) + '" y="' + n(y + 12) + '" width="' + n(tw) + '" height="20"/><text class="snap-text" x="' + n(lx + 7) + '" y="' + n(y + 26) + '">' + t + '</text>';
-      }
       snapSvg.classList.toggle("global", !!exp.alignAll);
       snapSvg.innerHTML = h; snapSvg.style.display = "";
     };
@@ -8188,16 +8197,24 @@
         // uma foto também os 9 pontos do canvas)
         const key = navigator.platform.indexOf("Mac") >= 0 ? ev.metaKey : ev.ctrlKey;
         lastEv = { clientX: ev.clientX, clientY: ev.clientY };
-        let hit = null; const cands = key ? snapCands() : null;
-        if (cands) {
+        // Prende: num dos 9 pontos da foto (modo de uma foto) ou, por eixo, nas linhas do canvas: as bordas e as do
+        // centro (pedido do dono, 2026-12-10: as linhas tinham saído com o K2, e valem também no modo de uma foto)
+        const cands = key ? snapCands() : null; let hit = null, sx = null, sy = null;
+        const fr0 = usefulRect();
+        if (cands && fr0) {
           const near = 14 / scaleK;
-          cands.forEach((q) => { const d = Math.hypot(mx - q.x, my - q.y) - (q.center ? 0.01 : 0); if (d <= near && (!hit || d < hit.d)) hit = { d, q }; });
-          if (hit) { mx = hit.q.x; my = hit.q.y; }
+          cands.forEach((q) => { if (q.kind !== "photo") return; const d = Math.hypot(mx - q.x, my - q.y); if (d <= near && (!hit || d < hit.d)) hit = { d, q }; });
+          if (hit) { mx = hit.q.x; my = hit.q.y; sx = mx; sy = my; }
+          else [0, 0.5, 1].forEach((v) => { const lx = fr0.x + fr0.w * v, ly = fr0.y + fr0.h * v; if (sx == null && Math.abs(mx - lx) <= near) { mx = lx; sx = lx; } if (sy == null && Math.abs(my - ly) <= near) { my = ly; sy = ly; } });
         }
-        snapDraw(cands, hit && hit.q);
+        snapDraw(cands, { x: mx, y: my }, sx, sy);
         if (exp.alignAll) {  // (global: um ponto do canvas)
-          const fr = usefulRect(); if (!fr) return;
-          exp.alignAllAnchor = { x: Math.max(0, Math.min(1, (mx - fr.x) / fr.w)), y: Math.max(0, Math.min(1, (my - fr.y) / fr.h)) }; anchorShow(); anchorPlace(); return;
+          if (!fr0) return;
+          exp.alignAllAnchor = { x: Math.max(0, Math.min(1, (mx - fr0.x) / fr0.w)), y: Math.max(0, Math.min(1, (my - fr0.y) / fr0.h)) }; anchorShow(); anchorPlace(); return;
+        }
+        if (!alignAnchored(a) && fr0) {  // (referência no canvas: o ponto do canvas, sem sair da foto)
+          const inPhoto = anchorAt(a, anchorFracAt(mx, my));
+          exp.alignOneAnchor = { x: (inPhoto.x - fr0.x) / fr0.w, y: (inPhoto.y - fr0.y) / fr0.h }; anchorShow(); anchorPlace(); return;
         }
         const f = anchorFracAt(mx, my);
         a.ax = f.x; a.ay = f.y;
