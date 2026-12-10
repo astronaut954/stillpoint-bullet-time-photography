@@ -3146,3 +3146,15 @@ body.cams-reading #cameraList button { opacity: .4; }
 /* Edited: ponto âmbar ao lado do título (E2) */
 .align-edited-tag.align-edited-dot { display: inline-block; width: 8px; height: 8px; padding: 0; border: 0; margin: 0 0 0 10px; background: var(--noct-pending); cursor: help; flex: 0 0 auto; }
 .align-edited-tag.align-edited-dot.hidden { display: none; }
+
+/* Âncora com Ctrl (⌘): pontos onde ela prende (quadrado: canvas; círculo: foto), cruz do centro do canvas, linhas e nome
+   do ponto preso (protótipo K2) */
+.align-snap { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: 6; pointer-events: none; overflow: visible; --snap: var(--noct-primary); }
+.align-snap.global { --snap: var(--noct-global); }
+.align-snap .snap-mid { stroke: var(--snap); stroke-width: 1; opacity: .7; }
+.align-snap .snap-at { stroke: var(--noct-pending); stroke-width: 1; opacity: .8; }
+.align-snap .snap-pt { fill: rgba(0, 0, 0, .55); stroke: var(--snap); stroke-width: 1.5; }
+.align-snap .snap-pt.on { fill: var(--snap); }
+.align-snap .snap-ring { fill: none; stroke: var(--snap); stroke-width: 1.5; }
+.align-snap .snap-label { fill: #020a04; stroke: var(--snap); stroke-width: 1; }
+.align-snap .snap-text { fill: var(--snap); font: 500 10px var(--noct-font-mono); letter-spacing: 1.4px; }

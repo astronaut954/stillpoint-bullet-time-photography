@@ -3291,3 +3291,4 @@ Telas: janela principal (e tela cheia), Reorder by photo, Match automatically (p
 - [ ] Edição global: a âncora (na foto e o botão do título) fica laranja.
 - [ ] Edição global + Shift: a âncora vai para o canvas (meio do lado oposto à alça, ou o canto oposto) e todas mudam de tamanho a partir dela.
 - [ ] Edited: ponto âmbar ao lado do título (This photo / All photos), com a explicação na caixa de dica (E2).
+- [ ] Âncora + Ctrl (⌘) (K2): arrastando a âncora com a tecla, aparecem os 9 pontos do canvas (quadrados), os 9 da foto (círculos, só no modo de uma foto), a cruz contínua do centro do canvas e, no ponto preso, duas linhas âmbar e o nome dele.

@@ -8100,7 +8100,7 @@
     // com o mouse em cima ou arrastando)
     { const shape = (cls) => '<rect class="' + cls + ' ank-body" x="-5.5" y="-5.5" width="11" height="11"/><path class="' + cls + '" d="M-12 0h6.5M12 0h-6.5M0 -12v6.5M0 12v-6.5"/>';
       anchorMark.innerHTML = '<svg viewBox="-14 -14 28 28" width="28" height="28" aria-hidden="true">' + shape("ank-out") + shape("ank-line") + '<rect class="ank-core" x="-1.5" y="-1.5" width="3" height="3"/></svg><span class="align-anchor-tag">Anchor</span>'; }
-    anchorMark.title = "Anchor: Size and Rotate act around this point of the photo. Drag it anywhere on the photo; hold " + (navigator.platform.indexOf("Mac") >= 0 ? "⌘" : "Ctrl") + " to snap to the center of the canvas and to the 9 points of the photo.";
+    anchorMark.title = "Anchor: Size and Rotate act around this point of the photo. Drag it anywhere on the photo; hold " + (navigator.platform.indexOf("Mac") >= 0 ? "⌘" : "Ctrl") + " to see and snap to the 9 points of the canvas and of the photo.";
     stage.appendChild(anchorMark);
     // O ponto da foto (frações) que está num ponto do canvas
     const anchorFracAt = (wx0, wy0) => {
@@ -8137,6 +8137,36 @@
       const f = exp.alignAll ? exp.alignAllAnchor || { x: 0.5, y: 0.5 } : sizes[item.file] ? anchorFrac() : { x: 0.5, y: 0.5 };
       [...anchorGrid.children].forEach((d) => d.classList.toggle("on", Math.abs(+d.dataset.x - f.x) < 0.004 && Math.abs(+d.dataset.y - f.y) < 0.004));
     };
+    // Pontos onde a âncora prende com a tecla: os 9 do canvas e, no modo de uma foto, os 9 da foto
+    const snapCands = () => {
+      const fr = usefulRect(), list = [];
+      const nm = (i, what) => (i === 4 ? "Center" : ANCHOR_NAMES[i]) + " of " + what;
+      if (fr) for (let i = 0; i < 9; i++) list.push({ x: fr.x + fr.w * (i % 3) / 2, y: fr.y + fr.h * Math.floor(i / 3) / 2, kind: "canvas", center: i === 4, name: nm(i, "canvas") });
+      if (!exp.alignAll) for (let i = 0; i < 9; i++) { const q = anchorAt(a, { x: (i % 3) / 2, y: Math.floor(i / 3) / 2 }); list.push({ x: q.x, y: q.y, kind: "photo", name: nm(i, "photo") }); }
+      return list;
+    };
+    const snapSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    snapSvg.setAttribute("class", "align-snap"); snapSvg.style.display = "none"; stage.appendChild(snapSvg);
+    const snapDraw = (cands, hit) => {
+      const fr = cands && usefulRect();
+      if (!fr) { snapSvg.style.display = "none"; snapSvg.innerHTML = ""; return; }
+      const X = (v) => cx + v * scaleK, Y = (v) => cy + v * scaleK, n = (v) => v.toFixed(1);
+      const line = (cls, x1, y1, x2, y2) => '<line class="' + cls + '" x1="' + n(x1) + '" y1="' + n(y1) + '" x2="' + n(x2) + '" y2="' + n(y2) + '"/>';
+      const L = X(fr.x), R = X(fr.x + fr.w), T = Y(fr.y), B = Y(fr.y + fr.h);
+      let h = line("snap-mid", (L + R) / 2, T, (L + R) / 2, B) + line("snap-mid", L, (T + B) / 2, R, (T + B) / 2);
+      if (hit) h += line("snap-at", X(hit.x), T, X(hit.x), B) + line("snap-at", L, Y(hit.y), R, Y(hit.y));
+      cands.forEach((q) => {
+        const on = q === hit, r = q.center ? 6 : 4.5, x = X(q.x), y = Y(q.y), cls = "snap-pt" + (on ? " on" : "");
+        h += q.kind === "canvas" ? '<rect class="' + cls + '" x="' + n(x - r) + '" y="' + n(y - r) + '" width="' + r * 2 + '" height="' + r * 2 + '"/>' : '<circle class="' + cls + '" cx="' + n(x) + '" cy="' + n(y) + '" r="' + r + '"/>';
+        if (on) h += '<circle class="snap-ring" cx="' + n(x) + '" cy="' + n(y) + '" r="11"/>';
+      });
+      if (hit) {
+        const t = hit.name.toUpperCase(), tw = t.length * 7.2 + 14, x = X(hit.x), y = Y(hit.y), lx = x + 16 + tw > stage.clientWidth ? x - 16 - tw : x + 16;
+        h += '<rect class="snap-label" x="' + n(lx) + '" y="' + n(y + 12) + '" width="' + n(tw) + '" height="20"/><text class="snap-text" x="' + n(lx + 7) + '" y="' + n(y + 26) + '">' + t + '</text>';
+      }
+      snapSvg.classList.toggle("global", !!exp.alignAll);
+      snapSvg.innerHTML = h; snapSvg.style.display = "";
+    };
     anchorMark.addEventListener("pointerdown", (e) => {
       // (com a barra de espaço apertada o gesto é da vista: a âncora não se mexe; pedido do dono, 2026-11-26)
       if (e.button !== 0 || !sizes[item.file] || exp.spaceDown) return;
@@ -8153,30 +8183,30 @@
         // Ctrl apertado: prende nos atalhos (pedido do dono, 2026-11-26): o centro do canvas, que tem prioridade, e os
         // 9 pontos da foto
         // (a mesma tecla do After Effects: ⌘ no Mac, Ctrl no Windows)
-        if (exp.alignAll) {  // (global: um ponto do canvas; a tecla prende no centro e nos 9 pontos do canvas)
-          const fr = usefulRect(); if (!fr) return;
-          let qx = Math.max(0, Math.min(1, (mx - fr.x) / fr.w)), qy = Math.max(0, Math.min(1, (my - fr.y) / fr.h));
-          if (navigator.platform.indexOf("Mac") >= 0 ? ev.metaKey : ev.ctrlKey) {
-            const near = 14 / scaleK;
-            [0, 0.5, 1].forEach((v) => { if (Math.abs(qx - v) * fr.w <= near) qx = v; if (Math.abs(qy - v) * fr.h <= near) qy = v; });
-          }
-          exp.alignAllAnchor = { x: qx, y: qy }; anchorShow(); anchorPlace(); return;
+        // Com a tecla, aparecem os pontos onde a âncora prende (quadrados: canvas; círculos: foto), a cruz do centro do
+        // canvas e, no ponto preso, duas linhas e o nome dele (protótipo K2, escolha do dono em 2026-12-10; no modo de
+        // uma foto também os 9 pontos do canvas)
+        const key = navigator.platform.indexOf("Mac") >= 0 ? ev.metaKey : ev.ctrlKey;
+        lastEv = { clientX: ev.clientX, clientY: ev.clientY };
+        let hit = null; const cands = key ? snapCands() : null;
+        if (cands) {
+          const near = 14 / scaleK;
+          cands.forEach((q) => { const d = Math.hypot(mx - q.x, my - q.y) - (q.center ? 0.01 : 0); if (d <= near && (!hit || d < hit.d)) hit = { d, q }; });
+          if (hit) { mx = hit.q.x; my = hit.q.y; }
         }
-        if (navigator.platform.indexOf("Mac") >= 0 ? ev.metaKey : ev.ctrlKey) {
-          const near = 14 / scaleK, fr = usefulRect();
-          const cc = fr ? { x: fr.x + fr.w / 2, y: fr.y + fr.h / 2 } : null;
-          if (cc && Math.hypot(mx - cc.x, my - cc.y) <= near) { mx = cc.x; my = cc.y; }
-          else {
-            let best = null;
-            for (let i = 0; i < 9; i++) { const q = anchorAt(a, { x: (i % 3) / 2, y: Math.floor(i / 3) / 2 }), d = Math.hypot(mx - q.x, my - q.y); if (d <= near && (!best || d < best.d)) best = { d, q }; }
-            if (best) { mx = best.q.x; my = best.q.y; }
-          }
+        snapDraw(cands, hit && hit.q);
+        if (exp.alignAll) {  // (global: um ponto do canvas)
+          const fr = usefulRect(); if (!fr) return;
+          exp.alignAllAnchor = { x: Math.max(0, Math.min(1, (mx - fr.x) / fr.w)), y: Math.max(0, Math.min(1, (my - fr.y) / fr.h)) }; anchorShow(); anchorPlace(); return;
         }
         const f = anchorFracAt(mx, my);
         a.ax = f.x; a.ay = f.y;
         anchorShow(); anchorPlace();
       };
-      const end = () => { anchorMark.removeEventListener("pointermove", move); anchorMark.removeEventListener("pointerup", end); anchorMark.removeEventListener("pointercancel", end); anchorMark.classList.remove("dragging"); layout(); if (!exp.alignAll) save(); };
+      let lastEv = null;
+      const keyChange = (ke) => { if (lastEv && (ke.key === "Meta" || ke.key === "Control")) step({ clientX: lastEv.clientX, clientY: lastEv.clientY, metaKey: ke.metaKey, ctrlKey: ke.ctrlKey }); };
+      window.addEventListener("keydown", keyChange, true); window.addEventListener("keyup", keyChange, true);
+      const end = () => { window.removeEventListener("keydown", keyChange, true); window.removeEventListener("keyup", keyChange, true); snapDraw(null); anchorMark.removeEventListener("pointermove", move); anchorMark.removeEventListener("pointerup", end); anchorMark.removeEventListener("pointercancel", end); anchorMark.classList.remove("dragging"); layout(); if (!exp.alignAll) save(); };
       anchorMark.classList.add("dragging");
       anchorMark.addEventListener("pointermove", move); anchorMark.addEventListener("pointerup", end); anchorMark.addEventListener("pointercancel", end);
     });
