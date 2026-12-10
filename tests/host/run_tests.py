@@ -2396,6 +2396,9 @@ def scenario_align_cameras(t, name, photos):
         # Em laranja, a área que todas as fotos cobrem juntas (até onde dá para mexer em todas; pedido do dono, 2026-12-09)
         ga = t.js("() => { const g = document.querySelector('#exportSettings .align-global-area'), p = g && g.querySelector('polygon'), f = document.querySelector('#exportSettings .align-ratio').getBoundingClientRect(); if (!p || getComputedStyle(g).display === 'none') return null; const b = p.getBoundingClientRect(); return [p.getAttribute('points').split(' ').length, b.left <= f.left + 1 && b.right >= f.right - 1 && b.top <= f.top + 1 && b.bottom >= f.bottom - 1]; }")
         check(t, "edit all: the area every photo covers shows in orange, around the canvas", bool(ga) and ga[0] >= 3 and ga[1], ga)
+        # Protótipo A (dono, 2026-12-10): as alças vão para o retângulo em volta da área laranja, em laranja
+        gb = t.js("() => { const b = document.querySelector('#exportSettings .align-box'), p = document.querySelector('#exportSettings .align-global-area polygon').getBoundingClientRect(), r = b.getBoundingClientRect(); return [b.classList.contains('global-box'), Math.abs(r.left - p.left) < 2 && Math.abs(r.right - p.right) < 2 && Math.abs(r.top - p.top) < 2 && Math.abs(r.bottom - p.bottom) < 2, getComputedStyle(b.querySelector('.align-handle')).borderTopColor]; }")
+        check(t, "edit all: the handles and the rotate stem sit on the box around the orange area, in orange", gb[0] and gb[1] and gb[2] != "rgb(0, 255, 65)", gb)
         t.shot("align-global-area")
         # Shift também na edição global: o lado oposto da foto atual fica parado e todas crescem a partir dele (2026-12-09)
         hp = lambda h: t.js("(h) => { const e = document.querySelector('#exportSettings .align-handle-' + h); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, getComputedStyle(e).display]; }", h)

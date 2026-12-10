@@ -8413,7 +8413,7 @@
       }
       return out;
     };
-    let globalPoly = null;  // (a área comum, em pontos do canvas: para o Shift da edição global)
+    let globalPoly = null, globalBox = null;  // (a área comum e o retângulo em volta dela, em pontos do canvas)
     // Ponto da borda da área comum, saindo do centro do canvas na direção v: dentro dela, ampliar todas a partir dele
     // nunca descobre o canvas
     const globalEdgePoint = (v) => {
@@ -8427,6 +8427,7 @@
       return { x: O.x + u.x * lo * 0.999, y: O.y + u.y * lo * 0.999 };
     };
     const globalArea = (frame) => {
+      globalBox = null; box.classList.remove("global-box");
       if (!exp.alignAll || playing) { globalSvg.style.display = "none"; return; }
       let poly = null;
       items.forEach((it, k) => {
@@ -8439,6 +8440,16 @@
       });
       globalPoly = poly && poly.length >= 3 ? poly : null;
       if (!poly || poly.length < 3) { globalSvg.style.display = "none"; return; }
+      // As alças, a haste e o giro vão para o retângulo em volta da área laranja, alinhado ao canvas (protótipo A,
+      // escolha do dono em 2026-12-10)
+      if (!exp.alignCanvasMode) {
+        const xs = poly.map((P) => P.x), ys = poly.map((P) => P.y);
+        globalBox = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+        box.style.display = ""; box.classList.add("global-box");
+        box.style.left = (cx + globalBox.x0 * scaleK) + "px"; box.style.top = (cy + globalBox.y0 * scaleK) + "px";
+        box.style.width = ((globalBox.x1 - globalBox.x0) * scaleK) + "px"; box.style.height = ((globalBox.y1 - globalBox.y0) * scaleK) + "px";
+        box.style.transform = "none"; [...box.children].forEach((hd) => { hd.style.setProperty("--inv", 1); });
+      }
       globalSvg.style.display = "";
       globalSvg.setAttribute("width", stage.clientWidth); globalSvg.setAttribute("height", stage.clientHeight);
       globalSvg.innerHTML = '<polygon points="' + poly.map((P) => (cx + P.x * scaleK).toFixed(1) + "," + (cy + P.y * scaleK).toFixed(1)).join(" ") + '"/>';
@@ -8586,7 +8597,7 @@
         document.body.classList.add("photo-drag");  // a mão fechada continua fora da prévia
         drag = { kind: "pan", x: e.clientX, y: e.clientY, px: view.px, py: view.py }; stage.classList.add("panning"); holdCursor("grabbing"); return; }
       lockStart();
-      const c = centerOnScreen();
+      const c = globalBox ? (() => { const r = stage.getBoundingClientRect(); return { x: r.left + cx + (globalBox.x0 + globalBox.x1) / 2 * scaleK, y: r.top + cy + (globalBox.y0 + globalBox.y1) / 2 * scaleK }; })() : centerOnScreen();
       const byHandle = toolNow === "pointer" || toolNow === "handles";
       if (toolNow === "rotate" || (byHandle && e.target === rotHandle)) {
         // (o gesto é medido a partir do centro da foto como estava no começo, e o giro é aplicado em volta da âncora:
@@ -8599,14 +8610,24 @@
         const h = e.target.dataset.h || "br";
         const fx = h.includes("l") ? 1 : h.includes("r") ? 0 : 0.5, fy = h.includes("t") ? 1 : h.includes("b") ? 0 : 0.5;
         const pinFrac = { x: fx, y: fy };
-        const r = stage.getBoundingClientRect(), P = anchorAt(a, pinFrac), H = anchorAt(a, { x: 1 - fx === 0.5 ? 0.5 : 1 - fx, y: 1 - fy === 0.5 ? 0.5 : 1 - fy });
+        let P = anchorAt(a, pinFrac), H = anchorAt(a, { x: 1 - fx, y: 1 - fy });
+        if (globalBox && globalPoly) {
+          // (edição global: o retângulo da área; o ponto parado é o ponto da área mais encostado no lado ou no canto
+          // oposto, para o lado do retângulo ficar onde está e todas crescerem sem descobrir o canvas)
+          const gb = globalBox, bx = (f) => gb.x0 + (gb.x1 - gb.x0) * f, by = (f) => gb.y0 + (gb.y1 - gb.y0) * f;
+          H = { x: bx(1 - fx), y: by(1 - fy) };
+          const sx = fx === 0.5 ? 0 : fx === 0 ? -1 : 1, sy = fy === 0.5 ? 0 : fy === 0 ? -1 : 1;
+          P = globalPoly.reduce((best, Q) => (sx * Q.x + sy * Q.y > sx * best.x + sy * best.y ? Q : best), globalPoly[0]);
+          if (!sx) P = { x: (gb.x0 + gb.x1) / 2, y: P.y }; else if (!sy) P = { x: P.x, y: (gb.y0 + gb.y1) / 2 };
+          if (!sx || !sy) { const e2 = globalEdgePoint({ x: P.x - (gb.x0 + gb.x1) / 2, y: P.y - (gb.y0 + gb.y1) / 2 }); if (e2) P = e2; }
+        }
+        const r = stage.getBoundingClientRect();
         const ps = { x: r.left + cx + P.x * scaleK, y: r.top + cy + P.y * scaleK }, hs = { x: r.left + cx + H.x * scaleK, y: r.top + cy + H.y * scaleK };
         const len = Math.max(1, Math.hypot(hs.x - ps.x, hs.y - ps.y)), u = { x: (hs.x - ps.x) / len, y: (hs.y - ps.y) / len };
         const proj0 = Math.max(1, (e.clientX - ps.x) * u.x + (e.clientY - ps.y) * u.y);
         // (edição global: o ponto parado fica na borda da área laranja, do lado oposto ao da alça; assim todas crescem
         // sem descobrir o canvas)
-        const gP = exp.alignAll ? globalEdgePoint({ x: P.x - H.x, y: P.y - H.y }) : null;
-        drag = { kind: "scale", scale: a.scale, pinFrac, ps, u, proj0 }; shiftPin = pinFrac; shiftPinCanvas = gP || P; stage.classList.add("resizing", "shift-resizing");
+        drag = { kind: "scale", scale: a.scale, pinFrac, ps, u, proj0 }; shiftPin = pinFrac; shiftPinCanvas = globalBox ? P : null; stage.classList.add("resizing", "shift-resizing");
         stage.dataset.resize = h === "t" || h === "b" ? "ns" : h === "l" || h === "r" ? "ew" : h === "tr" || h === "bl" ? "nesw" : "nwse";
       } else if (toolNow === "scale" || (byHandle && e.target.classList.contains("align-handle"))) {
         drag = { kind: "scale", scale: a.scale, c, dist: Math.max(1, Math.hypot(e.clientX - c.x, e.clientY - c.y)) }; stage.classList.add("resizing");

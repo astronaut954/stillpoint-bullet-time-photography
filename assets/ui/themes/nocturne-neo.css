@@ -3125,3 +3125,10 @@ body.cams-reading #cameraList button { opacity: .4; }
 .settings-group { font: 700 9.5px var(--noct-font-mono); letter-spacing: .18em; text-transform: uppercase; color: var(--noct-text-muted); margin: 14px 0 4px; }
 .settings-group:first-child { margin-top: 0; }
 .settings-panes { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+
+/* Edição global: alças, haste e moldura na cor laranja do modo global, no retângulo em volta da área (protótipo A) */
+.align-box.global-box { outline-color: var(--noct-global); }
+.align-box.global-box .align-handle, .align-box.global-box .align-rot-handle { border-color: var(--noct-global); }
+.align-box.global-box .align-handle:hover, .align-stage.resizing .align-box.global-box .align-handle, .align-box.global-box .align-rot-handle:hover, .align-stage.rotating .align-box.global-box .align-rot-handle { background: var(--noct-global); }
+.align-box.global-box .align-rot-line { background: var(--noct-global); }
+.align-stage.shift-resize .align-box.global-box .align-handle, .align-stage.shift-resizing .align-box.global-box .align-handle { background: var(--noct-global); border-color: #000; }
