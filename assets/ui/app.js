@@ -8414,6 +8414,9 @@
       return out;
     };
     let globalPoly = null, globalBox = null;  // (a área comum e o retângulo em volta dela, em pontos do canvas)
+    // Arrastando (sem mudar tamanho nem giro), a área só anda junto: a mesma forma do começo do gesto, deslocada
+    // (pedido do dono, 2026-12-10: as linhas mudavam de forma enquanto só arrastava)
+    let globalMove = null;
     // Ponto da borda da área comum, saindo do centro do canvas na direção v: dentro dela, ampliar todas a partir dele
     // nunca descobre o canvas
     const globalEdgePoint = (v) => {
@@ -8430,7 +8433,8 @@
       globalBox = null; box.classList.remove("global-box");
       if (!exp.alignAll || playing) { globalSvg.style.display = "none"; return; }
       let poly = null;
-      items.forEach((it, k) => {
+      if (globalMove) poly = globalMove.poly.map((P) => ({ x: P.x + a.dx - globalMove.dx, y: P.y + a.dy - globalMove.dy }));
+      else items.forEach((it, k) => {
         const sz = sizes[it.file]; if (!sz) return;
         const al = k === cur ? a : effectiveAlign(sz, alignOf(st, it.file), frame, st);
         const rad = al.rot * Math.PI / 180, cs = Math.cos(rad), sn = Math.sin(rad), hw = sz.w / 2, hh = sz.h / 2;
@@ -8635,6 +8639,7 @@
         stage.dataset.resize = e.target.classList.contains("align-handle-tr") || e.target.classList.contains("align-handle-bl") ? "nesw" : "nwse";
       } else {
         drag = { kind: "move", x: e.clientX, y: e.clientY, dx: a.dx, dy: a.dy }; stage.classList.add("dragging");
+        if (exp.alignAll && globalPoly) globalMove = { poly: globalPoly.map((P) => ({ x: P.x, y: P.y })), dx: a.dx, dy: a.dy };
       }
       // O cursor do gesto, e não o que a foto grande tinha naquele ponto: girando pela alça com o Select, o cursor
       // virava a mão (era o da área fora da foto); visto na gravação do dono, 2026-11-25
@@ -8675,7 +8680,7 @@
       if (moveRaf) { cancelAnimationFrame(moveRaf); moveRaf = 0; if (moveEv) dragMove(moveEv); }  // a última posição do mouse vale
       const pan = drag.kind === "pan" || drag.kind === "zoom";
       if (drag.kind === "zoom" && !drag.moved && e && e.type === "pointerup") zoomTo(drag.at, drag.zoom * (drag.alt ? 1 / 1.5 : 1.5));
-      drag = null; shiftPin = null; shiftPinCanvas = null; stage.classList.remove("dragging", "resizing", "shift-resizing", "rotating", "panning", "zooming"); document.body.classList.remove("photo-drag", "align-drag");
+      drag = null; shiftPin = null; shiftPinCanvas = null; globalMove = null; stage.classList.remove("dragging", "resizing", "shift-resizing", "rotating", "panning", "zooming"); document.body.classList.remove("photo-drag", "align-drag");
       if (pan) return;  // deslocar a vista não muda a foto
       a.dx = Math.round(a.dx); a.dy = Math.round(a.dy); sync(); layout(); save();
     };

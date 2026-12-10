@@ -2399,6 +2399,16 @@ def scenario_align_cameras(t, name, photos):
         # Protótipo A (dono, 2026-12-10): as alças vão para o retângulo em volta da área laranja, em laranja
         gb = t.js("() => { const b = document.querySelector('#exportSettings .align-box'), p = document.querySelector('#exportSettings .align-global-area polygon').getBoundingClientRect(), r = b.getBoundingClientRect(); return [b.classList.contains('global-box'), Math.abs(r.left - p.left) < 2 && Math.abs(r.right - p.right) < 2 && Math.abs(r.top - p.top) < 2 && Math.abs(r.bottom - p.bottom) < 2, getComputedStyle(b.querySelector('.align-handle')).borderTopColor]; }")
         check(t, "edit all: the handles and the rotate stem sit on the box around the orange area, in orange", gb[0] and gb[1] and gb[2] != "rgb(0, 255, 65)", gb)
+        # Arrastando, a área laranja só anda junto: a mesma forma (pedido do dono, 2026-12-10)
+        shape = lambda: t.js("() => { const pts = document.querySelector('#exportSettings .align-global-area polygon').getAttribute('points').trim().split(/\\s+/).map((q) => q.split(',').map(Number)); const x0 = pts[0][0], y0 = pts[0][1]; return pts.map(([x, y]) => [Math.round(x - x0), Math.round(y - y0)]); }")
+        sb = t.page.locator("#exportSettings .align-stage").bounding_box()
+        t.js("() => document.activeElement && document.activeElement.blur()"); t.page.keyboard.press("m"); time.sleep(0.2)
+        sh0 = shape(); mx0, my0 = sb["x"] + sb["width"] / 2 + 10, sb["y"] + sb["height"] / 2 + 10
+        t.page.mouse.move(mx0, my0); t.page.mouse.down(); shs = []
+        for k in range(1, 6): t.page.mouse.move(mx0 + k * 4, my0 + k * 2); time.sleep(0.1); shs.append(shape())
+        t.page.mouse.up(); time.sleep(0.3)
+        check(t, "edit all: while dragging, the orange area keeps its shape (it only moves along)", all(x == sh0 for x in shs), (sh0, shs[-1]))
+        t.page.keyboard.press("Control+z"); time.sleep(0.4); t.page.keyboard.press("v"); time.sleep(0.2)
         t.shot("align-global-area")
         # Shift também na edição global: o lado oposto da foto atual fica parado e todas crescem a partir dele (2026-12-09)
         hp = lambda h: t.js("(h) => { const e = document.querySelector('#exportSettings .align-handle-' + h); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, getComputedStyle(e).display]; }", h)
