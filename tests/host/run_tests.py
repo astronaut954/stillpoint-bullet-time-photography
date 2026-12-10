@@ -2437,10 +2437,12 @@ def scenario_align_cameras(t, name, photos):
         gsz0 = t.js("() => document.querySelectorAll('#exportSettings .align-panel .align-ctl input')[2].value")
         t.page.mouse.move(gr[0], gr[1]); t.page.mouse.down()
         for k in range(1, 7): t.page.mouse.move(gr[0] + k * 5, gr[1]); time.sleep(0.02)
+        # (a âncora vai para o canvas: o meio do lado esquerdo dele; pedido do dono, 2026-12-10)
+        anc = t.js("() => { const m = document.querySelector('#exportSettings .align-anchor-mark').getBoundingClientRect(), f = document.querySelector('#exportSettings .align-ratio').getBoundingClientRect(); return [Math.round(m.left - f.left), Math.round(m.top - (f.top + f.height / 2))]; }")
         t.page.mouse.up(); time.sleep(0.4)
         gl2 = gleft(); gsz1 = t.js("() => document.querySelectorAll('#exportSettings .align-panel .align-ctl input')[2].value")
         t.page.keyboard.up("Shift"); time.sleep(0.2)
-        check(t, "edit all + Shift: the side handles show; the right handle grows every photo to the right, the left side of the orange area stays", gr[2] != "none" and float(gsz1) > float(gsz0) + 0.3 and abs(gl2 - gl) <= 2.5, (gr, gsz0, gsz1, gl, gl2))
+        check(t, "edit all + Shift: the side handles show; the right handle grows every photo, from an anchor on the left side of the canvas", gr[2] != "none" and float(gsz1) > float(gsz0) + 0.3 and abs(anc[0]) <= 3 and abs(anc[1]) <= 3, (gr, gsz0, gsz1, anc))
         t.page.keyboard.press("Control+z"); time.sleep(0.6)
         # Only current: a foto atual a 100% e as referências escondidas; Q liga e desliga
         t.page.keyboard.press("q"); time.sleep(0.3)

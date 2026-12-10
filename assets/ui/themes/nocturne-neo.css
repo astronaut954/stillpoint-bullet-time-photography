@@ -3142,3 +3142,7 @@ body.cams-reading #cameraList button { opacity: .4; }
 .align-block.all-on .align-anchor-dot:hover { border-color: var(--noct-global); }
 .align-block.all-on .align-anchor-dot.on { background: var(--noct-global); border-color: var(--noct-global); }
 .align-block.all-on .align-anchor-btn.on { background: var(--noct-global); border-color: var(--noct-global); color: var(--noct-on-primary); }
+
+/* Edited: ponto âmbar ao lado do título (E2) */
+.align-edited-tag.align-edited-dot { display: inline-block; width: 8px; height: 8px; padding: 0; border: 0; margin: 0 0 0 10px; background: var(--noct-pending); cursor: help; flex: 0 0 auto; }
+.align-edited-tag.align-edited-dot.hidden { display: none; }

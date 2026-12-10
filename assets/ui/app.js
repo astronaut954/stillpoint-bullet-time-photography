@@ -7664,6 +7664,7 @@
     let shiftPin = null, shiftPinCanvas = null;  // (Shift + alça: o ponto da foto que fica parado durante o gesto; no canvas, para a edição global)
     const anchorFrac = () => {
       if (shiftPin) return shiftPin;
+      if (shiftPinCanvas && exp.alignAll) return anchorFracAt(shiftPinCanvas.x, shiftPinCanvas.y);  // (a âncora mostra o ponto do canvas do Shift)
       if (exp.alignAll && sizes[item.file]) { const P = globalP(); return anchorFracAt(P.x, P.y); }
       if (alignAnchored(a)) return { x: a.ax, y: a.ay };
       const sz = sizes[item.file]; if (!sz) return { x: 0.5, y: 0.5 };
@@ -8032,19 +8033,13 @@
     panel.addEventListener("scroll", () => { alignScreen.panelScroll = panel.scrollTop; });
     if (keepPanel) { panel.scrollTop = keepPanel; requestAnimationFrame(() => { panel.scrollTop = keepPanel; }); }
 
-    // (a etiqueta "Edited", com moldura; o T3, "· edited" no título, foi desfeito a pedido do dono em 2026-11-26)
-    const rigTag = el("span", "align-edited-tag hidden", "Edited");
-    self.querySelector("h3").insertBefore(rigTag, self.querySelector("h3 .align-cur"));
-    // Sem espaço na linha do título, a etiqueta desce para uma linha só dela (E1 só quando aperta; dono, 2026-12-10)
-    const tagHome = rigTag.nextSibling, tagRow = el("div", "align-edited-row");
-    const fitTag = () => {
-      const h = self.querySelector("h3"); if (!h) return;
-      if (rigTag.parentNode !== h) h.insertBefore(rigTag, tagHome && tagHome.parentNode === h ? tagHome : null);
-      tagRow.remove();
-      if (rigTag.classList.contains("hidden")) return;
-      if (h.scrollWidth > h.clientWidth + 1) { h.after(tagRow); tagRow.appendChild(rigTag); }
-    };
-    if (window.ResizeObserver) new ResizeObserver(() => fitTag()).observe(self);
+    // "Edited": um ponto âmbar colado ao título, com a explicação na caixa de dica (protótipo E2, escolha do dono em
+    // 2026-12-10; antes, a etiqueta com moldura apertava o título)
+    const rigTag = el("span", "align-edited-tag align-edited-dot hidden");
+    rigTag.dataset.itip = "Edited: the values differ from the rig alignment. The changed boxes show the rig value beside them.";
+    rigTag.setAttribute("aria-label", "Edited");
+    { const h = self.querySelector("h3"); h.insertBefore(rigTag, h.firstChild ? h.firstChild.nextSibling : null); }
+    const fitTag = () => {};
     // Âncora (protótipo AN2 aprovado, 2026-11-26): a grade de 9 pontos da foto no título do painel, como atalho, e o
     // losango "Anchor" na foto, que se arrasta para qualquer ponto dela
     const anchorWrap = el("span", "align-anchor");
@@ -8641,15 +8636,18 @@
         const fx = h.includes("l") ? 1 : h.includes("r") ? 0 : 0.5, fy = h.includes("t") ? 1 : h.includes("b") ? 0 : 0.5;
         const pinFrac = { x: fx, y: fy };
         let P = anchorAt(a, pinFrac), H = anchorAt(a, { x: 1 - fx, y: 1 - fy });
-        if (globalBox && globalPoly) {
-          // (edição global: o retângulo da área; o ponto parado é o ponto da área mais encostado no lado ou no canto
-          // oposto, para o lado do retângulo ficar onde está e todas crescerem sem descobrir o canvas)
+        if (globalBox) {
+          // (edição global: a âncora vai para o canvas, no lado ou no canto oposto ao da alça, e todas crescem ou
+          // diminuem a partir dela; a alça fica no retângulo da área; pedido do dono, 2026-12-10)
           const gb = globalBox, bx = (f) => gb.x0 + (gb.x1 - gb.x0) * f, by = (f) => gb.y0 + (gb.y1 - gb.y0) * f;
           H = gbWorld(bx(1 - fx), by(1 - fy));
-          const sx = fx === 0.5 ? 0 : fx === 0 ? -1 : 1, sy = fy === 0.5 ? 0 : fy === 0 ? -1 : 1;
-          const lc = (Q) => ({ x: Q.x * gb.cs + Q.y * gb.sn, y: -Q.x * gb.sn + Q.y * gb.cs });
-          P = globalPoly.reduce((best, Q) => { const lq = lc(Q), lb = lc(best); return sx * lq.x + sy * lq.y > sx * lb.x + sy * lb.y ? Q : best; }, globalPoly[0]);
-          if (!sx || !sy) { const C = gbWorld((gb.x0 + gb.x1) / 2, (gb.y0 + gb.y1) / 2), lp = lc(P), D = !sx ? gbWorld(0, lp.y - (gb.y0 + gb.y1) / 2) : gbWorld(lp.x - (gb.x0 + gb.x1) / 2, 0); const e2 = globalEdgePoint(D); if (e2) P = e2; else P = { x: C.x + D.x, y: C.y + D.y }; }
+          const fr = usefulRect(), C = gbWorld((gb.x0 + gb.x1) / 2, (gb.y0 + gb.y1) / 2), Q = gbWorld(bx(fx), by(fy));
+          const D = { x: Q.x - C.x, y: Q.y - C.y };
+          if (fr) {
+            const O = { x: fr.x + fr.w / 2, y: fr.y + fr.h / 2 };
+            if (fx !== 0.5 && fy !== 0.5) P = { x: D.x < 0 ? fr.x : fr.x + fr.w, y: D.y < 0 ? fr.y : fr.y + fr.h };  // (canto: o canto do canvas)
+            else { const tx = Math.abs(D.x) > 1e-9 ? (fr.w / 2) / Math.abs(D.x) : Infinity, ty = Math.abs(D.y) > 1e-9 ? (fr.h / 2) / Math.abs(D.y) : Infinity, tt = Math.min(tx, ty); P = { x: O.x + D.x * tt, y: O.y + D.y * tt }; }
+          }
         }
         const r = stage.getBoundingClientRect();
         const ps = { x: r.left + cx + P.x * scaleK, y: r.top + cy + P.y * scaleK }, hs = { x: r.left + cx + H.x * scaleK, y: r.top + cy + H.y * scaleK };
@@ -8657,7 +8655,7 @@
         const proj0 = Math.max(1, (e.clientX - ps.x) * u.x + (e.clientY - ps.y) * u.y);
         // (edição global: o ponto parado fica na borda da área laranja, do lado oposto ao da alça; assim todas crescem
         // sem descobrir o canvas)
-        drag = { kind: "scale", scale: a.scale, pinFrac, ps, u, proj0 }; shiftPin = pinFrac; shiftPinCanvas = globalBox ? P : null; stage.classList.add("resizing", "shift-resizing");
+        drag = { kind: "scale", scale: a.scale, pinFrac, ps, u, proj0 }; shiftPin = globalBox ? null : pinFrac; shiftPinCanvas = globalBox ? P : null; stage.classList.add("resizing", "shift-resizing");
         stage.dataset.resize = h === "t" || h === "b" ? "ns" : h === "l" || h === "r" ? "ew" : h === "tr" || h === "bl" ? "nesw" : "nwse";
       } else if (toolNow === "scale" || (byHandle && e.target.classList.contains("align-handle"))) {
         drag = { kind: "scale", scale: a.scale, c, dist: Math.max(1, Math.hypot(e.clientX - c.x, e.clientY - c.y)) }; stage.classList.add("resizing");

@@ -3289,3 +3289,5 @@ Telas: janela principal (e tela cheia), Reorder by photo, Match automatically (p
 - [ ] Edição global: girando, o retângulo das alças gira junto e a área tracejada não muda de forma (só cresce se todas precisarem crescer); ⌘Z volta o retângulo.
 - [ ] Etiqueta EDITED: na linha do título quando cabe; sem espaço, desce para uma linha só dela.
 - [ ] Edição global: a âncora (na foto e o botão do título) fica laranja.
+- [ ] Edição global + Shift: a âncora vai para o canvas (meio do lado oposto à alça, ou o canto oposto) e todas mudam de tamanho a partir dela.
+- [ ] Edited: ponto âmbar ao lado do título (This photo / All photos), com a explicação na caixa de dica (E2).
