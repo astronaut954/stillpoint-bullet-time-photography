@@ -11628,7 +11628,7 @@
     const check = () => {
       rupd.name = input.value.trim();
       // (o nome do perfil que está sendo atualizado é o Overwrite: diz isso em vez de "já existe"; pedido do dono, 2026-12-05)
-      const problem = rupd.name.toLowerCase() === rupd.from.toLowerCase() ? "That is the profile you are updating. To replace it, use Overwrite \u201c" + rupd.from + "\u201d." : rigProfNameProblem(rupd.name);
+      const problem = rupd.name.toLowerCase() === rupd.from.toLowerCase() ? "That is the profile you are updating. To replace it, use Replace \u201c" + rupd.from + "\u201d." : rigProfNameProblem(rupd.name);
       err.textContent = problem; err.classList.toggle("hidden", !problem);
       const go = $("rigUpdFoot").querySelector(".btn-primary");
       if (go) go.disabled = !!problem;
@@ -11636,7 +11636,7 @@
     };
     input.addEventListener("input", check);
     input.addEventListener("keydown", (e) => { if (e.key === "Enter" && check()) { e.preventDefault(); rigUpdDo("new"); } });
-    rigUpdFoot([["Cancel", "", rigUpdCancel], ["Back", "", () => { rupd.step = 1; rigUpdRender(); }], "|", ["Overwrite “" + rupd.from + "”", "", () => rigUpdDo("overwrite")], ["Save as new", "btn-primary", () => { if (check()) rigUpdDo("new"); }]]);
+    rigUpdFoot([["Cancel", "", rigUpdCancel], ["Back", "", () => { rupd.step = 1; rigUpdRender(); }], "|", ["Replace “" + rupd.from + "”", "", () => rigUpdDo("overwrite")], ["Save as new profile", "btn-primary", () => { if (check()) rigUpdDo("new"); }]]);
     check();
     if (!rupd.noFocus) setTimeout(() => { input.focus(); input.select(); }, 0);
   }
@@ -11700,15 +11700,23 @@
     right.appendChild(el("span", "project-menu-label", d.current ? 'In "' + d.current + '"' + (d.unsaved ? " · unsaved changes" : "") : "No profile in use"));
     if (!d.current) right.appendChild(el("p", "rig-prof-empty", "Choose a profile on the left to load it, or make a new one."));
     else {
+      // Duas situações (protótipos M1 e M2, dono 2026-12-11): com as mesmas câmeras do perfil, cada parte que mudou
+      // tem o seu "Save changes"; com câmeras diferentes, o caminho é um só, "Update profile…" no rodapé, e a ordem
+      // deixa de ser gravada por fora (gravar a ordem sem rever as câmeras é o que fazia perfil errado)
+      let differ = false;
+      try { differ = !!(rigMissingNow().length || rigNewNow().length); } catch (e) {}
       d.parts.forEach((p) => {
         const row = el("div", "rig-prof-part " + p.status);
         const text = el("div", "rig-prof-part-text");
-        text.append(el("b", "", RIG_PARTS[p.key]), el("span", "", p.status === "none" ? "not in this profile" : (p.status === "changed" ? "not saved · last saved " : "saved ") + p.savedAt));
+        const orderWaits = differ && p.key === "order" && p.status !== "none";
+        const line = el("span", "", p.status === "none" ? "not in this profile" : (p.status === "changed" && !orderWaits ? "changed · last saved " : "saved ") + p.savedAt);
+        if (orderWaits) { line.appendChild(document.createTextNode(" · ")); line.appendChild(el("span", "rig-prof-other", "other cameras connected")); }
+        text.append(el("b", "", RIG_PARTS[p.key]), line);
         const acts = el("div", "rig-prof-part-acts");
         const act = (label, op, cls, col) => { const x = el("button", "rig-prof-act" + (cls ? " " + cls : ""), label); x.dataset.col = col; x.dataset.key = p.key; x.addEventListener("click", () => rigProfPart(op, p.key)); return x; };
         // (Overwrite só quando há o que sobrescrever: a parte mudou no projeto; retorno do dono, 2026-11-28)
-        if (p.status === "none") { const sv = act("Save", "save", "", "4"); sv.disabled = !p.exists; acts.appendChild(sv); }
-        else { if (p.status === "changed") acts.appendChild(act("Overwrite", "save", "changed", "3")); acts.appendChild(act("Remove", "remove", "", "4")); }
+        if (p.status === "none") { const sv = act("Save", "save", "", "4"); sv.disabled = !p.exists || (differ && p.key === "order"); acts.appendChild(sv); }
+        else { if (p.status === "changed" && !orderWaits) acts.appendChild(act("Save changes", "save", "changed", "3")); acts.appendChild(act("Remove", "remove", "", "4")); }
         row.append(text, acts);
         right.appendChild(row);
       });
@@ -11724,7 +11732,7 @@
         if (miss.length) t.appendChild(el("span", "eq-miss", "−" + miss.length));
         if (miss.length && fresh.length) t.appendChild(document.createTextNode(" "));
         if (fresh.length) t.appendChild(el("span", "eq-new", "+" + fresh.length));
-        const go = el("button", "rig-prof-act", "Update to these cameras…");
+        const go = el("button", "rig-prof-act primary", "Update profile…");
         go.setAttribute("role", "menuitem"); go.dataset.col = "5"; go.dataset.key = "update";
         go.disabled = !cameras.some((c) => c.connected);
         go.addEventListener("click", () => { closeMenu(); $("rigProfileBtn").setAttribute("aria-expanded", "false"); rigUpdOpen(); });

@@ -3905,8 +3905,8 @@ def scenario_rig_update(t, name, photos):
         t.dialog_click("Cancel"); time.sleep(0.4)
         t.page.click("#rigProfileBtn"); time.sleep(0.6)
         bar = t.js("() => { const f = document.querySelector('.rig-prof-upd'); return f ? f.textContent : ''; }")
-        check(t, "update profile: with other cameras connected, the Rig profile menu ends with 'Update to these cameras…' and the −N +M (N3)",
-              "−2" in bar and "+35" in bar and bar.endswith("Update to these cameras…"), bar)
+        check(t, "update profile: with other cameras connected, the Rig profile menu ends with 'Update profile…' and the −N +M (N3)",
+              "−2" in bar and "+35" in bar and bar.endswith("Update profile…"), bar)
         t.js("() => document.querySelector('.rig-prof-upd .rig-prof-act').click()"); time.sleep(0.4)
         check(t, "... it opens step 1 with the steps at the top right, the two cards with pictures (P1), and Cancel, Skip, Find by photo",
               step() == 0 and [b[0] for b in foot()] == ["Cancel", "Skip", "Find by photo"] and not t.js("() => !!document.querySelector('.rig-profile-menu')")
@@ -3952,13 +3952,13 @@ def scenario_rig_update(t, name, photos):
               "Leave the profile=1" in s1 and "Cameras=61" in s1 and "Leave the profile=2" in s2 and "Cameras=60" in s2 and "Without alignment=35" in s2, (s1, s2))
         name_in = t.js("() => document.getElementById('rigUpdName').value")
         t.page.fill("#rigUpdName", "Test Rig"); time.sleep(0.2)
-        err = t.js("() => [document.querySelector('.pu-err').textContent, [...document.querySelectorAll('#rigUpdFoot button')].find(b => b.textContent === 'Save as new').disabled]")
+        err = t.js("() => [document.querySelector('.pu-err').textContent, [...document.querySelectorAll('#rigUpdFoot button')].find(b => b.textContent === 'Save as new profile').disabled]")
         check(t, "... the new profile is the suggestion ('Test Rig 2'); the name of the profile being updated points to Overwrite",
-              name_in == "Test Rig 2" and err == ["That is the profile you are updating. To replace it, use Overwrite \u201cTest Rig\u201d.", True], (name_in, err))
+              name_in == "Test Rig 2" and err == ["That is the profile you are updating. To replace it, use Replace \u201cTest Rig\u201d.", True], (name_in, err))
         check(t, "... the window keeps its full height (it does not change with the filter)",
               abs(t.js("() => document.querySelector('.pu-sheet').getBoundingClientRect().height") - t.js("() => innerHeight * 0.86")) < 2)
         t.page.fill("#rigUpdName", "Test Rig 2"); time.sleep(0.2)
-        press("Save as new")
+        press("Save as new profile")
         t.wait(lambda: t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), 10)
         time.sleep(3)
         d = api("list")
@@ -4049,7 +4049,7 @@ def scenario_rig_update(t, name, photos):
         t.js("() => document.getElementById('orderSave').click()")
         t.wait(lambda: step() == 1 and not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), 20)
         press("Next"); time.sleep(0.3)
-        press("Overwrite “Test Rig”")
+        press("Replace “Test Rig”")
         t.wait(lambda: t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), 10)
         time.sleep(3)
         d = api("list")
@@ -4131,7 +4131,7 @@ def scenario_rig_profile(t, name, photos):
     menu = t.js("() => { const m = document.querySelector('.rig-profile-menu'), r = m.getBoundingClientRect(); return { items: [...m.querySelectorAll('.rig-prof-item')].map(i => i.textContent + (i.parentElement.classList.contains('on') ? '*' : '')), parts: [...m.querySelectorAll('.rig-prof-part')].map(p => p.className.replace('rig-prof-part ', '') + ':' + p.querySelector('b').textContent + ':' + [...p.querySelectorAll('.rig-prof-act')].map(b => b.textContent + (b.disabled ? '(off)' : '')).join('/')), fits: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, cols: getComputedStyle(m).gridTemplateColumns.split(' ').length }; }")
     t.shot("rig-profile-menu")
     check(t, "... the menu has the profiles on the left and the three parts of the profile in use on the right, each with its own buttons ('Overwrite' only on a part that changed)",
-          len(menu["items"]) == 1 and re.match(r"^Test rig\d+ cameras · in use\*$", menu["items"][0]) and menu["parts"] == ["saved:Camera order:Remove", "changed:Camera settings:Overwrite/Remove", "none:Camera alignment:Save(off)"]
+          len(menu["items"]) == 1 and re.match(r"^Test rig\d+ cameras · in use\*$", menu["items"][0]) and menu["parts"] == ["saved:Camera order:Remove", "changed:Camera settings:Save changes/Remove", "none:Camera alignment:Save(off)"]
           and menu["fits"] and menu["cols"] == 2, menu)
     t.js("() => document.querySelector('.rig-profile-menu .rig-prof-part.changed .rig-prof-act').click()")
     t.wait(lambda: part(api("list"), "settings")["status"] == "saved", 5)
