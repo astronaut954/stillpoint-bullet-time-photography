@@ -4998,7 +4998,9 @@
       if (flow) { if (names.join("|") !== prev.join("|")) window.setOrder(...names); } else applyCameraOrder(names, "Camera order from photos");
       log("Camera order updated from photos", "ok");
     }
-    if (order.capturing) { window.cancelOrderPhotos(); log("Reorder by photo cancelled: the cameras stopped", "tech"); }
+    // (o aviso de "cancelado" das câmeras chega depois de a janela fechar: fica marcado que ele é deste Reorder by
+    // photo, senão o Activity dizia "Bullet time cancelled"; bug do dono, 2026-12-11)
+    if (order.capturing) { order.cancelPending = performance.now(); window.cancelOrderPhotos(); log("Reorder by photo cancelled: the cameras stopped", "tech"); }
     // Aberto pelo Update profile: as fotos ficam para quando a pessoa voltar ao passo 1 (Take new photos tira outras;
     // pedido do dono, 2026-12-05); somem quando outra atualização ou o Reorder by photo começa
     const keep = order.keep && !order.capturing && orderGallery.items.some((i) => i.file);
@@ -10466,6 +10468,7 @@
   // Foto de uma câmera só pedida pela janela Guided aim (Fire again de lá): nada disto aparece na janela principal
   // (o clarão, a linha de andamento, "Bullet time complete"); o clarão vai para a janela Guided aim
   const oneShot = () => !!al.firingOne;
+  const orderCancelPending = () => !!order.cancelPending && performance.now() - order.cancelPending < 120000 && !(busy && busyAction === "shoot");
   const captureGallery = () => (csTest.capturing ? csGallery : orderGallery);
 
   const handlers = {
@@ -10633,10 +10636,11 @@
       });
       close.before(b);
     },
-    sessionInterrupted() { if (!orderCapture() && !oneShot()) log("The session stopped before the end.", "error"); },
+    sessionInterrupted() { if (!orderCapture() && !oneShot() && !orderCancelPending()) log("The session stopped before the end.", "error"); },
     sessionCompleted() {},
     sequenceCancelled() {
       ui.countdownOverlay.classList.add("hidden");
+      if (orderCancelPending()) { order.cancelPending = 0; return; }  // (Reorder by photo fechado com Cancel: o aviso chegou depois)
       if (orderCapture() || oneShot() || (busy && busyAction === "orderPhotos")) return;  // (Reorder by photo fechado com Cancel)
       shootCancelled = true;
       log("Bullet time cancelled", "warn", "Photos that already arrived stay in the session.");

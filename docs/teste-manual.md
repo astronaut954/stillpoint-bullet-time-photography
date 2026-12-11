@@ -3307,3 +3307,4 @@ Telas: janela principal (e tela cheia), Reorder by photo, Match automatically (p
 - (2026-12-10) Miniaturas da tela de alinhar: não selecionadas com contorno fino tracejado; a selecionada com contorno cheio e mais grosso e o número preenchido (verde na edição de uma foto, laranja em Edit all).
 - (2026-12-11) Chave pequena Photo / Canvas ao lado do ícone da âncora (círculo = foto, quadrado = canvas). Com Ctrl (⌘), prender num ponto da foto passa a referência para Photo; num ponto do canvas, para Canvas.
 - (2026-12-11) Chave da âncora: círculo em cima do quadrado, pequenos, colados no ícone. Miniaturas: tracejado só em Edit all (laranja); fora dele, só a selecionada com contorno verde grosso.
+- (2026-12-11) Cancelar o Reorder by photo: o Activity não diz "Bullet time cancelled". Chave da âncora: formas centradas nas duas casas, dentro da altura do ícone.
