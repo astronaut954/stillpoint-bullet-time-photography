@@ -5486,7 +5486,15 @@
     document.addEventListener("keydown", (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.key.length !== 1 || !alignEditOn() || !exp.alignToolKey || isText(e.target)) return;
       if (!$("dialogOverlay").classList.contains("hidden")) return;
-      if (exp.alignToolKey(e.key.toLowerCase())) { e.preventDefault(); e.stopImmediatePropagation(); showCursor(); }
+      if (exp.alignToolKey(e.key.toLowerCase())) { e.preventDefault(); e.stopImmediatePropagation(); showCursor(); if (e.key.toLowerCase() === "q") soloKeyAt = performance.now(); }
+    }, true);
+    // Q segurado: o Only current vale só enquanto a tecla está apertada (soltar desliga); um toque rápido continua
+    // ligando e desligando (pedido do dono, 2026-12-10)
+    let soloKeyAt = 0;
+    document.addEventListener("keyup", (e) => {
+      if (!soloKeyAt || (e.key || "").toLowerCase() !== "q") return;
+      const held = performance.now() - soloKeyAt; soloKeyAt = 0;
+      if (held > 350 && exp.alignSoloOn && exp.alignSolo && alignEditOn()) exp.alignSolo();
     }, true);
     // ⌘0 (Ctrl+0 no Windows): a vista volta ao centro e a 100%
     document.addEventListener("keydown", (e) => {
@@ -7578,7 +7586,10 @@
     const solo = document.createElement("button"); solo.type = "button"; solo.className = "align-solo"; solo.setAttribute("role", "switch");
     solo.innerHTML = '<span class="align-solo-track"><span class="align-solo-knob"></span></span><span class="align-solo-text">Only current</span>';
     solo.dataset.itip = "Shows only the current photo, at 100%, and hides Previous and Next. Turn it off to see them again (Q).";
-    const paintSolo = () => { solo.setAttribute("aria-checked", String(!!exp.alignSoloOn)); solo.classList.toggle("on", !!exp.alignSoloOn); if (refs) refs.classList.toggle("solo-on", !!exp.alignSoloOn); };
+    const paintSolo = () => { solo.setAttribute("aria-checked", String(!!exp.alignSoloOn)); solo.classList.toggle("on", !!exp.alignSoloOn); if (refs) refs.classList.toggle("solo-on", !!exp.alignSoloOn);
+      // (com Only current ligado nenhuma barra muda nada: todas desligadas, a da Current photo também; dono, 2026-12-10)
+      allSliders.forEach((q) => { q.input.disabled = q.off || !!exp.alignSoloOn; }); };
+    const allSliders = [];
     const toggleSolo = () => { exp.alignSoloOn = !exp.alignSoloOn; paintSolo(); layout(); };
     solo.addEventListener("click", toggleSolo);
     exp.alignSolo = toggleSolo;
@@ -7623,7 +7634,8 @@
         } else alignPrefs.op[key] = v;
       });
       sl.input.title = isCur ? "Opacity of the current photo only" : "Opacity of this reference only";
-      sl.input.disabled = off;
+      sl.input.disabled = off || !!exp.alignSoloOn;
+      allSliders.push({ input: sl.input, off });
       if (!isCur) refSliders[key] = sl;
       r.append(head, sl.row);
       refs.appendChild(r);
@@ -8170,7 +8182,9 @@
       let h = line("snap-mid", (L + R) / 2, T, (L + R) / 2, B) + line("snap-mid", L, (T + B) / 2, R, (T + B) / 2);
       // (as linhas do ponto preso vão até o limite da foto, e nunca menos que o canvas; pedido do dono, 2026-12-10)
       let x0 = fr.x, x1 = fr.x + fr.w, y0 = fr.y, y1 = fr.y + fr.h;
-      if (!exp.alignAll) {
+      // (com a âncora dentro do canvas as linhas ficam nele; só fora dele vão até o limite da foto; dono, 2026-12-10)
+      const inCanvas = at.x >= fr.x - 0.01 && at.x <= fr.x + fr.w + 0.01 && at.y >= fr.y - 0.01 && at.y <= fr.y + fr.h + 0.01;
+      if (!exp.alignAll && !inCanvas) {
         const q = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) => anchorAt(a, { x: u, y: v }));
         for (let i = 0; i < 4; i++) {
           const A = q[i], B2 = q[(i + 1) % 4];

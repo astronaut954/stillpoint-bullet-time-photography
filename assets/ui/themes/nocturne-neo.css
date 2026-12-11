@@ -3173,3 +3173,12 @@ body.cams-reading #cameraList button { opacity: .4; }
 .align-anchor-mark.tag-low .align-anchor-tag { top: 12px; }
 .align-anchor-row.centered { justify-content: center; }
 .align-stage.snapping .align-box:not(.global-box) .align-handle { visibility: hidden; }
+
+/* Haste de girar: a linha e a bolinha encolhem juntas com o tamanho da foto, a bolinha sempre na ponta e no meio da linha
+   (antes a bolinha se soltava da linha ao ampliar; dono, 2026-12-10) */
+.align-rot-line { margin-left: -0.5px; transform: scale(var(--inv, 1)); transform-origin: bottom center; }
+.align-rot-handle { margin: -6px 0 0 -6px; transform: translateY(calc(-32px * var(--inv, 1))) scale(var(--inv, 1)); }
+/* Caixa da âncora menos larga */
+.align-anchor-pop { min-width: 0; }
+.align-anchor-pop .align-anchor-ref { padding: 6px 10px; }
+.align-anchor-pop .align-anchor-note { max-width: 150px; }

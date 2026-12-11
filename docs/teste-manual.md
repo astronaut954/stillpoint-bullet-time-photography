@@ -3294,3 +3294,7 @@ Telas: janela principal (e tela cheia), Reorder by photo, Match automatically (p
 - [ ] Âncora + Ctrl (⌘) (K2): arrastando a âncora com a tecla, aparecem os 9 pontos do canvas (quadrados), os 9 da foto (círculos, só no modo de uma foto), a cruz contínua do centro do canvas e, no ponto preso, duas linhas âmbar e o nome dele.
 - [ ] Caixa da âncora (R2): chave Photo / Canvas; Canvas: a âncora fica no ponto do canvas quando a foto anda; Photo: anda com a foto; trocar não tira a âncora do lugar; a grade muda de forma (círculos / quadrados).
 - [ ] Âncora + Ctrl (⌘): sem o anel em volta; prende nas linhas do canvas (bordas e centro), também no modo de uma foto; uma etiqueta só (a verde), com o lugar quando está num ponto, e ela troca de lado para não sair da área visível.
+- [ ] Q segurado: Only current só enquanto a tecla está apertada; toque rápido liga e desliga. Com ele ligado, todas as barras das References ficam desligadas.
+- [ ] Haste de girar: com a foto ampliada, a bolinha fica na ponta e no meio da linha.
+- [ ] Âncora + Ctrl (⌘): com a âncora dentro do canvas, as linhas âmbar ficam no canvas; fora dele, vão até o limite da foto.
+- [ ] Caixa da âncora menos larga.
