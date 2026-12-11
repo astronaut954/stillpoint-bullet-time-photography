@@ -3298,3 +3298,9 @@ Telas: janela principal (e tela cheia), Reorder by photo, Match automatically (p
 - [ ] Haste de girar: com a foto ampliada, a bolinha fica na ponta e no meio da linha.
 - [ ] Âncora + Ctrl (⌘): com a âncora dentro do canvas, as linhas âmbar ficam no canvas; fora dele, vão até o limite da foto.
 - [ ] Caixa da âncora menos larga.
+
+- (2026-12-10) Edição global: a âncora com o mouse em cima e a etiqueta dela ficam laranja.
+- (2026-12-10) Arrastar a foto com Ctrl (⌘) apertado: perto do centro do canvas, o centro da foto prende nele (na edição global, o centro da foto selecionada).
+- (2026-12-10) Edição global: depois de as fotos encostarem num limite, reduzir ainda funciona para os lados em que sobra espaço (com Shift e com âncora).
+- (2026-12-10) Only current já ligado: segurar Q mantém ligado e soltar desliga; toque rápido continua ligando e desligando. Ligado, as três linhas de References ficam apagadas (Current photo também).
+- (2026-12-10) Âncora com Ctrl (⌘): as linhas do canvas só prendem com o mouse dentro do canvas.

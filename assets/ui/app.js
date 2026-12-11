@@ -5494,7 +5494,8 @@
     document.addEventListener("keyup", (e) => {
       if (!soloKeyAt || (e.key || "").toLowerCase() !== "q") return;
       const held = performance.now() - soloKeyAt; soloKeyAt = 0;
-      if (held > 350 && exp.alignSoloOn && exp.alignSolo && alignEditOn()) exp.alignSolo();
+      // (segurou: desliga ao soltar, estivesse ligado antes ou não; toque rápido: desliga só se já estava ligado)
+      if ((held > 350 || exp.alignSoloWas) && exp.alignSoloOn && exp.alignSolo && alignEditOn()) exp.alignSolo();
     }, true);
     // ⌘0 (Ctrl+0 no Windows): a vista volta ao centro e a 100%
     document.addEventListener("keydown", (e) => {
@@ -6815,6 +6816,17 @@
   }
   // A foto (w×h, com o seu tamanho e giro, centrada em dx,dy) cobre inteiro o retângulo reto r? Conferência exata
   // pelos quatro cantos de r levados ao espaço da foto (a mesma conta do programa, Export::Covers)
+  // O quanto falta para a foto cobrir o retângulo, em pixels do canvas (0 = cobre)
+  function photoGap(w, h, a, r) {
+    const rad = a.rot * Math.PI / 180, cs = Math.cos(rad), sn = Math.sin(rad);
+    let gap = 0;
+    [[r.x, r.y], [r.x + r.w, r.y], [r.x, r.y + r.h], [r.x + r.w, r.y + r.h]].forEach(([px, py]) => {
+      const x = px - a.dx, y = py - a.dy;
+      const ux = (x * cs + y * sn) / a.scale, uy = (-x * sn + y * cs) / a.scale;
+      gap = Math.max(gap, (Math.abs(ux) - w / 2) * a.scale, (Math.abs(uy) - h / 2) * a.scale);
+    });
+    return gap;
+  }
   function photoCovers(w, h, a, r) {
     const rad = a.rot * Math.PI / 180, cs = Math.cos(rad), sn = Math.sin(rad), eps = 0.01;
     return [[r.x, r.y], [r.x + r.w, r.y], [r.x, r.y + r.h], [r.x + r.w, r.y + r.h]].every(([px, py]) => {
@@ -7499,7 +7511,7 @@
     };
     paintTools(true);
     exp.alignToolKey = (letter) => {
-      if (letter === "q" && exp.alignSolo && !playing) { exp.alignSolo(); return true; }  // (Only current)
+      if (letter === "q" && exp.alignSolo && !playing) { exp.alignSoloWas = !!exp.alignSoloOn; if (!exp.alignSoloOn) exp.alignSolo(); return true; }  // (Only current: a tecla liga; soltar decide)
       const t = TOOLS.find((x) => x[3] === letter); if (!t) return false; pickTool(t[0]); return true;
     };
     // Fileira de miniaturas, com um ponto da cor da referência
@@ -7737,7 +7749,11 @@
         return Object.assign({}, al, { dx: P.x + kt * (x * cs - y * sn) + d.mx * t, dy: P.y + kt * (x * sn + y * cs) + d.my * t, scale, rot: Math.round((al.rot + th) * 1000) / 1000,
           base: Math.abs(ku - 1) > 1e-12 ? Math.max(0.05, Math.min(20, al.scale * ku)) : (al.base > 0 ? al.base : al.scale) });
       };
-      const coversAll = (t, g) => members.every((m) => photoCovers(m.sz.w, m.sz.h, moved(m.al, t, g), fr));
+      // Uma foto que já começa com uma sobra mínima para fora do canvas (arredondamento de um gesto anterior que parou
+      // no limite) não pode travar tudo: a mudança vale se não piorar essa sobra (bug do dono, 2026-12-10: reduzir
+      // travava com espaço sobrando nos outros lados)
+      members.forEach((m) => { m.gap0 = Math.min(2, Math.max(0, photoGap(m.sz.w, m.sz.h, m.al, fr))); });
+      const coversAll = (t, g) => members.every((m) => { const al = moved(m.al, t, g); return photoCovers(m.sz.w, m.sz.h, al, fr) || photoGap(m.sz.w, m.sz.h, al, fr) <= m.gap0 + 1e-6; });
       // (o quanto ampliar todas para a mudança caber: 1 = nada; só ao girar; null = não cabe)
       const fit = (t) => {
         if (coversAll(t, 1)) return 1;
@@ -8230,7 +8246,8 @@
           const near = 14 / scaleK;
           cands.forEach((q) => { if (q.kind !== "photo") return; const d = Math.hypot(mx - q.x, my - q.y); if (d <= near && (!hit || d < hit.d)) hit = { d, q }; });
           if (hit) { mx = hit.q.x; my = hit.q.y; sx = mx; sy = my; }
-          else [0, 0.5, 1].forEach((v) => { const lx = fr0.x + fr0.w * v, ly = fr0.y + fr0.h * v; if (sx == null && Math.abs(mx - lx) <= near) { mx = lx; sx = lx; } if (sy == null && Math.abs(my - ly) <= near) { my = ly; sy = ly; } });
+          // (as linhas do canvas só prendem com o mouse dentro dele: fora, nada prende nelas; dono, 2026-12-10)
+          else if (mx >= fr0.x - near && mx <= fr0.x + fr0.w + near && my >= fr0.y - near && my <= fr0.y + fr0.h + near) [0, 0.5, 1].forEach((v) => { const lx = fr0.x + fr0.w * v, ly = fr0.y + fr0.h * v; if (sx == null && Math.abs(mx - lx) <= near) { mx = lx; sx = lx; } if (sy == null && Math.abs(my - ly) <= near) { my = ly; sy = ly; } });
         }
         snapDraw(cands, { x: mx, y: my }, sx, sy);
         if (exp.alignAll) {  // (global: um ponto do canvas)
@@ -8713,7 +8730,7 @@
           // diminuem a partir dela; a alça fica no retângulo da área; pedido do dono, 2026-12-10)
           const gb = globalBox, bx = (f) => gb.x0 + (gb.x1 - gb.x0) * f, by = (f) => gb.y0 + (gb.y1 - gb.y0) * f;
           H = gbWorld(bx(1 - fx), by(1 - fy));
-          const fr = usefulRect(), C = gbWorld((gb.x0 + gb.x1) / 2, (gb.y0 + gb.y1) / 2), Q = gbWorld(bx(fx), by(fy));
+          const fr = lockRect || usefulRect(), C = gbWorld((gb.x0 + gb.x1) / 2, (gb.y0 + gb.y1) / 2), Q = gbWorld(bx(fx), by(fy));
           const D = { x: Q.x - C.x, y: Q.y - C.y };
           if (fr) {
             const O = { x: fr.x + fr.w / 2, y: fr.y + fr.h / 2 };
@@ -8756,7 +8773,13 @@
       }
       const c = drag.c || centerOnScreen();
       if (drag.kind === "move") {
-        const tx = drag.dx + (e.clientX - drag.x) / scaleK, ty = drag.dy + (e.clientY - drag.y) / scaleK;
+        let tx = drag.dx + (e.clientX - drag.x) / scaleK, ty = drag.dy + (e.clientY - drag.y) / scaleK;
+        // Ctrl (⌘) apertado: perto do centro do canvas, o centro da foto prende nele, por eixo (na edição global, o
+        // centro da foto selecionada; pedido do dono, 2026-12-10)
+        if (navigator.platform.indexOf("Mac") >= 0 ? e.metaKey : e.ctrlKey) {
+          const fr = usefulRect(), near = 14 / scaleK;
+          if (fr) { const ccx = fr.x + fr.w / 2, ccy = fr.y + fr.h / 2; if (Math.abs(tx - ccx) <= near) tx = ccx; if (Math.abs(ty - ccy) <= near) ty = ccy; }
+        }
         tryApply((cand) => { cand.dx = tx; cand.dy = ty; });
         // Encostou no limite: o gesto passa a contar a partir daqui. Voltando o mouse, a foto já volta junto, sem a
         // pessoa ter de refazer o caminho até o ponto em que ela parou (pedido do dono, 2026-11-26)

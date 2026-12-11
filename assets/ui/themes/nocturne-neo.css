@@ -3182,3 +3182,9 @@ body.cams-reading #cameraList button { opacity: .4; }
 .align-anchor-pop { min-width: 0; }
 .align-anchor-pop .align-anchor-ref { padding: 6px 10px; }
 .align-anchor-pop .align-anchor-note { max-width: 150px; }
+
+/* Only current ligado: as três linhas das References apagadas, a da Current photo também */
+.align-block.solo-on .align-ref { opacity: .4; }
+/* Edição global: a âncora com o mouse em cima (ou arrastando) e a etiqueta dela também em laranja */
+.align-stage.all-on .align-anchor-mark:hover .ank-line.ank-body, .align-stage.all-on .align-anchor-mark.dragging .ank-line.ank-body { fill: var(--noct-global); }
+.align-stage.all-on .align-anchor-tag { background: var(--noct-global); border-color: var(--noct-global); }
