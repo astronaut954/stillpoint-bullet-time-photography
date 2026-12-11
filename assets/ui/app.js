@@ -5495,7 +5495,9 @@
       if (!soloKeyAt || (e.key || "").toLowerCase() !== "q") return;
       const held = performance.now() - soloKeyAt; soloKeyAt = 0;
       // (segurou: desliga ao soltar, estivesse ligado antes ou não; toque rápido: desliga só se já estava ligado)
-      if ((held > 350 || exp.alignSoloWas) && exp.alignSoloOn && exp.alignSolo && alignEditOn()) exp.alignSolo();
+      // (segurou: a tecla só inverteu enquanto estava apertada; ao soltar volta ao estado de antes, ligado ou desligado;
+      // dono, 2026-12-10)
+      if (held > 350 && exp.alignSolo && alignEditOn()) exp.alignSolo();
     }, true);
     // ⌘0 (Ctrl+0 no Windows): a vista volta ao centro e a 100%
     document.addEventListener("keydown", (e) => {
@@ -7511,7 +7513,7 @@
     };
     paintTools(true);
     exp.alignToolKey = (letter) => {
-      if (letter === "q" && exp.alignSolo && !playing) { exp.alignSoloWas = !!exp.alignSoloOn; if (!exp.alignSoloOn) exp.alignSolo(); return true; }  // (Only current: a tecla liga; soltar decide)
+      if (letter === "q" && exp.alignSolo && !playing) { exp.alignSolo(); return true; }  // (Only current: a tecla inverte; segurada, soltar volta ao que estava)
       const t = TOOLS.find((x) => x[3] === letter); if (!t) return false; pickTool(t[0]); return true;
     };
     // Fileira de miniaturas, com um ponto da cor da referência

@@ -3188,3 +3188,9 @@ body.cams-reading #cameraList button { opacity: .4; }
 /* Edição global: a âncora com o mouse em cima (ou arrastando) e a etiqueta dela também em laranja */
 .align-stage.all-on .align-anchor-mark:hover .ank-line.ank-body, .align-stage.all-on .align-anchor-mark.dragging .ank-line.ank-body { fill: var(--noct-global); }
 .align-stage.all-on .align-anchor-tag { background: var(--noct-global); border-color: var(--noct-global); }
+
+/* Edição global: todas as miniaturas em laranja tracejado; a selecionada com contorno cheio, mais grosso, e o número
+   dela em laranja (sem isso não dava para saber qual estava selecionada; dono, 2026-12-10) */
+.export-strip.all-on > li { outline: 1px dashed var(--noct-global); outline-offset: -1px; }
+.export-strip.all-on > li.selected { outline: 3px solid var(--noct-global); outline-offset: -3px; border-color: var(--noct-global); box-shadow: none; }
+.export-strip.all-on > li.selected .frame-badge { background: var(--noct-global); border-color: var(--noct-global); color: var(--noct-on-primary); }
