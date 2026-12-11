@@ -4530,6 +4530,35 @@ def scenario_resolution(t, name, photos):
         t.env["STILLPOINT_FAKE_CAMERAS"] = "4"
         t.restart_app()
         t.dismiss()
+    # Regra global das explicações com lista (A + B1, dono 2026-12-11): acima de seis itens a caixa mostra o resumo e a
+    # lista inteira abre no clique, com rolagem; até seis, o texto de sempre
+    t.js("""() => {
+      document.querySelectorAll('#ltTest').forEach((e) => e.remove());
+      const c = document.createElement('span'); c.id = 'ltTest'; c.className = 'al-chip al-uneven'; c.textContent = '40 cameras enlarged';
+      c.style.cssText = 'position:fixed;left:300px;top:200px;z-index:9000';
+      document.body.appendChild(c);
+      const items = []; for (let n = 1; n <= 40; n++) items.push({ order: n, value: [44, 39, 36, 34, 31, 27, 26][n % 7] });
+      window.stillpointListTip(c, { title: '40 cameras enlarged', unit: '%', explain: 'Why it matters.', items, short: 'short text' });
+    }""")
+    bx = t.js("() => { const r = document.getElementById('ltTest').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }")
+    t.page.mouse.move(bx[0], bx[1]); time.sleep(0.5)
+    tipA = t.js("() => { const b = document.querySelector('.itip:not(.hidden)'); if (!b) return null; const r = b.getBoundingClientRect(); return { head: b.querySelector('.list-tip-head').textContent, groups: b.querySelectorAll('.list-tip-groups .v').length, more: /and 1 more/.test(b.textContent), click: /Click to see the list\\./.test(b.textContent), w: Math.round(r.width), h: Math.round(r.height) }; }")
+    check(t, "list tip: over six items the box shows the summary (how many, the range, six groups, 'and 1 more', 'Click to see the list.') at its usual width",
+          bool(tipA) and tipA["head"] == "40 cameras enlarged, from 26% to 44%" and tipA["groups"] == 6 and tipA["more"] and tipA["click"] and tipA["w"] <= 322 and tipA["h"] < 420, tipA)
+    t.page.mouse.click(bx[0], bx[1]); time.sleep(0.5)
+    popA = t.js("() => { const b = document.querySelector('.list-pop'); if (!b) return null; const l = b.querySelector('.list-pop-list'), r = b.getBoundingClientRect(); return { rows: l.children.length, first: l.children[0].textContent, scroll: l.scrollHeight > l.clientHeight + 10, inside: r.top >= 0 && r.bottom <= Math.min(innerHeight, document.getElementById('log').getBoundingClientRect().top) && r.right <= innerWidth, tip: !!document.querySelector('.itip:not(.hidden)'), on: document.getElementById('ltTest').classList.contains('pop-open') }; }")
+    check(t, "list tip: a click opens the whole list under the tag, largest first, with a scroll, inside the window; the explanation is not on top of it",
+          bool(popA) and popA["rows"] == 40 and popA["first"].startswith("Camera 07") and popA["first"].endswith("44%") and popA["scroll"] and popA["inside"] and not popA["tip"] and popA["on"], popA)
+    t.js("() => document.querySelectorAll('.list-pop-seg button')[1].click()"); time.sleep(0.3)
+    byCam = t.js("() => document.querySelector('.list-pop-list').children[0].textContent")
+    t.page.keyboard.press("Escape"); time.sleep(0.4)
+    gone = t.js("() => [!!document.querySelector('.list-pop'), document.getElementById('ltTest').classList.contains('pop-open')]")
+    check(t, "list tip: By camera sorts by camera; Escape closes the list", byCam.startswith("Camera 01") and gone == [False, False], (byCam, gone))
+    t.js("() => { const c = document.getElementById('ltTest'); window.stillpointListTip(c, { title: '3 cameras enlarged', unit: '%', explain: 'x', items: [{ order: 1, value: 30 }, { order: 2, value: 31 }, { order: 3, value: 32 }], short: 'short text' }); }")
+    small = t.js("() => { const c = document.getElementById('ltTest'); c.click(); return [c.dataset.itip, !!document.querySelector('.list-pop'), c.classList.contains('has-list')]; }")
+    check(t, "list tip: up to six items the box keeps the plain text and nothing opens on a click", small == ["short text", False, False], small)
+    t.js("() => document.querySelectorAll('#ltTest').forEach((e) => e.remove())")
+    t.page.mouse.move(5, 5)
 
 def scenario_align_marks(t, name, photos):
     line("\n== 20. Automatic alignment: the three marks and the recipe (calculation only, no window yet)")

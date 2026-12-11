@@ -3226,3 +3226,28 @@ body.cams-reading #cameraList button { opacity: .4; }
 .al-photo.thumb-loading::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, rgba(var(--noct-primary-rgb, 80, 255, 80), .16) 50%, transparent 80%); transform: translateX(-100%); animation: thumb-loading 1.3s ease-in-out infinite; }
 .al-photo.thumb-loading::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(var(--noct-primary-rgb, 80, 255, 80), .5); transform-origin: left; animation: thumb-loading-bar 1.3s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .al-photo.thumb-loading::after, .al-photo.thumb-loading::before { animation: none; } }
+
+/* Explicação com resumo de lista (A) e a lista que abre no clique (B1); dono, 2026-12-11 */
+.itip .list-tip-head { color: var(--noct-text); }
+.itip .list-tip-groups { display: grid; grid-template-columns: auto 1fr; column-gap: 14px; margin: 6px 0 8px; }
+.itip .list-tip-groups .v { color: var(--noct-pending, #f0a020); }
+.itip .list-tip-explain { margin-top: 8px; }
+.al-chip.has-list { cursor: pointer; }
+.al-chip.pop-open { background: var(--noct-pending, #f0a020); color: #000; border-color: var(--noct-pending, #f0a020); }
+.list-pop { position: fixed; z-index: 97; width: 400px; max-width: calc(100vw - 16px); box-sizing: border-box; background: var(--noct-surface); border: 1px solid var(--noct-border-strong);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .55); font: 12px/1.9 var(--noct-font-mono); color: var(--noct-text-muted); }
+.list-pop-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--noct-border-strong); }
+.list-pop-title { font: 700 10px var(--noct-font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--noct-text); }
+.list-pop-seg { display: inline-grid; grid-template-columns: auto auto; border: 1px solid var(--noct-border-strong); flex: none; }
+.list-pop-seg button { margin: 0; padding: 5px 9px; border: 0; border-radius: 0; background: transparent; color: var(--noct-text-muted); font: 700 10px var(--noct-font-mono); letter-spacing: .12em; text-transform: uppercase; cursor: pointer; }
+.list-pop-seg button.on { background: var(--noct-primary); color: var(--noct-on-primary); }
+.list-pop-list { max-height: 390px; overflow-y: auto; }
+.list-pop-row { display: grid; grid-template-columns: 92px 1fr 44px; align-items: center; gap: 10px; width: 100%; height: 26px; margin: 0; padding: 0 14px; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--noct-border);
+  border-radius: 0; background: transparent; font: inherit; color: inherit; text-align: left; }
+button.list-pop-row { cursor: pointer; }
+button.list-pop-row:hover, .list-pop-row.on { background: rgba(var(--noct-primary-rgb, 80, 255, 80), .10); }
+.list-pop-row .name { color: var(--noct-text); }
+.list-pop-row .bar { position: relative; height: 6px; background: var(--noct-surface-inner); }
+.list-pop-row .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--noct-pending, #f0a020); }
+.list-pop-row .val { text-align: right; color: var(--noct-pending, #f0a020); }
+.list-pop-foot { padding: 9px 14px; border-top: 1px solid var(--noct-border-strong); line-height: 1.6; }

@@ -2577,10 +2577,11 @@
   // Número da câmera na sessão ("02"), a partir do grupo "02_T7_1"
   function groupNumber(g) { return g.replace(/_.*$/, ""); }
   // "Cameras 02 and 04 shot 16:9; the others 3:2." (três proporções: "Camera 02 shot 16:9, camera 04 shot 4:3; the others 3:2.")
-  function ratioText(info) {
+  // (full: a lista inteira, só para os detalhes técnicos do Activity; na tela, os primeiros e "and N more")
+  function ratioText(info, full) {
     const parts = info.present.filter((r) => r !== info.common).map((r) => {
       const cams = Object.keys(info.byGroup).filter((g) => info.byGroup[g] === r).map(groupNumber).sort();
-      const who = cams.length === 1 ? cams[0] : cams.slice(0, -1).join(", ") + " and " + cams[cams.length - 1];
+      const who = cams.length === 1 ? cams[0] : !full && cams.length > LIST_TIP_MAX ? fewOf(cams) : cams.slice(0, -1).join(", ") + " and " + cams[cams.length - 1];
       return { plural: cams.length > 1, text: who + " shot " + r };
     });
     const list = parts.map((p, i) => (i === 0 ? (p.plural ? "Cameras " : "Camera ") : (p.plural ? "cameras " : "camera ")) + p.text).join(", ");
@@ -2859,11 +2860,12 @@
     if (!t || t === itipOn) return;
     hideItip();
     const text = t.dataset.itip || t.getAttribute("title") || "";
-    if (!text) return;
+    if (!text || t.classList.contains("pop-open")) return;  // (com a lista aberta embaixo dele, a explicação não aparece por cima)
     itipOn = t;
     // Sem a legenda do sistema (ex.: o nome da câmera na miniatura) por cima da caixa
     for (let n = t; n && n.nodeType === 1; n = n.parentElement) if (n.hasAttribute("title")) { itipTitles.push([n, n.getAttribute("title")]); n.removeAttribute("title"); }
     itip.textContent = text;
+    if (typeof t.itipBuild === "function") { itip.textContent = ""; itip.appendChild(t.itipBuild()); }  // (explicação com resumo de lista)
     itip.classList.remove("hidden");
     const r = t.getBoundingClientRect();
     itip.style.width = ""; itip.style.left = "0px"; itip.style.top = "0px";
@@ -5940,6 +5942,90 @@
       box.style.left = x + "px"; box.style.top = Math.max(m, y) + "px";
     }
   }
+  // REGRA GLOBAL (dono, 2026-12-11; protótipos A + B1): uma caixa de explicação nunca carrega uma lista longa. Acima
+  // de LIST_TIP_MAX itens ela mostra só o resumo (quantos, de quanto a quanto, por grupo) e "Click to see the list.";
+  // a lista inteira abre com um clique, embaixo do próprio elemento, com rolagem.
+  const LIST_TIP_MAX = 6;
+  // (lista curta de nomes dentro de um texto: os primeiros e "and N more")
+  function fewOf(list, max) {
+    max = max || LIST_TIP_MAX;
+    const shown = list.length > max ? list.slice(0, max - 1) : list.slice(), rest = list.length - shown.length;
+    if (rest) return shown.join(", ") + " and " + rest + " more";
+    return shown.length <= 1 ? shown.join("") : shown.slice(0, -1).join(", ") + " and " + shown[shown.length - 1];
+  }
+  let listPop = null;
+  function closeListPop() { if (!listPop) return; listPop.box.remove(); listPop.chip.classList.remove("pop-open"); listPop = null; }
+  // o: { title, items: [{ order, value }], unit, explain, short } · short: o texto simples (leitor de tela, lista curta)
+  function listTip(chip, o) {
+    const items = o.items, unit = o.unit || "";
+    chip.itipBuild = null; chip.onclick = null; chip.classList.remove("has-list");
+    chip.dataset.itip = o.short;
+    if (items.length <= LIST_TIP_MAX) return;
+    const vals = [...new Set(items.map((x) => x.value))].sort((a, b) => b - a);
+    const head = o.title + (vals.length > 1 ? ", from " + vals[vals.length - 1] + unit + " to " + vals[0] + unit : "");
+    chip.dataset.itip = head + ". Click to see the list. " + o.explain;
+    chip.classList.add("has-list");
+    chip.itipBuild = () => {
+      const f = document.createDocumentFragment();
+      f.appendChild(el("div", "list-tip-head", head));
+      const g = el("div", "list-tip-groups");
+      vals.slice(0, LIST_TIP_MAX).forEach((v) => { const of = items.filter((x) => x.value === v); g.append(el("span", "v", v + unit), el("span", "", of.length === 1 ? "Camera " + pad(of[0].order) : of.length + " cameras")); });
+      f.appendChild(g);
+      if (vals.length > LIST_TIP_MAX) f.appendChild(el("div", "", "and " + (vals.length - LIST_TIP_MAX) + " more"));
+      f.appendChild(el("div", "list-tip-head", "Click to see the list."));
+      f.appendChild(el("div", "list-tip-explain", o.explain));
+      return f;
+    };
+    chip.onclick = (e) => {
+      e.stopPropagation();
+      if (listPop && listPop.chip === chip) { closeListPop(); return; }
+      closeListPop(); hideItip();
+      const box = el("div", "list-pop");
+      const top = el("div", "list-pop-top"); top.appendChild(el("span", "list-pop-title", o.title));
+      let by = "amount";
+      const seg = el("span", "list-pop-seg"), bA = el("button", "", "By amount"), bC = el("button", "", "By camera"); bA.type = bC.type = "button"; seg.append(bA, bC); top.appendChild(seg);
+      const list = el("div", "list-pop-list"), max = Math.max(50, ...items.map((x) => x.value));
+      // (levar à foto: a miniatura da câmera na fileira da tela, se houver)
+      const scope = chip.closest(".overlay") || document;
+      const thumbOf = (order) => [...scope.querySelectorAll(".export-strip > li")].find((li) => { const b = li.querySelector(".frame-badge"); return b && b.textContent.trim() === pad(order) && li.getClientRects().length; });
+      const canGo = items.some((x) => thumbOf(x.order));
+      const fill = () => {
+        bA.classList.toggle("on", by === "amount"); bC.classList.toggle("on", by === "camera");
+        list.innerHTML = "";
+        items.slice().sort((a, b) => (by === "amount" ? b.value - a.value || a.order - b.order : a.order - b.order)).forEach((x) => {
+          const r = el(canGo ? "button" : "div", "list-pop-row"); if (canGo) r.type = "button";
+          const bar = el("span", "bar"), fillBar = el("i"); fillBar.style.width = Math.round(x.value / max * 100) + "%"; bar.appendChild(fillBar);
+          r.append(el("span", "name", "Camera " + pad(x.order)), bar, el("span", "val", x.value + unit));
+          if (canGo) r.addEventListener("click", () => { const li = thumbOf(x.order); if (!li) return; li.click(); li.scrollIntoView({ block: "nearest", inline: "center" }); list.querySelectorAll(".on").forEach((y) => y.classList.remove("on")); r.classList.add("on"); });
+          list.appendChild(r);
+        });
+      };
+      bA.addEventListener("click", () => { by = "amount"; fill(); list.scrollTop = 0; });
+      bC.addEventListener("click", () => { by = "camera"; fill(); list.scrollTop = 0; });
+      fill();
+      box.append(top, list);
+      if (canGo) box.appendChild(el("div", "list-pop-foot", "Click a camera to go to its photo."));
+      box.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+      box.addEventListener("click", (ev) => ev.stopPropagation());
+      document.body.appendChild(box);
+      chip.classList.add("pop-open");
+      listPop = { box, chip };
+      // Embaixo do elemento, dentro da janela e acima da barra do Activity (a lista encolhe para caber)
+      const r = chip.getBoundingClientRect(), bar = document.getElementById("log"), W = window.innerWidth;
+      const H = Math.min(window.innerHeight, bar && bar.getClientRects().length && bar.getBoundingClientRect().top > 200 ? bar.getBoundingClientRect().top : window.innerHeight);
+      box.style.left = Math.max(8, Math.min(W - box.offsetWidth - 8, r.left - 120)) + "px";
+      box.style.top = (r.bottom + 8) + "px";
+      // (sem espaço embaixo e com mais espaço em cima: abre para cima do elemento)
+      const full = box.offsetHeight, below = H - 8 - (r.bottom + 8), above = r.top - 8 - 8;
+      if (full > below && above > below) { const h = Math.min(full, above); list.style.maxHeight = Math.max(104, list.offsetHeight - (full - h)) + "px"; box.style.top = (r.top - 8 - box.offsetHeight) + "px"; }
+      else if (full > below) list.style.maxHeight = Math.max(104, list.offsetHeight - (full - below)) + "px";
+    };
+  }
+  window.stillpointListTip = listTip;  // (para os testes automáticos: as sessões de teste têm poucas câmeras)
+  document.addEventListener("pointerdown", (e) => { if (listPop && !listPop.box.contains(e.target) && !listPop.chip.contains(e.target)) closeListPop(); }, true);
+  window.addEventListener("keydown", (e) => { if (e.key === "Escape" && listPop) { closeListPop(); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  window.addEventListener("resize", closeListPop);
+  setInterval(() => { if (listPop && !listPop.chip.isConnected) closeListPop(); }, 400);
   function makeTip(text) {
     const tip = el("span", "info-tip float", "?");
     tip.tabIndex = 0;
@@ -7113,8 +7199,10 @@
       if (!list.length) return false;
       const top = Math.max(...list.map((x) => x.pct));
       t.textContent = list.length === 1 ? "Camera " + pad(list[0].order) + " enlarged " + top + "%" : list.length + " cameras enlarged";
-      t.dataset.itip = list.map((x) => "Camera " + pad(x.order) + ": enlarged " + x.pct + "%").join(" · ") + ". This counts everything that makes a photo bigger: matching a camera of lower resolution, the alignment and what was adjusted by hand. A photo enlarged more than 25% looks softer than the others. " +
+      const explain = "This counts everything that makes a photo bigger: matching a camera of lower resolution, the alignment and what was adjusted by hand. A photo enlarged more than 25% looks softer than the others. " +
         (st.crop.res === "low" ? "" : "With Lowest camera in Resolution no photo is enlarged to match the others; the output has fewer pixels.");
+      listTip(t, { title: list.length + " cameras enlarged", unit: "%", explain, items: list.map((x) => ({ order: x.order, value: x.pct })),
+        short: list.map((x) => "Camera " + pad(x.order) + ": enlarged " + x.pct + "%").join(" · ") + ". " + explain });
       t.classList.remove("hidden");
       return true;
     };
@@ -12889,7 +12977,7 @@
       if (same) { const v = String(can[0].settings[k].value); if (options.some(([x]) => x === v)) current = v; }
       if (!current) options.unshift(["", same ? [...labels][0] : "Different", true]);
       const sel = csSelect(options, current, (v) => can.forEach((c) => { if (c.settings[k].value !== +v) csSet(c.camera, k, +v); }), same ? "" : "diff");
-      if (fixedNames.length) sel.title = fixedNames.join(", ") + (fixedNames.length === 1 ? " does" : " do") + " not allow changing this over USB; the change goes to the other cameras.";
+      if (fixedNames.length) sel.title = fewOf(fixedNames) + (fixedNames.length === 1 ? " does" : " do") + " not allow changing this over USB; the change goes to the other cameras.";
       td.appendChild(sel);
       return td;
     }
@@ -13036,7 +13124,7 @@
     all.className = "all";
     const allName = el("td", "name", "All cameras");
     const afOn = camSettings.filter((c) => c.adjustable && c.settings.focus && c.settings.focus.available && !c.focusManual);
-    if (afOn.length) { const tag = el("span", "cs-focus-tag warn", "AF on " + afOn.length); tag.title = "Autofocus on: " + afOn.map((c) => c.camera).join(", ") + ". Turn the lens switch to MF."; allName.appendChild(tag); }
+    if (afOn.length) { const tag = el("span", "cs-focus-tag warn", "AF on " + afOn.length); tag.title = "Autofocus on: " + fewOf(afOn.map((c) => c.camera)) + ". Turn the lens switch to MF."; allName.appendChild(tag); }
     allName.appendChild(el("small", "", "applies to every camera"));
     all.appendChild(allName);
     CS_COLS.forEach(([k]) => all.appendChild(csAllCell(k, adjustable)));
