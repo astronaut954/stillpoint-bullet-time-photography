@@ -8105,6 +8105,12 @@
     segPhoto.addEventListener("click", () => { if (exp.alignAll || !sizes[item.file] || alignAnchored(a)) return; const f = anchorFrac(); a.ax = f.x; a.ay = f.y; anchorShow(); layout(); save(); });
     segCanvas.addEventListener("click", () => { if (exp.alignAll || !sizes[item.file] || !alignAnchored(a)) return; exp.alignOneAnchor = canvasFracNow(); delete a.ax; delete a.ay; anchorShow(); layout(); save(); });
     anchorPop.appendChild(anchorSeg);
+    // A mesma chave, pequena, ao lado do ícone da âncora (só as formas: círculo = foto, quadrado = canvas), para trocar
+    // sem abrir a caixa (pedido do dono, 2026-12-11)
+    const anchorQuick = el("div", "align-anchor-quick");
+    const quickBtn = (ref, tip, big) => { const b = el("button", "align-anchor-qref"); b.type = "button"; b.dataset.ref = ref; b.innerHTML = '<i class="ank-shape ' + ref + '"></i>'; b.title = tip; b.setAttribute("aria-label", tip); b.addEventListener("click", () => big.click()); anchorQuick.appendChild(b); return b; };
+    const quickPhoto = quickBtn("photo", "Anchor on the photo: it moves with the photo", segPhoto), quickCanvas = quickBtn("canvas", "Anchor on the canvas: it stays on the canvas when the photo moves", segCanvas);
+    anchorWrap.appendChild(anchorQuick);
     // (sem o nome ao lado da grade, que fica centrada: a chave já diz qual é; pedido do dono, 2026-12-10)
     const anchorNote = el("div", "align-anchor-note");
     { const row = el("div", "align-anchor-row centered"); row.append(anchorGrid); anchorPop.append(row, anchorNote); }
@@ -8175,6 +8181,8 @@
       const f = exp.alignAll ? exp.alignAllAnchor || { x: 0.5, y: 0.5 } : !sizes[item.file] ? { x: 0.5, y: 0.5 } : photoRef ? anchorFrac() : canvasFracNow();
       anchorPop.classList.toggle("ref-photo", photoRef);
       segPhoto.classList.toggle("on", photoRef); segCanvas.classList.toggle("on", !photoRef); segPhoto.disabled = !!exp.alignAll;
+      quickPhoto.classList.toggle("on", photoRef); quickCanvas.classList.toggle("on", !photoRef); quickPhoto.disabled = !!exp.alignAll;
+      quickPhoto.setAttribute("aria-pressed", String(photoRef)); quickCanvas.setAttribute("aria-pressed", String(!photoRef));
       segPhoto.setAttribute("aria-pressed", String(photoRef)); segCanvas.setAttribute("aria-pressed", String(!photoRef));
       anchorNote.textContent = exp.alignAll ? "All photos: the anchor is a point of the canvas." : photoRef ? "The anchor is a point of the photo and moves with it." : "The anchor stays on this point of the canvas when the photo moves.";
       [...anchorGrid.children].forEach((d) => d.classList.toggle("on", Math.abs(+d.dataset.x - f.x) < 0.004 && Math.abs(+d.dataset.y - f.y) < 0.004));
@@ -8256,7 +8264,11 @@
           if (!fr0) return;
           exp.alignAllAnchor = { x: Math.max(0, Math.min(1, (mx - fr0.x) / fr0.w)), y: Math.max(0, Math.min(1, (my - fr0.y) / fr0.h)) }; anchorShow(); anchorPlace(); return;
         }
-        if (!alignAnchored(a) && fr0) {  // (referência no canvas: o ponto do canvas, sem sair da foto)
+        // Prendeu num ponto da foto: a referência passa a ser a foto; num ponto do canvas (os dois eixos presos nas
+        // linhas dele): passa a ser o canvas. Sem prender, fica a que estava (pedido do dono, 2026-12-11)
+        const toPhoto = hit ? true : (sx != null && sy != null) ? false : alignAnchored(a);
+        if (!toPhoto && fr0) {  // (referência no canvas: o ponto do canvas, sem sair da foto)
+          delete a.ax; delete a.ay;
           const inPhoto = anchorAt(a, anchorFracAt(mx, my));
           exp.alignOneAnchor = { x: (inPhoto.x - fr0.x) / fr0.w, y: (inPhoto.y - fr0.y) / fr0.h }; anchorShow(); anchorPlace(); return;
         }

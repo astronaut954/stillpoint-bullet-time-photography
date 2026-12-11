@@ -2407,6 +2407,13 @@ def scenario_align_cameras(t, name, photos):
         t.page.mouse.move(a0[0], a0[1], steps=3); t.page.mouse.up(); time.sleep(0.4)
         check(t, "anchor + Ctrl: the 9 points of the canvas (squares) and of the photo (circles) and the cross of the canvas show; it snaps to the lines of the canvas (one tag only, with the place); gone when the key is released",
               k2 == [True, 9, 9, 2, 2, "", True] and abs(ak2[0] - fc[0]) <= 3 and abs(ak2[1] - fc[1]) <= 3 and tg == "Anchor · canvas top left" and hv == "hidden" and edge[0] and off == "none", (k2, ak2, fc, tg, edge, off))
+        # Chave pequena ao lado do ícone da âncora: prendeu num ponto do canvas, a referência virou Canvas; a chave
+        # troca de volta para Photo sem tirar a âncora do lugar (pedido do dono, 2026-12-11)
+        quick = lambda: t.js("() => [...document.querySelectorAll('#exportSettings .align-anchor-quick .align-anchor-qref')].map((b) => b.dataset.ref + (b.classList.contains('on') ? '*' : '')).join(' ')")
+        q1, mq = quick(), amark()
+        t.js("() => document.querySelector('#exportSettings .align-anchor-quick .align-anchor-qref[data-ref=photo]').click()"); time.sleep(0.4)
+        q2 = quick()
+        check(t, "anchor switch next to the icon: snapping to a point of the canvas turns the reference to Canvas; the switch turns it back to Photo, anchor in place", q1 == "photo canvas*" and q2 == "photo* canvas" and amark() == mq and all(abs(float(v) - 0.5) < 0.01 for v in saved().split(";")[0].split(",")[-2:]), (q1, q2, mq, amark(), saved()))
         t.page.mouse.move(a0[0], a0[1]); t.page.mouse.down(); t.page.mouse.move(a0[0] - 160, a0[1] - 120, steps=4); t.page.mouse.up()
         time.sleep(0.6)
         a1 = amark()

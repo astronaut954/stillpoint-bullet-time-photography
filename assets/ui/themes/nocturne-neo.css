@@ -3196,3 +3196,13 @@ body.cams-reading #cameraList button { opacity: .4; }
 .export-strip.align-strip.all-on > li { outline: 1px dashed var(--noct-global); outline-offset: -1px; }
 .export-strip.align-strip.all-on > li.selected { outline: 3px solid var(--noct-global); outline-offset: -3px; border-color: var(--noct-global); box-shadow: none; }
 .export-strip.align-strip.all-on > li.selected .frame-badge { background: var(--noct-global); border-color: var(--noct-global); color: var(--noct-on-primary); }
+
+/* Chave pequena Photo / Canvas ao lado do ícone da âncora */
+.align-anchor-quick { display: inline-grid; grid-template-columns: 22px 22px; height: 22px; box-sizing: border-box; border: 1px solid var(--noct-border-strong); }
+.align-anchor-qref { display: grid; place-items: center; padding: 0; margin: 0; border: 0; border-radius: 0; background: transparent; color: var(--noct-text-muted); cursor: pointer; }
+.align-anchor-qref:hover { color: var(--noct-primary); }
+.align-anchor-qref.on { background: var(--noct-primary); color: var(--noct-on-primary); }
+.align-anchor-qref:disabled { opacity: .35; cursor: default; }
+.align-anchor-qref .ank-shape { display: block; width: 8px; height: 8px; box-sizing: border-box; border: 1.5px solid currentColor; }
+.align-anchor-qref .ank-shape.photo { border-radius: 50%; }
+.align-block.all-on .align-anchor-qref.on { background: var(--noct-global); }
