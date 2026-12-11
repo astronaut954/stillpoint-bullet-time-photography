@@ -2866,12 +2866,8 @@
     itip.textContent = text;
     itip.classList.remove("hidden");
     const r = t.getBoundingClientRect();
-    const w = itip.offsetWidth, h = itip.offsetHeight;
-    let left = r.right + 8, top = r.top - 8;  // (a mesma conta de placeTip, a do "?")
-    if (left + w > window.innerWidth - 8) left = Math.max(8, r.left - w - 8);
-    if (top + h > window.innerHeight - 8) top = Math.max(8, window.innerHeight - h - 8);
-    itip.style.left = left + "px";
-    itip.style.top = Math.max(8, top) + "px";
+    itip.style.width = ""; itip.style.left = "0px"; itip.style.top = "0px";
+    fitTipBox(itip, r);  // (a mesma conta de placeTip, a do "?")
   }
   // O elemento com explicação: o que tem data-itip ou, sem ele, o que tem legenda do sistema e cursor de ajuda
   function itipTarget(node) {
@@ -4099,6 +4095,9 @@
     const el = document.createElement("div");
     el.className = "al-photo";
     if (d.url) el.style.backgroundImage = 'url("' + d.url + '")';
+    // Foto tirada e ainda chegando: o mesmo sinal de carregamento do Export (brilho passando na miniatura, "Loading
+    // photo" na foto grande; pedido do dono, 2026-12-11)
+    else if (p.file && p.previewable && !big) el.classList.add("thumb-loading");
     const ratio = d.w && d.h ? d.w / d.h : d.ratio || 1.5;
     el.style.aspectRatio = String(ratio);
     el.insertAdjacentHTML("beforeend", '<span class="al-num">' + alNum(p) + "</span>");
@@ -4129,7 +4128,7 @@
           // procura as marcas): a foto vai para a moldura que está na tela agora, não para a antiga (teste do dono
           // com câmeras reais, 2026-11-23: a foto grande ficava preta até clicar numa miniatura)
           const now = el.isConnected ? el : al.open && al.step === 2 && al.sel === p.camera ? $("csAlignMain").querySelector(".ma-row .al-zoom") : null;
-          if (now) now.style.backgroundImage = 'url("' + url + '")';
+          if (now) { now.style.backgroundImage = 'url("' + url + '")'; if (now.parentElement) now.parentElement.classList.remove("stage-loading"); }
         });
       }
       el.insertAdjacentHTML("beforeend", '<span class="al-aim"></span>');
@@ -4141,6 +4140,7 @@
       const frame = document.createElement("div");
       frame.className = "al-photo al-click al-frame";
       frame.style.aspectRatio = el.style.aspectRatio;
+      if (!d.url && !d.urlMid && !d.urlBig && p.file && p.previewable) frame.classList.add("stage-loading");  // ("Loading photo")
       el.className = "al-zoom";
       el.style.aspectRatio = "";
       frame.appendChild(el);
@@ -5914,6 +5914,26 @@
       if (url !== last) box.style.backgroundImage = "url(" + url + ")";
     });
   }
+  // REGRA GLOBAL das caixas de explicação (dono, 2026-12-11): a caixa nunca fica cortada pela borda da janela. Depois
+  // de posta no lugar ela é medida de novo (a largura, e com ela a altura, muda conforme o lugar) e sobe ou vai para
+  // o lado até caber; se ainda for mais alta que a janela, alarga até caber inteira.
+  function fitTipBox(box, r) {
+    const W = window.innerWidth, H = window.innerHeight, m = 8;
+    box.style.maxWidth = (W - 2 * m) + "px";
+    for (let i = 0; i < 6; i++) {
+      const b = box.getBoundingClientRect();
+      if (b.height <= H - 2 * m || b.width >= W - 2 * m - 1) break;
+      box.style.width = Math.min(W - 2 * m, b.width + 120) + "px";
+    }
+    for (let i = 0; i < 3; i++) {
+      const b = box.getBoundingClientRect();
+      let x = r.right + m, y = r.top - m;
+      if (x + b.width > W - m) x = r.left - b.width - m;
+      if (x < m) x = Math.max(m, Math.min(W - b.width - m, r.left));  // (sem lugar de nenhum dos lados: por cima, dentro da janela)
+      if (y + b.height > H - m) y = H - b.height - m;
+      box.style.left = x + "px"; box.style.top = Math.max(m, y) + "px";
+    }
+  }
   function makeTip(text) {
     const tip = el("span", "info-tip float", "?");
     tip.tabIndex = 0;
@@ -5926,15 +5946,12 @@
     const box = tip.querySelector(".info-tip-text");
     if (!box) return;
     const r = tip.getBoundingClientRect();
-    box.style.left = "0px"; box.style.top = "0px";
-    const w = box.offsetWidth || 340, h = box.offsetHeight || 80;
-    let x = r.right + 8, y = r.top - 8;
-    if (x + w > window.innerWidth - 8) x = Math.max(8, r.left - w - 8);
-    if (y + h > window.innerHeight - 8) y = Math.max(8, window.innerHeight - h - 8);
-    box.style.left = x + "px"; box.style.top = y + "px";
+    box.style.position = "fixed"; box.style.zIndex = "95";  // (os "?" antigos, de caixa presa ao lado, seguem a mesma regra)
+    box.style.width = ""; box.style.left = "0px"; box.style.top = "0px";
+    fitTipBox(box, r);
   }
-  document.addEventListener("mouseover", (e) => { const t = e.target.closest && e.target.closest(".info-tip.float"); if (t) placeTip(t); });
-  document.addEventListener("focusin", (e) => { const t = e.target.closest && e.target.closest(".info-tip.float"); if (t) placeTip(t); });
+  document.addEventListener("mouseover", (e) => { const t = e.target.closest && e.target.closest(".info-tip"); if (t) placeTip(t); });
+  document.addEventListener("focusin", (e) => { const t = e.target.closest && e.target.closest(".info-tip"); if (t) placeTip(t); });
   // Clicar no "?" deixava a explicação aberta (o clique dá foco); ao tirar o mouse, ela fecha
   document.addEventListener("mouseout", (e) => {
     const t = e.target.closest && e.target.closest(".info-tip");  // todos os "?" (também o do Camera settings)

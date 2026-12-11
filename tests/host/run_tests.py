@@ -2180,6 +2180,19 @@ def scenario_align_cameras(t, name, photos):
         # Sem proporção: borda do canvas tracejada; o Save avisa em âmbar, rola até a Aspect ratio e a faz piscar (2026-12-09)
         dash = t.js("() => { const st = document.querySelector('#csAlign .align-stage'); const c = [...st.querySelectorAll('.align-ratio-cand')]; return [st.classList.contains('ratio-open'), c.map((x) => x.dataset.ratio).sort().join(' '), c.every((x) => getComputedStyle(x).borderTopStyle === 'dashed'), getComputedStyle(st.querySelector('.align-ratio')).display]; }")
         t.shot("align-ratio-cands")
+        # Regra global das explicações: a caixa do "?" nunca fica cortada pela borda da janela (dono, 2026-12-11)
+        vp = t.page.viewport_size
+        t.page.set_viewport_size({"width": vp["width"], "height": 520}); time.sleep(0.5)
+        cut = []
+        for k in range(t.js("() => document.querySelectorAll('#csAlignMain .info-tip').length")):
+            box = t.js("(k) => { const e = document.querySelectorAll('#csAlignMain .info-tip')[k]; e.scrollIntoView({ block: 'end' }); const r = e.getBoundingClientRect(); return r.width && r.top >= 0 && r.bottom <= innerHeight ? [r.left + r.width / 2, r.top + r.height / 2] : null; }", k)
+            if not box: continue
+            t.page.mouse.move(box[0], box[1]); time.sleep(0.25)
+            b = t.js("(k) => { const x = document.querySelectorAll('#csAlignMain .info-tip')[k].querySelector('.info-tip-text'); const r = x.getBoundingClientRect(); return [getComputedStyle(x).display, Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom), innerWidth, innerHeight]; }", k)
+            cut.append((k, b, b[0] != "none" and b[1] >= 0 and b[2] >= 0 and b[3] <= b[5] and b[4] <= b[6]))
+        t.page.mouse.move(5, 5)
+        check(t, "tips: in a short window the box of every ? of Align cameras, step 3, fits whole inside the window", len(cut) >= 1 and all(c[2] for c in cut), cut)
+        t.page.set_viewport_size(vp); time.sleep(0.5)
         t.js("() => [...document.querySelectorAll('#csAlign button')].find((x) => x.textContent.trim() === 'Save alignment').click()"); time.sleep(0.3)
         sv = t.js("() => { const ts = [...document.querySelectorAll('.toast')].pop(); const row = document.querySelector('#alignNewSessions .al-ratio-row'); return [ts ? ts.classList.contains('kind-warn') && /Choose an aspect ratio/.test(ts.textContent) : false, !!row && row.classList.contains('al-ratio-flash'), !document.getElementById('csAlign').classList.contains('hidden')]; }")
         check(t, "align, step 3: no ratio chosen: the four possible canvases dashed in amber, each with its name; Save alignment shows an amber notice, flashes Aspect ratio and stays", dash[0] and len(dash[1].split()) == 4 and dash[2] and dash[3] == "none" and sv == [True, True, True], (dash, sv))

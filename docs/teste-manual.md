@@ -3311,3 +3311,5 @@ Telas: janela principal (e tela cheia), Reorder by photo, Match automatically (p
 - (2026-12-11) Cancelar bullet time ou Reorder by photo: a última linha do Activity é o cancelamento; "Mixed ratios in session…" dessa sessão fica só nos detalhes técnicos.
 - (2026-12-11) Play no Align photos / Align cameras com muitas fotos e velocidade alta: sem piscar em preto entre as fotos (a anterior fica até a nova estar pronta).
 - (2026-12-11) Q do Only current: por padrão vale só enquanto apertado (Hold). Settings › Alignment › Only current key (Q): Press faz cada toque ligar ou desligar. Segurar Q não toca o som de tecla recusada no Mac. Em Edit all, a forma não escolhida da chave da âncora fica laranja escurecido.
+- (2026-12-11) Regra global: a caixa de explicação (do "?" e de todo elemento com cursor de ajuda) nunca fica cortada pela borda da janela; sobe, muda de lado ou alarga até caber.
+- (2026-12-11) Align cameras, passo 2: foto tirada e ainda chegando mostra o brilho de carregamento na miniatura e "Loading photo" na foto grande, como no Export.
