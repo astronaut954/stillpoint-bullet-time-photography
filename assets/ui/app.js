@@ -10640,13 +10640,16 @@
     sessionCompleted() {},
     sequenceCancelled() {
       ui.countdownOverlay.classList.add("hidden");
-      if (orderCancelPending()) { order.cancelPending = 0; return; }  // (Reorder by photo fechado com Cancel: o aviso chegou depois)
+      if (orderCancelPending()) return;  // (Reorder by photo fechado com Cancel: o aviso chegou depois; a marca sai no sequenceFinished)
       if (orderCapture() || oneShot() || (busy && busyAction === "orderPhotos")) return;  // (Reorder by photo fechado com Cancel)
       shootCancelled = true;
       log("Bullet time cancelled", "warn", "Photos that already arrived stay in the session.");
       ui.progress.textContent = "Cancelled.";
     },
     sequenceFinished(e) {
+      // (fim do Reorder by photo cancelado, chegando depois de a janela fechar: não é um bullet time que parou; o
+      // Activity dizia "Bullet time stopped before the end."; vídeo do dono, 2026-12-11)
+      if (orderCancelPending()) { order.cancelPending = 0; return; }
       if (orderCapture() || oneShot()) return;
       lastShootAt = Date.now();
       if (shootCancelled) return;  // já avisado em sequenceCancelled

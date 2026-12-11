@@ -3211,3 +3211,7 @@ body.cams-reading #cameraList button { opacity: .4; }
 .align-anchor-qref { width: 12px; height: 10px; min-width: 0; min-height: 0; line-height: 0; }
 .align-anchor-qref .ank-shape { width: 6px; height: 6px; border-width: 1px; }
 .align-block.all-on .align-anchor-quick { border-color: var(--noct-global); }
+
+/* A moldura da chave acompanha a do ícone da âncora (sem linha mais escura ao lado do ícone aceso) */
+.align-anchor-btn.on + .align-anchor-quick, .align-anchor-btn:hover + .align-anchor-quick { border-color: var(--noct-primary); }
+.align-block.all-on .align-anchor-btn.on + .align-anchor-quick, .align-block.all-on .align-anchor-btn:hover + .align-anchor-quick { border-color: var(--noct-global); }
