@@ -5918,7 +5918,10 @@
   // de posta no lugar ela é medida de novo (a largura, e com ela a altura, muda conforme o lugar) e sobe ou vai para
   // o lado até caber; se ainda for mais alta que a janela, alarga até caber inteira.
   function fitTipBox(box, r) {
-    const W = window.innerWidth, H = window.innerHeight, m = 8;
+    // (a barra do Activity fica por cima de tudo no pé da janela: a caixa acaba antes dela, senão o fim do texto
+    // fica escondido atrás da barra; recorte do dono, 2026-12-11)
+    const bar = document.getElementById("log"), barTop = bar && bar.getClientRects().length ? bar.getBoundingClientRect().top : window.innerHeight;
+    const W = window.innerWidth, H = Math.min(window.innerHeight, barTop > 200 ? barTop : window.innerHeight), m = 8;
     box.style.maxWidth = (W - 2 * m) + "px";
     for (let i = 0; i < 6; i++) {
       const b = box.getBoundingClientRect();
@@ -11702,7 +11705,8 @@
     const col = a.dataset.col, list = rigProfCol(m, col);
     if (e.key !== "Tab") { const to = list[Math.max(0, Math.min(list.length - 1, list.indexOf(a) + (e.key === "ArrowDown" ? 1 : -1)))]; if (to) to.focus(); return; }
     // Tab: a coluna seguinte que tiver algo (dá a volta); nela, a mesma linha se houver, senão a primeira
-    const cols = ["n", "0", "1", "2", "3", "4"].filter((c) => rigProfCol(m, c).length);
+    // (o botão do rodapé, coluna 5, entra na volta do Tab: ficava de fora; dono, 2026-12-11)
+    const cols = ["n", "0", "1", "2", "3", "4", "5"].filter((c) => rigProfCol(m, c).some((x) => !x.disabled));
     const next = cols[(cols.indexOf(col) + (e.shiftKey ? cols.length - 1 : 1)) % cols.length];
     const there = rigProfCol(m, next), row = rigProfRowOf(a);
     const to = there.find((x) => row && rigProfRowOf(x) === row) || there.find((x) => { const r = rigProfRowOf(x); return r && r.classList.contains("on"); }) || there[0];
@@ -12285,6 +12289,21 @@
   // a não ser que a navegação por teclado esteja ligada no sistema) e fica dentro da janela aberta
   // Teclas de um elemento com o foco (keyAct no próprio elemento: a lista de câmeras do passo 2, o botão de um grupo
   // de ferramentas): tratadas na janela, antes dos tratadores das telas, que param as teclas dentro do Camera settings
+  // Align cameras, passo 2: ↑ ↓ andam entre as câmeras da lista mesmo sem o foco estar nela (depois de clicar na foto
+  // grande, num ponto, num botão…); só não quando o foco está num campo de texto ou numa lista (dono, 2026-12-11)
+  window.addEventListener("keydown", (e) => {
+    if ((e.key !== "ArrowUp" && e.key !== "ArrowDown") || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !al.open || al.step !== 2) return;
+    if (!$("dialogOverlay").classList.contains("hidden") || !$("promptOverlay").classList.contains("hidden") || openMenu || selectMenu) return;
+    const a = document.activeElement;
+    if (a && (typeof a.keyAct === "function" || a.tagName === "TEXTAREA" || a.tagName === "SELECT" || (a.tagName === "INPUT" && !["checkbox", "radio", "button"].includes(a.type)))) return;
+    const main = $("csAlignMain"), over = $("csAlignMain").closest(".overlay");
+    const tops = [...document.querySelectorAll(".overlay:not(.hidden)")].filter((o) => o.getClientRects().length > 0);
+    if (!main.querySelector(".ma-list") || (over && tops.some((o) => o !== over && (parseInt(getComputedStyle(o).zIndex, 10) || 0) > (parseInt(getComputedStyle(over).zIndex, 10) || 0)))) return;
+    const cur = main.querySelector(".ma-list .ma-item.sel:not(.gone)") || main.querySelector(".ma-list .ma-item:not(.gone)");
+    if (!cur || typeof cur.keyAct !== "function") return;
+    document.documentElement.classList.add("kbd-focus");
+    if (cur.keyAct(e.key)) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
   window.addEventListener("keydown", function focusKeys(e) {
     const a = document.activeElement;
     if (!a || typeof a.keyAct !== "function" || e.target !== a || e.metaKey || e.ctrlKey || e.altKey) return;
