@@ -3304,3 +3304,4 @@ Telas: janela principal (e tela cheia), Reorder by photo, Match automatically (p
 - (2026-12-10) Edição global: depois de as fotos encostarem num limite, reduzir ainda funciona para os lados em que sobra espaço (com Shift e com âncora).
 - (2026-12-10) Segurar Q inverte o Only current só enquanto a tecla está apertada (ligado vira desligado e vice-versa) e volta ao soltar; toque rápido continua ligando e desligando. Ligado, as três linhas de References ficam apagadas (Current photo também).
 - (2026-12-10) Âncora com Ctrl (⌘): as linhas do canvas só prendem com o mouse dentro do canvas.
+- (2026-12-10) Miniaturas da tela de alinhar: não selecionadas com contorno fino tracejado; a selecionada com contorno cheio e mais grosso e o número preenchido (verde na edição de uma foto, laranja em Edit all).

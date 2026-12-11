@@ -7518,7 +7518,7 @@
     };
     // Fileira de miniaturas, com um ponto da cor da referência
     const stripScroll = el("div", "export-strip-scroll");
-    const strip = el("ul", "export-strip");
+    const strip = el("ul", "export-strip align-strip");
     stripScroll.appendChild(strip);
     const refIndex = { prev: cur - 1, next: cur + 1 };
     const mixedInfo = ratioInfoCached(session.name);

@@ -3188,3 +3188,11 @@ body.cams-reading #cameraList button { opacity: .4; }
 /* Edição global: a âncora com o mouse em cima (ou arrastando) e a etiqueta dela também em laranja */
 .align-stage.all-on .align-anchor-mark:hover .ank-line.ank-body, .align-stage.all-on .align-anchor-mark.dragging .ank-line.ank-body { fill: var(--noct-global); }
 .align-stage.all-on .align-anchor-tag { background: var(--noct-global); border-color: var(--noct-global); }
+
+/* Miniaturas da tela de alinhar: as não selecionadas com contorno fino e tracejado; a selecionada com contorno cheio,
+   mais grosso, e o número dela preenchido. Verde na edição de uma foto, laranja na edição global (dono, 2026-12-10) */
+.export-strip.align-strip > li { outline: 1px dashed var(--noct-primary); outline-offset: -1px; }
+.export-strip.align-strip > li.selected { outline: 3px solid var(--noct-primary); outline-offset: -3px; box-shadow: none; }
+.export-strip.align-strip.all-on > li { outline: 1px dashed var(--noct-global); outline-offset: -1px; }
+.export-strip.align-strip.all-on > li.selected { outline: 3px solid var(--noct-global); outline-offset: -3px; border-color: var(--noct-global); box-shadow: none; }
+.export-strip.align-strip.all-on > li.selected .frame-badge { background: var(--noct-global); border-color: var(--noct-global); color: var(--noct-on-primary); }
