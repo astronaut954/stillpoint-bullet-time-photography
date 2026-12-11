@@ -3308,3 +3308,5 @@ Telas: janela principal (e tela cheia), Reorder by photo, Match automatically (p
 - (2026-12-11) Chave pequena Photo / Canvas ao lado do ícone da âncora (círculo = foto, quadrado = canvas). Com Ctrl (⌘), prender num ponto da foto passa a referência para Photo; num ponto do canvas, para Canvas.
 - (2026-12-11) Chave da âncora: círculo em cima do quadrado, pequenos, colados no ícone. Miniaturas: tracejado só em Edit all (laranja); fora dele, só a selecionada com contorno verde grosso.
 - (2026-12-11) Cancelar o Reorder by photo: o Activity não diz "Bullet time cancelled". Chave da âncora: formas centradas nas duas casas, dentro da altura do ícone.
+- (2026-12-11) Cancelar bullet time ou Reorder by photo: a última linha do Activity é o cancelamento; "Mixed ratios in session…" dessa sessão fica só nos detalhes técnicos.
+- (2026-12-11) Play no Align photos / Align cameras com muitas fotos e velocidade alta: sem piscar em preto entre as fotos (a anterior fica até a nova estar pronta).

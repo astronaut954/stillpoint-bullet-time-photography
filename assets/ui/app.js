@@ -112,6 +112,7 @@
   let busy = false;
   let busyAction = "";
   let shootCancelling = false;   // pediu para cancelar, esperando o núcleo parar
+  let lastCancelAt = 0;          // quando algo foi cancelado pela última vez (bullet time ou Reorder by photo)
   let shootCancelled = false;    // o bullet time atual foi cancelado
   let lastShootAt = 0;           // quando o último disparo começou/terminou (as sessões que chegam logo depois são dele)
   let shootPlan = null;          // plano enviado no último disparo (para explicar recusas)
@@ -2492,6 +2493,9 @@
   function ratioLogSoon(session, info) {
     ratioBatch.push(session.name);
     log("Mixed ratios in session " + sessionTitle(session) + ": " + ratioText(info, session), "tech");
+    // Sessão que sobrou de algo cancelado (bullet time ou Reorder by photo): a última linha do Activity é o
+    // cancelamento; a mistura fica só nos detalhes técnicos e na etiqueta da sessão (pedido do dono, 2026-12-11)
+    if (Date.now() - lastCancelAt < 20000) { ratioBatch.pop(); if (!ratioBatch.length) clearTimeout(ratioBatchTimer); return; }
     clearTimeout(ratioBatchTimer);
     ratioBatchTimer = setTimeout(() => {
       const n = ratioBatch.length;
@@ -5000,7 +5004,7 @@
     }
     // (o aviso de "cancelado" das câmeras chega depois de a janela fechar: fica marcado que ele é deste Reorder by
     // photo, senão o Activity dizia "Bullet time cancelled"; bug do dono, 2026-12-11)
-    if (order.capturing) { order.cancelPending = performance.now(); window.cancelOrderPhotos(); log("Reorder by photo cancelled: the cameras stopped", "tech"); }
+    if (order.capturing) { order.cancelPending = performance.now(); window.cancelOrderPhotos(); lastCancelAt = Date.now(); log("Reorder by photo cancelled", "warn"); log("Reorder by photo cancelled: the cameras stopped", "tech"); }
     // Aberto pelo Update profile: as fotos ficam para quando a pessoa voltar ao passo 1 (Take new photos tira outras;
     // pedido do dono, 2026-12-05); somem quando outra atualização ou o Reorder by photo começa
     const keep = order.keep && !order.capturing && orderGallery.items.some((i) => i.file);
@@ -8498,7 +8502,14 @@
     let playAt = cur;
     const showFrame = (k) => {
       playAt = k;
-      Object.keys(layerOf).forEach((j) => { layerOf[j].style.visibility = +j === k ? "visible" : "hidden"; });
+      // A foto anterior só sai da tela quando a nova já está pronta para desenhar. Antes a troca era na hora: com
+      // muitas fotos e velocidade alta, a nova ainda não estava decodificada e a tela piscava em preto entre uma foto
+      // e outra (vídeo do dono, 2026-12-11). Sem tempo de aprontar, a foto é pulada e a anterior fica.
+      const lk = layerOf[k], imk = lk && lk.querySelector("img");
+      const swap = () => { if (playAt !== k) return; Object.keys(layerOf).forEach((j) => { layerOf[j].style.visibility = +j === k ? "visible" : "hidden"; }); };
+      if (!imk || !imk.decode) swap();
+      else if (imk.complete && imk.naturalWidth) imk.decode().then(swap, swap);
+      else imk.addEventListener("load", () => { if (playAt === k) imk.decode().then(swap, swap); }, { once: true });
       [...strip.children].filter((x) => !x.classList.contains("gone")).forEach((li, j) => li.classList.toggle("selected", j === k));
       where.textContent = (rigStep ? "Camera " : "Photo ") + pad(items[k].order || k + 1) + " of " + pad(n) + " · playing";
       tagText = "Photo " + pad(items[k].order || k + 1) + " of " + pad(n) + " · as it will be after the alignment";
@@ -10639,6 +10650,7 @@
     sessionInterrupted() { if (!orderCapture() && !oneShot() && !orderCancelPending()) log("The session stopped before the end.", "error"); },
     sessionCompleted() {},
     sequenceCancelled() {
+      lastCancelAt = Date.now();
       ui.countdownOverlay.classList.add("hidden");
       if (orderCancelPending()) return;  // (Reorder by photo fechado com Cancel: o aviso chegou depois; a marca sai no sequenceFinished)
       if (orderCapture() || oneShot() || (busy && busyAction === "orderPhotos")) return;  // (Reorder by photo fechado com Cancel)
