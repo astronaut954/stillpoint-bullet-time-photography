@@ -2135,6 +2135,18 @@ def scenario_align_cameras(t, name, photos):
         t.js("() => document.querySelectorAll('#csAlignMain .export-strip li.frame')[0].click()"); time.sleep(0.6)
         # Ajuste na mão: Rotate + na câmera 01; o rodapé conta, Ctrl+Z desfaz, "Back to the stick values" também
         t.wait(lambda: t.js("() => !document.querySelector('#csAlignMain .align-wait')"), 10)
+        # Edição global: girar amplia todas para cobrir o canvas e, voltando o giro, o tamanho volta (não cresce a cada
+        # giro; vídeo do dono, 2026-12-11)
+        setrot = lambda v: (t.js("(v) => { const i = document.querySelectorAll('#csAlignMain .align-ctl input')[3]; i.value = String(v); i.dispatchEvent(new Event('change', { bubbles: true })); }", v), time.sleep(0.5))
+        gf = lambda: [float(x) for x in s3()["fields"]]
+        t.js("() => document.querySelector('#csAlignMain .align-all-btn').click()"); time.sleep(0.5)
+        g0 = gf()
+        setrot(g0[3] + 9); g1 = gf()
+        setrot(g0[3] - 7); g2 = gf()
+        setrot(g0[3]); g3 = gf()
+        check(t, "align, step 3, edit all: turning enlarges every photo to cover the canvas and turning back brings the size back", g1[2] > g0[2] + 1 and g2[2] > g0[2] + 1 and abs(g3[2] - g0[2]) < 0.15, (g0, g1, g2, g3))
+        for _ in range(3): t.page.keyboard.press("Control+z"); time.sleep(0.5)
+        t.js("() => document.querySelector('#csAlignMain .align-all-btn').click()"); time.sleep(0.5)
         f0 = s3()["fields"]
         rb = t.js("() => { const b = [...document.querySelectorAll('#csAlignMain .align-ctl')].find((r) => /Rotate/.test(r.textContent)).querySelectorAll('button')[1].getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }")
         for _ in range(6):
@@ -2195,7 +2207,7 @@ def scenario_align_cameras(t, name, photos):
             if not box: continue
             t.page.mouse.move(box[0], box[1]); time.sleep(0.25)
             b = t.js("(k) => { const x = document.querySelectorAll('#csAlignMain .info-tip')[k].querySelector('.info-tip-text'); const r = x.getBoundingClientRect(); return [getComputedStyle(x).display, Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom), innerWidth, Math.round(Math.min(innerHeight, document.getElementById('log').getBoundingClientRect().top))]; }", k)
-            cut.append((k, b, b[0] != "none" and b[1] >= 0 and b[2] >= 0 and b[3] <= b[5] and b[4] <= b[6]))
+            cut.append((k, b, b[0] != "none" and b[1] >= 0 and b[2] >= 0 and b[3] <= b[5] and b[4] <= b[6] and b[3] - b[1] <= 480))
         t.page.mouse.move(5, 5)
         check(t, "tips: in a short window the box of every ? of Align cameras, step 3, fits whole inside the window, above the Activity bar", len(cut) >= 1 and all(c[2] for c in cut), cut)
         t.page.set_viewport_size(vp); time.sleep(0.5)

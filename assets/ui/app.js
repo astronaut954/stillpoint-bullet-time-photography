@@ -5922,10 +5922,13 @@
     // fica escondido atrás da barra; recorte do dono, 2026-12-11)
     const bar = document.getElementById("log"), barTop = bar && bar.getClientRects().length ? bar.getBoundingClientRect().top : window.innerHeight;
     const W = window.innerWidth, H = Math.min(window.innerHeight, barTop > 200 ? barTop : window.innerHeight), m = 8;
-    box.style.maxWidth = (W - 2 * m) + "px";
+    // (a largura é a do tema; só alarga, e só o necessário, se a caixa for mais alta que o espaço. Antes a largura
+    // máxima era solta sempre e uma caixa de texto longo tomava a janela inteira; recorte do dono, 2026-12-11)
+    box.style.maxWidth = "";
     for (let i = 0; i < 6; i++) {
       const b = box.getBoundingClientRect();
       if (b.height <= H - 2 * m || b.width >= W - 2 * m - 1) break;
+      box.style.maxWidth = (W - 2 * m) + "px";
       box.style.width = Math.min(W - 2 * m, b.width + 120) + "px";
     }
     for (let i = 0; i < 3; i++) {
@@ -7770,22 +7773,27 @@
       // pessoa deixou quando o giro deixa): ela é o quanto o tamanho de todas está acima do "base" de cada uma, e só
       // vale se for o mesmo fator em todas (pedido do dono, 2026-11-26)
       const centered = !exp.alignAllAnchor || (Math.abs(exp.alignAllAnchor.x - 0.5) < 0.002 && Math.abs(exp.alignAllAnchor.y - 0.5) < 0.002);  // (âncora no centro do canvas)
-      if (d.th && centered) {
-        const grown = members.map((m) => m.al.scale / (m.al.base > 0 ? m.al.base : m.al.scale));
-        const g0 = grown[0];
-        if (g0 > 1 + 1e-6 && grown.every((v) => Math.abs(v - g0) < 1e-4)) members.forEach((m) => { m.al.dx = P.x + (m.al.dx - P.x) / g0; m.al.dy = P.y + (m.al.dy - P.y) / g0; m.al.scale /= g0; });
-      }
+      // (a sobra de cada foto é medida antes de desfazer a ampliação, com as fotos como estão na tela)
+      members.forEach((m) => { m.gap0 = Math.min(2, Math.max(0, photoGap(m.sz.w, m.sz.h, m.al, fr))); });
+      // Cada foto guarda o quanto o giro da edição global a ampliou (gg). Antes a conta era "tamanho ÷ base, igual em
+      // todas"; no Align cameras cada foto já entra com uma ampliação própria para cobrir o canvas, a conta nunca
+      // batia, nada era desfeito e o tamanho só crescia a cada giro (vídeo do dono, 2026-12-11)
+      if (d.th && centered) members.forEach((m) => {
+        const g0 = m.al.gg > 1 ? m.al.gg : 1;
+        if (g0 > 1 + 1e-9) { m.al.dx = P.x + (m.al.dx - P.x) / g0; m.al.dy = P.y + (m.al.dy - P.y) / g0; m.al.scale /= g0; }
+        m.al.gg = 1;
+      });
       // t: a parte da mudança (0 a 1); g: a ampliação extra, só para cobrir o canvas ao girar (não mexe no "base")
       const moved = (al, t, g) => {
         const ku = 1 + (d.k - 1) * t, kt = ku * g, th = d.th * t, rad = th * Math.PI / 180, cs = Math.cos(rad), sn = Math.sin(rad), x = al.dx - P.x, y = al.dy - P.y;
         const scale = Math.max(0.05, Math.min(20, al.scale * kt));
         return Object.assign({}, al, { dx: P.x + kt * (x * cs - y * sn) + d.mx * t, dy: P.y + kt * (x * sn + y * cs) + d.my * t, scale, rot: Math.round((al.rot + th) * 1000) / 1000,
-          base: Math.abs(ku - 1) > 1e-12 ? Math.max(0.05, Math.min(20, al.scale * ku)) : (al.base > 0 ? al.base : al.scale) });
+          base: Math.abs(ku - 1) > 1e-12 ? Math.max(0.05, Math.min(20, al.scale * ku)) : (al.base > 0 ? al.base : al.scale),
+          gg: Math.abs(ku - 1) > 1e-12 ? 1 : (al.gg > 1 ? al.gg : 1) * g });  // (tamanho mexido pela pessoa: a ampliação do giro vira tamanho dela)
       };
       // Uma foto que já começa com uma sobra mínima para fora do canvas (arredondamento de um gesto anterior que parou
       // no limite) não pode travar tudo: a mudança vale se não piorar essa sobra (bug do dono, 2026-12-10: reduzir
       // travava com espaço sobrando nos outros lados)
-      members.forEach((m) => { m.gap0 = Math.min(2, Math.max(0, photoGap(m.sz.w, m.sz.h, m.al, fr))); });
       const coversAll = (t, g) => members.every((m) => { const al = moved(m.al, t, g); return photoCovers(m.sz.w, m.sz.h, al, fr) || photoGap(m.sz.w, m.sz.h, al, fr) <= m.gap0 + 1e-6; });
       // (o quanto ampliar todas para a mudança caber: 1 = nada; só ao girar; null = não cabe)
       const fit = (t) => {
@@ -7808,6 +7816,7 @@
     };
     const tryApply = (change) => {
       if (exp.alignAll) return tryApplyAll(change);
+      delete a.gg;  // (foto mexida sozinha: o tamanho dela deixa de ser "ampliação do giro global")
       const cand = Object.assign({}, a); change(cand);
       pinAt = anchorFrac();
       // A ampliação automática do giro só vale com a âncora no centro do canvas; fora dele, o giro vai até onde a foto
