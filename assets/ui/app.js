@@ -5490,6 +5490,9 @@
     window.addEventListener("blur", () => { if (exp.spaceDown) setSpace(false); });
     // Uma letra sozinha escolhe a ferramenta da barra (V M R S H Z)
     document.addEventListener("keydown", (e) => {
+      // (tecla segurada: as repetições não fazem nada, mas ficam "atendidas"; sem isso o Mac toca o som de tecla
+      // recusada a cada repetição enquanto o Q está apertado; dono, 2026-12-11)
+      if (e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && e.key.length === 1 && alignEditOn() && exp.alignToolKey && !isText(e.target) && $("dialogOverlay").classList.contains("hidden")) { e.preventDefault(); return; }
       if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.key.length !== 1 || !alignEditOn() || !exp.alignToolKey || isText(e.target)) return;
       if (!$("dialogOverlay").classList.contains("hidden")) return;
       if (exp.alignToolKey(e.key.toLowerCase())) { e.preventDefault(); e.stopImmediatePropagation(); showCursor(); if (e.key.toLowerCase() === "q") soloKeyAt = performance.now(); }
@@ -5503,7 +5506,9 @@
       // (segurou: desliga ao soltar, estivesse ligado antes ou não; toque rápido: desliga só se já estava ligado)
       // (segurou: a tecla só inverteu enquanto estava apertada; ao soltar volta ao estado de antes, ligado ou desligado;
       // dono, 2026-12-10)
-      if (held > 350 && exp.alignSolo && alignEditOn()) exp.alignSolo();
+      // Padrão (Hold): a tecla inverte o Only current só enquanto está apertada, e soltar volta ao que estava, seja
+      // qual for o tempo. Em Settings › Alignment dá para trocar para Press: cada toque liga ou desliga (dono, 2026-12-11)
+      if (alignPrefs.soloKey !== "press" && exp.alignSolo && alignEditOn()) exp.alignSolo();
     }, true);
     // ⌘0 (Ctrl+0 no Windows): a vista volta ao centro e a 100%
     document.addEventListener("keydown", (e) => {
@@ -12075,6 +12080,13 @@
       inp.addEventListener("change", () => { alignPrefs.defaultOpacity = (+inp.value) / 100; saveAlignPrefs(); log("Settings › Alignment: reference opacity " + inp.value + "%", "tech"); });
       inp.addEventListener("dblclick", () => { inp.value = "60"; val.textContent = "60%"; alignPrefs.defaultOpacity = 0.6; saveAlignPrefs(); });
       box.append(inp, val);
+    }
+    // Tecla Q do Only current: segurar (padrão) ou apertar (2026-12-11)
+    if ($("settingsSoloKey")) {
+      $("settingsSoloKey").innerHTML = "";
+      $("settingsSoloKey").appendChild(segmented([["hold", "Hold"], ["press", "Press"]], alignPrefs.soloKey === "press" ? "press" : "hold", (v) => {
+        alignPrefs.soloKey = v; saveAlignPrefs(); log("Settings › Alignment: Only current key (Q) set to " + (v === "press" ? "Press" : "Hold"), "tech"); renderSettings();
+      }));
     }
     // Modo debug: vale na hora
     $("settingsDebug").innerHTML = "";

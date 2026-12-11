@@ -3215,3 +3215,8 @@ body.cams-reading #cameraList button { opacity: .4; }
 /* A moldura da chave acompanha a do ícone da âncora (sem linha mais escura ao lado do ícone aceso) */
 .align-anchor-btn.on + .align-anchor-quick, .align-anchor-btn:hover + .align-anchor-quick { border-color: var(--noct-primary); }
 .align-block.all-on .align-anchor-btn.on + .align-anchor-quick, .align-block.all-on .align-anchor-btn:hover + .align-anchor-quick { border-color: var(--noct-global); }
+
+/* Edição global: a forma não escolhida da chave em laranja escurecido (não verde) */
+.align-block.all-on .align-anchor-qref { color: color-mix(in srgb, var(--noct-global) 45%, #000); }
+.align-block.all-on .align-anchor-qref:hover:not(:disabled) { color: var(--noct-global); }
+.align-block.all-on .align-anchor-qref.on { color: var(--noct-on-primary); }
