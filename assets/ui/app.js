@@ -11294,7 +11294,7 @@
     const choice = {};
     Object.keys(rupd.choice).forEach((k) => { choice[k] = Object.assign({}, rupd.choice[k]); });
     return { open: rupd.open, step: rupd.step, plan: rupd.plan, choice, filter: rupd.filter, name: rupd.name, from: rupd.from, sel: rupd.sel, byPhoto: !!rupd.byPhoto, order: rupd.order,
-      where: rupd.where, alignNow: !!rupd.alignNow, openG: Object.assign({}, rupd.openG) };
+      where: rupd.where, alignNow: !!rupd.alignNow, openG: Object.assign({}, rupd.openG), openC: rupd.openC || "" };
   }
   function rigUpdSet(snap) {
     Object.assign(rupd, snap, { choice: {} });
@@ -11353,142 +11353,202 @@
       f.appendChild(x);
     });
   }
-  // A janela em quatro passos, por grupo (protótipos 1, 1b, 2, 3 e 4; dono, 2026-12-11): 1 Cameras (quais ficam e
-  // onde estão as novas) · 2 Settings · 3 Alignment · 4 Save. Cada grupo decide por todas as suas câmeras; "Choose
-  // one by one" abre a lista do grupo para decidir câmera por câmera.
+  // UMA TELA SÓ (protótipos ZW1, ZW2, ZW3; dono, 2026-12-12): o perfil gravado, o perfil depois da atualização e, entre
+  // os dois, a lista das mudanças. Cada mudança tem a chave de aceitar ou recusar e a sua faixa do rig, alinhada com
+  // as duas de cima, só com as câmeras dela. Abrir uma mudança mostra as câmeras; arrastar na faixa seleciona um
+  // trecho. As escolhas continuam por câmera (rupd.choice), como o programa já gravava.
+  const UPD_KEY_NAMES = { iso: "ISO", tv: "Shutter", av: "Aperture", wb: "White balance", kelvin: "Color temp.", expcomp: "Exp. comp.", metering: "Metering", aspect: "Aspect ratio", quality: "Format", style: "Picture style", shiftab: "WB shift A/B", shiftgm: "WB shift G/M", drive: "Drive", afmode: "AF mode" };
+  function rigUpdDiffOf(r) { return r.diff ? r.diff.split(";;").map((x) => { const [k, a, b, v] = x.split("::"); return { key: k, name: UPD_KEY_NAMES[k] || k, before: a, after: b, value: v }; }) : []; }
+  function rigUpdSlots() {
+    const rows = rupd.plan.rows, conn = rows.filter((r) => r.kind !== "gone");
+    const key = (r) => (r.kind !== "gone" ? r.pos : conn.filter((c) => c.was && c.was < r.was).reduce((m, c) => Math.max(m, c.pos), 0) + 0.5 + r.was / 100000);
+    return rows.slice().sort((a, b) => key(a) - key(b));
+  }
+  // As mudanças que existem agora: { id, sign, color, list, text, on(r), set(r, v), fixed, cards }
+  function rigUpdChanges() {
+    const rows = rupd.plan.rows, ch = (r) => rupd.choice[r.serial];
+    const A = "var(--noct-pending)", R = "var(--noct-danger)", G = "var(--noct-primary)";
+    const fresh = (r) => r.kind === "replaces" || r.kind === "newplace", conn = (r) => r.kind !== "gone";
+    const out = [];
+    const add = (c) => { if (c.list.length) out.push(c); };
+    const news = rows.filter(fresh);
+    add({ id: "add", sign: "+", color: A, list: news, text: (n) => (n === 1 ? "new camera added" : "new cameras added") + (rupd.byPhoto ? ", where the photos found " + (n === 1 ? "it" : "them") : ", at the end of the order"),
+      on: (r) => ch(r).in, set: (r, v) => { ch(r).in = v; }, what: (r) => (ch(r).in ? "Joins the profile at " + rigUpdNum(r.pos) + (r.kind === "replaces" ? ", the place of " + r.replaces : "") + "." : "Stays out of the profile.") });
+    add({ id: "moved", sign: "↔", color: A, list: rows.filter((r) => r.kind === "moved"), text: (n) => (n === 1 ? "camera changed place: its alignment is dropped" : "cameras changed place: their alignment is dropped"),
+      on: (r) => !ch(r).align, set: (r, v) => { ch(r).align = !v && r.hasAlign; }, what: (r) => "Was at " + rigUpdNum(r.was) + ", now at " + rigUpdNum(r.pos) + ". " + (ch(r).align ? "Keeps the alignment it had." : "Align again.") });
+    if (rupd.plan.profileSettings) {
+      add({ id: "set", sign: "~", color: A, list: rows.filter((r) => conn(r) && !fresh(r) && r.hasSettings && r.diff), text: (n) => (n === 1 ? "camera takes the settings it has now" : "cameras take the settings they have now"),
+        on: (r) => !ch(r).settings, set: (r, v) => { ch(r).settings = !v; }, diff: true,
+        offNote: "Not accepted: the profile keeps its own settings and, on saving, puts them back on the camera." });
+      add({ id: "copy", sign: "⧉", color: A, list: news.filter((r) => r.copyFrom && ch(r).in), text: (n) => (n === 1 ? "new camera copies the settings of a camera of the same model in the rig" : "new cameras copy the settings of a camera of the same model in the rig"),
+        on: (r) => ch(r).settings, set: (r, v) => { ch(r).settings = v; }, what: (r) => (ch(r).settings ? "Copies the settings of " + r.copyFrom + "." : "Saves the settings it has now.") });
+    }
+    add({ id: "gone", sign: "−", color: R, list: rows.filter((r) => !conn(r)), text: (n) => (n === 1 ? "camera not connected removed from the profile" : "cameras not connected removed from the profile"),
+      on: (r) => !ch(r).in, set: (r, v) => { ch(r).in = !v; }, what: (r) => (ch(r).in ? "Stays in the profile, at " + rigUpdNum(r.was) + ", with what is saved for it." : "Leaves the profile.") });
+    const noAl = rows.filter((r) => ch(r).in && conn(r) && (fresh(r) || !r.hasAlign || !ch(r).align));
+    add({ id: "align", sign: "!", color: A, list: noAl, text: (n) => (n === 1 ? "camera without alignment" : "cameras without alignment") + (rupd.alignNow ? ": align right after saving" : ""), cards: true });
+    const touched = new Set(); out.forEach((c) => c.list.forEach((r) => touched.add(r.serial)));
+    add({ id: "same", sign: "=", color: G, list: rows.filter((r) => !touched.has(r.serial)), text: (n) => (n === 1 ? "camera unchanged" : "cameras unchanged"), fixed: true });
+    return out;
+  }
   function rigUpdRender() {
     $("rigUpdTitle").textContent = 'Update the rig profile “' + rupd.from + '”';
     [0, 1, 2, 3].forEach((i) => $("rigUpdStep" + i).classList.toggle("on", i === rupd.step));
+    $("rigUpdStep0").parentElement.style.display = "none";  // (uma tela só: sem a fila de passos)
     const body = $("rigUpdBody");
-    const keepTop = body.querySelector(".pu-g-left") ? body.querySelector(".pu-g-left").scrollTop : 0;
+    const keepTop = body.querySelector(".zw-list") ? body.querySelector(".zw-list").scrollTop : 0;
+    const keepDet = body.querySelector(".zw-cams") ? body.querySelector(".zw-cams").scrollTop : 0;
     body.innerHTML = "";
-    body.classList.remove("pu-body-review");
-    body.classList.toggle("pu-body-groups", rupd.step < 3);
+    body.classList.remove("pu-body-review", "pu-body-groups");
+    body.classList.toggle("pu-body-zw", rupd.step !== 3);
     if (!rupd.plan) { $("rigUpdSub").textContent = "Comparing the cameras connected with the profile…"; rigUpdFoot([["Cancel", "", rigUpdCancel]]); return; }
-    if (rupd.step === 3) { $("rigUpdSub").textContent = "Check what changes and save."; rigUpdSave(body); return; }
-    const rows = rupd.plan.rows, ch = (r) => rupd.choice[r.serial];
-    const GREEN = "var(--noct-primary)", AMBER = "var(--noct-pending)", RED = "var(--noct-danger)";
-    const left = el("div", "pu-g-left");
-    const head = (t) => left.appendChild(el("div", "pu-g-head", t));
+    if (rupd.step === 3) { $("rigUpdSub").textContent = "Name the new profile and check what is saved."; rigUpdSave(body); return; }
+    $("rigUpdSub").textContent = "The profile as it is saved, the profile after the update, and each change between the two, camera by camera along the rig.";
+    const rows = rupd.plan.rows, ch = (r) => rupd.choice[r.serial], slots = rigUpdSlots(), N = slots.length;
+    const slotOf = {}; slots.forEach((r, i) => { slotOf[r.serial] = i; });
+    const G = "var(--noct-primary)", A = "var(--noct-pending)", R = "var(--noct-danger)";
+    const changes = rigUpdChanges(), byId = {}; changes.forEach((c) => { byId[c.id] = c; });
+    if (rupd.openC && !byId[rupd.openC]) rupd.openC = "";
     const change = (label, fn) => { const before = rigUpdSnap(); fn(); rigUpdRender(); rigUpdRecord("Update profile: " + label, before, rigUpdSnap()); };
-    const seg = (opts, on, pick) => {
-      const s = el("span", "pu-g-seg");
-      opts.forEach((o, i) => { const b = el("button", i === on ? "on" : "", o); b.type = "button"; b.addEventListener("click", () => pick(i)); s.appendChild(b); });
-      return s;
+    const numOf = (r) => rigUpdNum(r.pos || r.was);
+    // Tudo o que muda numa câmera (a caixa de explicação ao apontar)
+    const about = (r) => {
+      const lines = [numOf(r) + " · " + r.name + (r.kind === "gone" ? " · not connected" : !r.was ? " · new" : "")];
+      changes.forEach((c) => {
+        if (c.fixed || !c.list.includes(r)) return;
+        if (c.id === "align") lines.push("! no alignment" + (rupd.alignNow ? ": align right after saving" : " yet"));
+        else if (c.diff) lines.push(c.sign + " " + (c.on(r) ? "saves what the camera has: " : "keeps what the profile has: ") + rigUpdDiffOf(r).map((d) => d.name + " " + d.before + " → " + d.after).join(" · "));
+        else lines.push(c.sign + " " + c.what(r));
+      });
+      if (lines.length === 1) lines.push("= nothing changes");
+      return lines.join("\n");
     };
-    // g: { id, color, list (as câmeras), name, text, opts, on, pick(i), one: (r) => ({ on, text (nó ou texto), toggle }) }
-    const group = (g) => {
-      if (!g.list.length) return;
-      const box = el("div", "pu-g"); box.dataset.g = g.id;
-      const top = el("div", "pu-g-top"), dot = el("i"); dot.style.background = g.color;
-      const tx = el("div", "pu-g-text"), title = el("div", "pu-g-title", plural(g.list.length, "camera", "cameras") + " · " + g.name);
-      if (g.color !== GREEN) title.style.color = g.color;
-      tx.append(title, el("div", "pu-g-desc", g.text));
-      if (g.opts) { const w = el("div", "pu-g-pick"); w.appendChild(seg(g.opts, g.on, g.pick)); tx.appendChild(w); }
-      top.append(dot, tx); box.appendChild(top);
-      if (g.one) {
-        const open = !!rupd.openG[g.id];
-        const tg = el("button", "pu-g-one" + (open ? " open" : ""), (open ? "⌄ " : "› ") + "Choose one by one" + (g.oneNote && open ? " · " + g.oneNote : "")); tg.type = "button";
-        tg.addEventListener("click", () => { rupd.openG[g.id] = !open; rigUpdRender(); });
-        box.appendChild(tg);
-        if (open) {
-          const list = el("div", "pu-g-rows");
-          g.list.forEach((r) => {
-            const o = g.one(r), row = el("button", "pu-g-row" + (o.on ? " x" : "")); row.type = "button";
-            const t = el("span", "t"); if (typeof o.text === "string") t.textContent = o.text; else t.appendChild(o.text);
-            row.append(el("i", "", o.on ? "✓" : ""), el("span", "n", (r.pos ? rigUpdNum(r.pos) : rigUpdNum(r.was)) + " · " + r.name), t);
-            row.addEventListener("click", o.toggle);
-            list.appendChild(row);
-          });
-          box.appendChild(list);
+    // Uma faixa: uma casa por câmera do rig, na ordem; colorOf(r) devolve a cor ou "" (casa vazia)
+    const lane = (colorOf, h, opt) => {
+      opt = opt || {};
+      const box = el("div", "zw-lane"); box.style.gridTemplateColumns = "repeat(" + N + ", 1fr)";
+      slots.forEach((r, i) => {
+        const c = colorOf(r), cell = el("i", c ? "" : "off"); cell.dataset.k = String(i);
+        if (c) cell.style.background = c;
+        if (c === G) cell.classList.add("g");
+        cell.style.height = h + "px";
+        cell.dataset.itip = about(r);
+        box.appendChild(cell);
+      });
+      box.addEventListener("mouseover", (e) => { const k = e.target.dataset && e.target.dataset.k; body.querySelectorAll(".zw-lane i.hot").forEach((x) => x.classList.remove("hot")); if (k) body.querySelectorAll('.zw-lane i[data-k="' + k + '"]').forEach((x) => x.classList.add("hot")); });
+      box.addEventListener("mouseleave", () => body.querySelectorAll(".zw-lane i.hot").forEach((x) => x.classList.remove("hot")));
+      if (opt.change) {
+        // arrastar = selecionar um trecho; clique simples numa câmera da mudança = trocar a escolha dela
+        const c = opt.change;
+        box.classList.add("pick");
+        box.addEventListener("pointerdown", (e) => {
+          const k0 = e.target.dataset ? +e.target.dataset.k : NaN; if (isNaN(k0)) return;
+          e.preventDefault(); e.stopPropagation();
+          let k1 = k0, moved = false;
+          const at = (ev) => { const b = box.getBoundingClientRect(); return Math.max(0, Math.min(N - 1, Math.floor((ev.clientX - b.left) / b.width * N))); };
+          const mark = el("div", "zw-selbox"); box.appendChild(mark);
+          const draw = () => { const a = Math.min(k0, k1), z = Math.max(k0, k1); mark.style.left = (a / N * 100) + "%"; mark.style.width = ((z - a + 1) / N * 100) + "%"; };
+          const move = (ev) => { const k = at(ev); if (k !== k1) { k1 = k; moved = true; draw(); } };
+          const up = () => {
+            window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
+            if (!moved) { const r = slots[k0]; mark.remove(); if (c.list.includes(r) && !c.cards && !c.fixed) change(c.id + " camera", () => { c.set(r, !c.on(r)); }); return; }
+            rupd.openC = c.id; rupd.sel = { c: c.id, a: Math.min(k0, k1), b: Math.max(k0, k1), label: "" }; rigUpdRender();
+          };
+          draw(); window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+        });
+      }
+      if (opt.sel) { const m = el("div", "zw-selbox"); m.style.left = (opt.sel.a / N * 100) + "%"; m.style.width = ((opt.sel.b - opt.sel.a + 1) / N * 100) + "%"; if (opt.tall) m.classList.add("tall"); box.appendChild(m); }
+      return box;
+    };
+    const sw = (on, fn, label) => { const b = el("button", "zw-sw" + (on ? " on" : "")); b.type = "button"; b.setAttribute("role", "switch"); b.setAttribute("aria-checked", String(on)); b.setAttribute("aria-label", label); b.appendChild(el("i")); b.addEventListener("click", (e) => { e.stopPropagation(); fn(); }); return b; };
+    const seg = (opts, on, pick) => { const s = el("span", "pu-g-seg zw-seg"); opts.forEach((o, i) => { const b = el("button", i === on ? "on" : "", o); b.type = "button"; b.addEventListener("click", (e) => { e.stopPropagation(); pick(i); }); s.appendChild(b); }); return s; };
+    const rowOf = (left, right, cls) => { const r = el("div", "zw-row" + (cls ? " " + cls : "")); const l = el("div", "zw-l"), rr = el("div", "zw-r"); l.append(...[].concat(left)); rr.append(...[].concat(right)); r.append(l, rr); return r; };
+    const wrap = el("div", "zw");
+    // ---- as duas faixas de cima
+    const inAfter = rows.filter((r) => ch(r).in).length, saved = rows.filter((r) => r.was).length;
+    const headL = (cap, n) => { const d = el("div", "zw-cap"); d.append(el("span", "", cap), el("b", "", plural(n, "camera", "cameras"))); return d; };
+    wrap.appendChild(rowOf(headL("Saved profile", saved), lane((r) => (r.was ? G : ""), 16), "top"));
+    const afterColor = (r) => (!ch(r).in ? "" : r.kind === "gone" ? R : !r.was ? A : (byId.set && byId.set.list.includes(r) && byId.set.on(r)) || (byId.moved && byId.moved.list.includes(r)) ? A : G);
+    const ticks = el("div", "zw-ticks");
+    [...new Set([1, 50, 100, 150, 200, 250, 300, saved, N].filter((n) => n >= 1 && n <= N))].sort((a, b) => a - b).filter((n, i, arr) => i === 0 || (n - arr[i - 1]) / N > 0.045).forEach((n) => { const t = el("span", "", String(n).padStart(3, "0")); t.style.left = ((n - 0.5) / N * 100) + "%"; ticks.appendChild(t); });
+    wrap.appendChild(rowOf(headL("After the update", inAfter), [lane(afterColor, 16), ticks], "top"));
+    // ---- a linha de cima da lista: quantas mudanças, e as posições pelas fotos
+    const hl = el("div", "zw-hint"); hl.appendChild(el("span", "", plural(changes.filter((c) => !c.fixed).length, "change", "changes") + " · turn off what you do not want"));
+    const photo = el("button", "zw-photo", rupd.byPhoto ? "Find the places by photo again…" : "Find the places by photo…"); photo.type = "button";
+    photo.dataset.itip = "Takes one photo with every camera and puts each one where it stands in the rig. It is the only way to find a camera that changed place; without it, the new cameras go to the end of the order.";
+    photo.addEventListener("click", () => (rupd.byPhoto && rupd.photos ? rigUpdToPhotos(rupd.order) : rigUpdPhoto()));  // (com as fotos já tiradas: direto a elas)
+    const hr = el("div", "zw-hint r"); hr.append(el("span", "", "Drag on a line to select a stretch"), photo);
+    wrap.appendChild(rowOf(hl, hr, "hint"));
+    // ---- as mudanças
+    const list = el("div", "zw-list");
+    changes.forEach((c) => {
+      const n = c.list.length, onN = c.fixed || c.cards ? 0 : c.list.filter(c.on).length, open = rupd.openC === c.id;
+      const box = el("div", "zw-change" + (open ? " open" : "")); box.dataset.c = c.id;
+      const sign = el("span", "sg", c.sign), num = el("span", "n", String(n)); sign.style.color = num.style.color = c.color;
+      const state = el("span", "st");
+      const left = [sign, num, el("span", "tx", c.text(n)), state];
+      if (c.cards) { state.textContent = rupd.alignNow ? "Align now" : "Align later"; state.classList.add(rupd.alignNow ? "on" : "mix"); }
+      else if (!c.fixed) {
+        const mixed = onN > 0 && onN < n;
+        state.textContent = mixed ? onN + " accepted · " + (n - onN) + " not" : onN ? "Accepted" : "Not accepted";
+        state.classList.add(mixed ? "mix" : onN ? "on" : "off");
+        left.push(sw(onN > 0, () => change(c.id, () => { const v = !(onN === n); c.list.forEach((r) => c.set(r, mixed ? true : v)); }), c.text(n)));
+      } else { state.textContent = "Nothing to do"; state.classList.add("on"); }
+      const sel = open && rupd.sel && rupd.sel.c === c.id ? rupd.sel : null;
+      let right;
+      if (open && !c.fixed && !c.cards) { const two = el("div", "zw-two"); two.append(lane((r) => (c.list.includes(r) && c.on(r) ? c.color : ""), 16, { change: c, sel, tall: true }), lane((r) => (c.list.includes(r) && !c.on(r) ? G : ""), 16, { change: c })); right = two; }
+      else right = lane((r) => (c.list.includes(r) ? c.color : ""), 18, { change: c });
+      const head = rowOf(left, right, "chg");
+      head.querySelector(".zw-l").addEventListener("click", () => { rupd.openC = open ? "" : c.id; rupd.sel = null; rigUpdRender(); });
+      box.appendChild(head);
+      if (open && c.cards) {
+        const cards = el("div", "zw-cards");
+        const card = (on, title, text, v) => { const b = el("button", "zw-card" + (on ? " on" : "")); b.type = "button"; b.append(el("b", "", title), el("span", "", text)); b.addEventListener("click", () => change("align now or later", () => { rupd.alignNow = v; })); return b; };
+        cards.append(card(rupd.alignNow, "Align cameras now", "Align cameras opens right after the profile is saved. The cameras already aligned stay as they are.", true),
+          card(!rupd.alignNow, "Later", (n === 1 ? "Its photos come" : "Their photos come") + " out as shot, and the ALIGN AGAIN bar keeps reminding you.", false));
+        box.appendChild(cards);
+      } else if (open && !c.fixed) {
+        const det = el("div", "zw-det");
+        const legend = el("div", "zw-legend"); const la = el("span", "", "Accepted · " + onN), lb = el("span", "", "Not accepted · " + (n - onN)); la.style.color = c.color; lb.style.color = G;
+        legend.append(la, lb, el("span", "note", "the two lines above: where each camera went"));
+        det.appendChild(legend);
+        if (c.offNote) det.appendChild(el("div", "zw-offnote", c.offNote));
+        // seleções prontas: todas, por modelo, e (nos ajustes) as que só mudaram um ajuste
+        const picks = [["All · " + n, c.list]];
+        const models = {}; c.list.forEach((r) => { (models[r.model] = models[r.model] || []).push(r); });
+        if (Object.keys(models).length > 1) Object.keys(models).sort().slice(0, 4).forEach((m) => picks.push([m.replace(/^Canon EOS /, "") + " · " + models[m].length, models[m]]));
+        if (c.diff) { const one = {}; c.list.forEach((r) => { const d = rigUpdDiffOf(r); if (d.length === 1) (one[d[0].name] = one[d[0].name] || []).push(r); }); Object.keys(one).sort((a, b) => one[b].length - one[a].length).slice(0, 2).forEach((k) => picks.push(["Only " + k + " changed · " + one[k].length, one[k]])); }
+        const chosen = sel ? (sel.serials ? c.list.filter((r) => sel.serials.includes(r.serial)) : c.list.filter((r) => slotOf[r.serial] >= sel.a && slotOf[r.serial] <= sel.b)) : c.list;
+        const pk = el("div", "zw-picks"); pk.appendChild(el("span", "cap", "Select"));
+        picks.forEach(([label, of], i) => { const b = el("button", "zw-pick" + ((sel && sel.label === label) || (!sel && i === 0) ? " on" : ""), label); b.type = "button";
+          b.addEventListener("click", () => { if (i === 0) rupd.sel = null; else { const ks = of.map((r) => slotOf[r.serial]); rupd.sel = { c: c.id, a: Math.min(...ks), b: Math.max(...ks), serials: of.map((r) => r.serial), label }; } rigUpdRender(); }); pk.appendChild(b); });
+        if (sel && !sel.label) pk.appendChild(el("span", "zw-pick on", "Stretch " + numOf(slots[sel.a]) + "–" + numOf(slots[sel.b]) + " · " + chosen.length));
+        det.appendChild(pk);
+        if (sel) {
+          const bar = el("div", "zw-selbar"), selOn = chosen.filter(c.on).length;
+          bar.append(el("span", "", "Selected · " + (sel.label ? sel.label.replace(/ · \d+$/, "") : "cameras " + numOf(slots[sel.a]) + " to " + numOf(slots[sel.b])) + " · " + chosen.length + " of this change"),
+            seg(["Accept", "Do not accept"], !chosen.length ? -1 : selOn === chosen.length ? 0 : selOn === 0 ? 1 : -1, (i) => change(c.id + " selection", () => chosen.forEach((r) => c.set(r, i === 0)))));
+          const x = el("button", "zw-x", "×"); x.type = "button"; x.setAttribute("aria-label", "Clear the selection"); x.addEventListener("click", () => { rupd.sel = null; rigUpdRender(); }); bar.appendChild(x);
+          det.appendChild(bar);
         }
+        const camsBox = el("div", "zw-cams");
+        chosen.slice(0, 400).forEach((r) => {
+          const line = el("div", "zw-cam"), t = el("span", "t");
+          if (c.diff) rigUpdDiffOf(r).forEach((d, i) => { if (i) t.appendChild(document.createTextNode("  ·  ")); t.append(el("em", "", d.name + " "), el("s", "", d.before), document.createTextNode(" → "), el("b", "", d.after)); });
+          else t.textContent = c.what(r);
+          line.append(el("span", "nm", numOf(r) + " · " + r.name), t, sw(c.on(r), () => change(c.id + " camera", () => { c.set(r, !c.on(r)); }), r.name));
+          camsBox.appendChild(line);
+        });
+        det.appendChild(camsBox);
+        box.appendChild(det);
       }
-      left.appendChild(box);
-    };
-    const all = (list, key) => (list.every((r) => ch(r)[key]) ? 0 : list.every((r) => !ch(r)[key]) ? 1 : -1);
-    const setAll = (label, list, key, v) => change(label, () => list.forEach((r) => { ch(r)[key] = v; }));
-    const tog = (label, r, key) => () => change(label, () => { ch(r)[key] = !ch(r)[key]; });
-    const isNew = (r) => r.kind === "replaces" || r.kind === "newplace", conn = (r) => r.kind !== "gone";
-    let legend = [], next = null, back = null;
-    if (rupd.step === 0) {
-      $("rigUpdSub").textContent = "The cameras connected are not the ones saved in this profile. Decide what happens to each group.";
-      const same = rows.filter((r) => r.kind === "same"), moved = rows.filter((r) => r.kind === "moved"), fresh = rows.filter(isNew), gone = rows.filter((r) => r.kind === "gone");
-      head("Which cameras are in the rig");
-      group({ id: "same", color: GREEN, list: same, name: "same place", text: "In the profile and connected, where they were." });
-      group({ id: "moved", color: AMBER, list: moved, name: "moved", text: "In the profile and connected, in another place of the rig." });
-      group({ id: "new", color: AMBER, list: fresh, name: "new", text: "Connected, not in the profile yet.", opts: ["Add to the profile", "Leave out"], on: all(fresh, "in"),
-        pick: (i) => setAll("new cameras", fresh, "in", i === 0),
-        one: (r) => ({ on: ch(r).in, text: ch(r).in ? (r.kind === "replaces" ? "Joins the profile at " + rigUpdNum(r.pos) + ", the place of " + r.replaces + "." : "Joins the profile at " + rigUpdNum(r.pos) + ".") : "Stays out of the profile.", toggle: tog("camera in the profile", r, "in") }) });
-      group({ id: "gone", color: RED, list: gone, name: "not connected", text: "In the profile, not connected now (off, no battery, bad cable).", opts: ["Keep in the profile", "Remove"], on: all(gone, "in"),
-        pick: (i) => setAll("cameras not connected", gone, "in", i === 0),
-        one: (r) => ({ on: ch(r).in, text: ch(r).in ? "Stays in the profile, at " + rigUpdNum(r.was) + "." : "Leaves the profile.", toggle: tog("camera in the profile", r, "in") }) });
-      head(fresh.length ? "Where the new cameras are" : "Where the cameras are");
-      const wb = el("div", "pu-g");
-      wb.appendChild(el("div", "pu-g-desc", rupd.byPhoto ? "The places were found by photo. Find them again if a camera was moved since."
-        : fresh.length ? "The " + plural(fresh.length, "new camera goes", "new cameras go") + " to the end of the order. To put each one where it stands in the rig, and to find a camera that changed place, find them by photo."
-        : "Without the photos, the program cannot tell whether a camera changed place. A camera that moved would keep an alignment that is now wrong."));
-      const w = el("div", "pu-g-pick"); w.appendChild(seg(["Find by photo", rupd.byPhoto ? "Keep as found" : fresh.length ? "Keep at the end" : "Keep the order"], rupd.where === "photo" ? 0 : 1, (i) => change("camera positions", () => { rupd.where = i === 0 ? "photo" : "end"; })));
-      wb.appendChild(w); left.appendChild(wb);
-      legend = [["stay", GREEN, "Stays"], ["new", AMBER, "New"], ["gone", RED, "Not connected"], ["leave", "var(--noct-text-dim)", "Leaves or stays out"]];
-      next = () => { if (rupd.where === "photo") rigUpdPhoto(); else change("step", () => { rupd.step = 1; }); };
-    } else if (rupd.step === 1) {
-      $("rigUpdSub").textContent = "The settings saved in the profile and the settings the cameras have now.";
-      head("Camera settings");
-      const kept = rows.filter((r) => ch(r).in);
-      if (!rupd.plan.profileSettings) left.appendChild(el("p", "", "The profile has no camera settings. Nothing to decide here."));
-      else {
-        const old = kept.filter((r) => conn(r) && !isNew(r) && r.hasSettings);
-        const diff = old.filter((r) => r.diff), equal = old.filter((r) => !r.diff), bare = kept.filter((r) => conn(r) && !isNew(r) && !r.hasSettings), fresh = kept.filter(isNew), gone = kept.filter((r) => !conn(r));
-        group({ id: "equal", color: GREEN, list: equal, name: "same as the profile", text: "Nothing to decide." });
-        const ba = (r) => { const f = document.createDocumentFragment(); r.diff.split(";;").forEach((x, i) => { const [k, a, b] = x.split("::"); if (i) f.appendChild(document.createTextNode("  ·  ")); f.appendChild(document.createTextNode(k + " ")); f.appendChild(el("s", "", a)); f.appendChild(document.createTextNode(" → ")); f.appendChild(el("b", "", b)); }); return f; };
-        // (settings = "fica o que o perfil guarda"; desmarcado = grava o que a câmera tem agora)
-        group({ id: "diff", color: AMBER, list: diff, name: "different from the profile", text: "Their settings changed since the profile was saved.", opts: ["Save what the cameras have", "Put the profile back"], on: all(diff, "settings") === 0 ? 1 : all(diff, "settings") === 1 ? 0 : -1,
-          pick: (i) => setAll("camera settings", diff, "settings", i === 1), oneNote: "before → after",
-          one: (r) => ({ on: !ch(r).settings, text: ba(r), toggle: tog("camera settings", r, "settings") }) });
-        group({ id: "bare", color: AMBER, list: bare, name: "without settings in the profile", text: "The profile saves the settings they have now." });
-        const canCopy = fresh.filter((r) => r.copyFrom);
-        group({ id: "newset", color: AMBER, list: fresh, name: "new", text: "Not in the profile yet." + (canCopy.length < fresh.length ? " " + (canCopy.length ? plural(fresh.length - canCopy.length, "has", "have") : "They have") + " no camera of the same model in the rig to copy from." : ""),
-          opts: canCopy.length ? ["Save what the cameras have", "Copy from the rig"] : null, on: all(canCopy, "settings") === 0 ? 1 : all(canCopy, "settings") === 1 ? 0 : -1,
-          pick: (i) => setAll("camera settings", canCopy, "settings", i === 1),
-          one: canCopy.length ? (r) => ({ on: !ch(r).settings, text: !r.copyFrom ? "Saves the settings it has now (no camera of the same model to copy from)." : ch(r).settings ? "Copies the settings of " + r.copyFrom + "." : "Saves the settings it has now.", toggle: r.copyFrom ? tog("camera settings", r, "settings") : () => {} }) : null });
-        group({ id: "goneset", color: RED, list: gone, name: "not connected", text: "They keep the settings saved in the profile." });
-      }
-      legend = [["equal", GREEN, "Same"], ["other", AMBER, "Different or new"], ["gone", RED, "Not connected"]];
-      back = 0; next = () => change("step", () => { rupd.step = 2; });
-    } else {
-      $("rigUpdSub").textContent = "The alignment saved in the profile, camera by camera.";
-      head("Camera alignment");
-      const kept = rows.filter((r) => ch(r).in && conn(r));
-      const ok = kept.filter((r) => r.kind === "same" && r.hasAlign), moved = kept.filter((r) => r.kind === "moved" && r.hasAlign), none = kept.filter((r) => isNew(r) || !r.hasAlign);
-      if (!rupd.plan.profileAlign) left.appendChild(el("p", "", "The profile has no alignment yet."));
-      else {
-        group({ id: "aligned", color: GREEN, list: ok, name: "aligned", text: "Same place as when the rig was aligned: the alignment is kept.",
-          one: (r) => ({ on: ch(r).align, text: ch(r).align ? "Kept." : "Not kept: align the cameras again after saving.", toggle: tog("camera alignment", r, "align") }) });
-        group({ id: "movedal", color: AMBER, list: moved, name: "moved", text: "They changed place, so the alignment saved for them points elsewhere now.", opts: ["Align again", "Keep anyway"], on: all(moved, "align") === 0 ? 1 : all(moved, "align") === 1 ? 0 : -1,
-          pick: (i) => setAll("camera alignment", moved, "align", i === 1),
-          one: (r) => ({ on: ch(r).align, text: ch(r).align ? "Kept, although the camera changed place." : "Not kept: align again.", toggle: tog("camera alignment", r, "align") }) });
-      }
-      const pending = none.concat(rupd.plan.profileAlign ? kept.filter((r) => r.hasAlign && !isNew(r) && !ch(r).align) : []);
-      if (pending.length) {
-        const g = el("div", "pu-g"), top = el("div", "pu-g-top"), dot = el("i"); dot.style.background = AMBER;
-        const tx = el("div", "pu-g-text"), title = el("div", "pu-g-title", plural(pending.length, "camera", "cameras") + " · without alignment"); title.style.color = AMBER;
-        tx.append(title, el("div", "pu-g-desc", "Until they are aligned, their photos come out as shot."));
-        const w = el("div", "pu-g-pick"); w.appendChild(seg(["Align cameras now", "Later"], rupd.alignNow ? 0 : 1, (i) => change("align now or later", () => { rupd.alignNow = i === 0; })));
-        tx.appendChild(w); top.append(dot, tx); g.appendChild(top); g.dataset.g = "noalign"; left.appendChild(g);
-        left.appendChild(el("div", "pu-g-note", rupd.alignNow ? "Align cameras opens right after the profile is saved." : "With Later, the profile is saved and the ALIGN AGAIN bar keeps reminding you of " + (pending.length === 1 ? "this camera" : "these " + pending.length + " cameras") + "."));
-      }
-      legend = [["aligned", GREEN, "Aligned"], ["align", AMBER, "Align again"], ["gone", RED, "Not connected"]];
-      back = 1; next = () => change("step", () => { rupd.step = 3; });
-    }
-    const split = el("div", "pu-g-split"), right = el("div", "pu-g-right");
-    right.appendChild(rigUpdRigPicture(["cameras", "settings", "align"][rupd.step], legend));
-    split.append(left, right); body.appendChild(split);
-    left.scrollTop = keepTop;
-    const foot = [["Cancel", "", rigUpdCancel]];
-    // (Back do Settings, quando as posições vieram das fotos: direto ao Reorder by photo com as fotos já tiradas)
-    if (back !== null) foot.push(["Back", "", () => (rupd.step === 1 && rupd.byPhoto && rupd.photos ? rigUpdToPhotos(rupd.order) : change("step", () => { rupd.step = back; }))]);
-    foot.push("|", ["Next", "btn-primary", next]);
-    rigUpdFoot(foot);
+      list.appendChild(box);
+    });
+    wrap.appendChild(list);
+    body.appendChild(wrap);
+    list.scrollTop = keepTop;
+    if (body.querySelector(".zw-cams")) body.querySelector(".zw-cams").scrollTop = keepDet;
+    rigUpdFoot([["Cancel", "", rigUpdCancel], "|", ["Replace “" + rupd.from + "”", "", () => rigUpdDo("overwrite")], ["Save as new profile…", "btn-primary", () => change("name of the new profile", () => { rupd.step = 3; })]]);
   }
   // Skip pergunta antes de seguir (decisão do dono, 2026-12-04)
   function rigUpdSkip() {
@@ -11543,7 +11603,7 @@
       });
       const c = (k) => plan.rows.filter((r) => r.kind === k).length;
       log("Update profile: " + ["same", "moved", "replaces", "newplace", "gone"].map((k) => UPD_KIND[k][0].toLowerCase() + " " + c(k)).join(", "), "tech");
-      rupd.step = photo ? 1 : 0;  // (veio das fotos: segue para Settings; ao abrir: passo 1)
+      rupd.step = 0; rupd.sel = null;  // (uma tela só)
       rupd.byPhoto = !!photo;
       if (photo) rupd.where = "end";
       rigUpdRender();
@@ -11654,7 +11714,7 @@
     };
     input.addEventListener("input", check);
     input.addEventListener("keydown", (e) => { if (e.key === "Enter" && check()) { e.preventDefault(); rigUpdDo("new"); } });
-    rigUpdFoot([["Cancel", "", rigUpdCancel], ["Back", "", () => { rupd.step = 2; rigUpdRender(); }], "|", ["Replace “" + rupd.from + "”", "", () => rigUpdDo("overwrite")], ["Save as new profile", "btn-primary", () => { if (check()) rigUpdDo("new"); }]]);
+    rigUpdFoot([["Cancel", "", rigUpdCancel], ["Back", "", () => { rupd.step = 0; rigUpdRender(); }], "|", ["Replace “" + rupd.from + "”", "", () => rigUpdDo("overwrite")], ["Save as new profile", "btn-primary", () => { if (check()) rigUpdDo("new"); }]]);
     check();
     if (!rupd.noFocus) setTimeout(() => { input.focus(); input.select(); }, 0);
   }
@@ -11666,7 +11726,16 @@
       rigProfCall("updateSave", name, mode, (rupd.order || cameraOrderNames()).join("\n"), ...picks).then((d) => {
         if (!d || d.error) return;
         const atSave = rigUpdSnap(), alignNow = !!rupd.alignNow;
+        // Ajustes não aceitos: o perfil fica com os dele e o programa os devolve às câmeras (decisão do dono,
+        // 2026-12-12, a conferir na prática). Um pedido por câmera e por ajuste, na fila das câmeras.
+        const putBack = [];
+        rupd.plan.rows.forEach((r) => { const c = rupd.choice[r.serial]; if (c.in && c.settings && r.kind !== "gone" && r.was && r.diff) rigUpdDiffOf(r).forEach((d) => { if (d.value !== undefined && d.value !== "") putBack.push([r.name, d.key, d.value]); }); });
         rigUpdClose(true);
+        if (putBack.length) {
+          const camsBack = new Set(putBack.map((x) => x[0])).size;
+          log("Putting the profile settings back on " + plural(camsBack, "camera", "cameras") + "…", "plain");
+          setTimeout(() => putBack.forEach((x) => { try { window.setCameraSetting(x[0], x[1], String(x[2])); } catch (e) {} }), 400);
+        }
         if (alignNow) setTimeout(() => { try { alOpen(); } catch (e) {} }, 600);  // ("Align cameras now" do passo 3)
         rigProf.quietUntil = Date.now() + 10000;
         rigProfApplied();

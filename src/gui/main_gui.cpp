@@ -4700,7 +4700,7 @@ namespace
                 std::string rows = "[";
                 for (const auto& r : RigProfile::UpdatePlan(p, liveCameras(a)))
                 {
-                    // O que a câmera tem agora de diferente do que o perfil guarda dela: "nome::antes::depois", um por
+                    // O que a câmera tem agora de diferente do que o perfil guarda dela: "nome::antes::depois::valor do perfil", um por
                     // ajuste, separados por ";;" (o antes e depois do passo Settings; pedido do dono, 2026-12-11)
                     std::string diff;
                     const auto saved = p.state.cameras.find(r.serial);
@@ -4710,7 +4710,7 @@ namespace
                         {
                             const auto cur = now->second.settings.find(key);
                             if (cur != now->second.settings.end() && cur->second.value != v.value)
-                                diff += (diff.empty() ? "" : ";;") + key + "::" + v.label + "::" + cur->second.label;
+                                diff += (diff.empty() ? "" : ";;") + key + "::" + v.label + "::" + cur->second.label + "::" + std::to_string(v.value);
                         }
                     rows += (rows.size() > 1 ? "," : "") + Json("row").Add("serial", r.serial).Add("name", r.name).Add("model", r.model).Add("kind", r.kind)
                         .Add("pos", r.pos).Add("was", r.was).Add("replaces", r.replaces).Add("copyFrom", r.copyFromName)

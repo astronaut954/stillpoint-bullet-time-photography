@@ -3908,56 +3908,68 @@ def scenario_rig_update(t, name, photos):
         check(t, "update profile: with other cameras connected, the Rig profile menu ends with 'Update profile…' and the −N +M (N3)",
               "−2" in bar and "+35" in bar and bar.endswith("Update profile…"), bar)
         t.js("() => document.querySelector('.rig-prof-upd .rig-prof-act').click()"); time.sleep(0.4)
-        # A janela em quatro passos, por grupo (protótipos de 2026-12-11): 1 Cameras · 2 Settings · 3 Alignment · 4 Save
-        t.wait(lambda: t.js("() => !!document.querySelector('#rigUpdBody .pu-g')"), 15)
-        titles = lambda: t.js("() => [...document.querySelectorAll('#rigUpdBody .pu-g[data-g]')].map(g => g.dataset.g + ':' + g.querySelector('.pu-g-title').textContent)")
-        segon = lambda g: t.js("(g) => { const b = document.querySelector('#rigUpdBody .pu-g[data-g=' + g + '] .pu-g-seg button.on'); return b ? b.textContent : ''; }", g)
-        segclick = lambda g, label: (t.js("(a) => [...document.querySelectorAll('#rigUpdBody .pu-g[data-g=' + a[0] + '] .pu-g-seg button')].find(b => b.textContent === a[1]).click()", [g, label]), time.sleep(0.3))
-        where = lambda: t.js("() => { const g = [...document.querySelectorAll('#rigUpdBody .pu-g')].find(x => !x.dataset.g); const b = g && g.querySelector('.pu-g-seg button.on'); return b ? b.textContent : ''; }")
-        g1 = titles()
-        check(t, "... it opens on step 1 of 4 (Cameras) with one box per group and Cancel / Next; the new cameras enter and the ones not connected stay, by suggestion",
-              step() == 0 and [b[0] for b in foot()] == ["Cancel", "Next"] and not t.js("() => !!document.querySelector('.rig-profile-menu')")
-              and g1 == ["same:25 cameras · same place", "new:35 cameras · new", "gone:2 cameras · not connected"]
-              and segon("new") == "Add to the profile" and segon("gone") == "Keep in the profile" and where() == "Keep at the end"
-              and t.js("() => [...document.querySelectorAll('#rigUpdOverlay .cs-steps .cs-step')].map(x => x.textContent)") == ["1 Cameras", "2 Settings", "3 Alignment", "4 Save"], (g1, segon("new"), segon("gone"), where(), foot()))
-        marks = t.js("() => [...document.querySelectorAll('.pu-g-right svg rect')].map(r => r.getAttribute('fill'))")
-        check(t, "... the rig drawn on the right, one mark per camera: stays, new, not connected", len(marks) == 62 and marks.count("var(--noct-danger)") == 2 and marks.count("var(--noct-pending)") == 35, (len(marks), {m: marks.count(m) for m in set(marks)}))
+        # Uma tela só (protótipos ZW1–ZW3, 2026-12-12): o perfil gravado, o perfil depois, e a lista das mudanças, cada
+        # uma com a chave de aceitar ou recusar e a sua faixa do rig
+        t.wait(lambda: t.js("() => !!document.querySelector('#rigUpdBody .zw-change')"), 15)
+        chg = lambda: t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-change')].map(c => [c.dataset.c, c.querySelector('.n').textContent, c.querySelector('.st').textContent])")
+        st = lambda c: next((x[2] for x in chg() if x[0] == c), None)
+        swc = lambda c: (t.js("(c) => document.querySelector('#rigUpdBody .zw-change[data-c=' + c + '] .zw-l .zw-sw').click()", c), time.sleep(0.3))
+        openc = lambda c: (t.js("(c) => document.querySelector('#rigUpdBody .zw-change[data-c=' + c + '] .zw-l .tx').click()", c), time.sleep(0.3))
+        caps = lambda: t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-cap b')].map(b => b.textContent)")
+        c0 = chg()
+        cells = t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-lane')].map(l => l.querySelectorAll('i').length)")
+        check(t, "... it opens on one screen: the saved profile, the profile after the update and the changes, each with its state and its line of the rig; Cancel / Replace / Save as new profile…",
+              step() == 0 and [b[0] for b in foot()] == ["Cancel", "Replace “Test Rig”", "Save as new profile…"] and not t.js("() => !!document.querySelector('.rig-profile-menu')")
+              and c0 == [["add", "35", "Accepted"], ["copy", "35", "Not accepted"], ["gone", "2", "Not accepted"], ["align", "35", "Align later"], ["same", "25", "Nothing to do"]]
+              and caps() == ["27 cameras", "62 cameras"] and len(cells) == 7 and set(cells) == {62}, (c0, caps(), cells, foot()))
         h0 = t.js("() => document.querySelector('.pu-sheet').getBoundingClientRect().height")
-        t.js("() => document.querySelector('#rigUpdBody .pu-g[data-g=gone] .pu-g-one').click()"); time.sleep(0.3)
-        rowsg = lambda: t.js("() => [...document.querySelectorAll('#rigUpdBody .pu-g[data-g=gone] .pu-g-row')].map(r => [r.classList.contains('x') ? 1 : 0, r.querySelector('.t').textContent])")
-        r0 = rowsg()
-        t.js("() => document.querySelector('#rigUpdBody .pu-g[data-g=gone] .pu-g-row').click()"); time.sleep(0.3)
-        r1 = rowsg(); mixed = segon("gone")
-        check(t, "... 'Choose one by one' opens the list of the group; unticking a camera takes only that one out, and the group shows no option chosen; the window keeps its size",
-              [x[0] for x in r0] == [1, 1] and r1[0] == [0, "Leaves the profile."] and r1[1][0] == 1 and mixed == ""
-              and t.js("() => document.querySelector('.pu-sheet').getBoundingClientRect().height") == h0, (r0, r1, mixed))
-        press("Next"); time.sleep(0.3)
-        g2 = titles()
-        check(t, "... step 2 (Settings): the groups by what the profile has saved; the new cameras save what they have, by suggestion", step() == 1 and g2[0] == "equal:25 cameras · same as the profile" and "newset:35 cameras · new" in g2 and segon("newset") in ("Save what the cameras have", ""), (g2, segon("newset")))
-        press("Next"); time.sleep(0.3)
-        g3 = titles(); note = t.js("() => (document.querySelector('#rigUpdBody .pu-g-note') || {}).textContent || ''")
-        check(t, "... step 3 (Alignment): the cameras that stayed keep the alignment, the new ones have none; Later is the suggestion and the note says the ALIGN AGAIN bar goes on reminding",
-              step() == 2 and g3[0] == "aligned:25 cameras · aligned" and "noalign:35 cameras · without alignment" in g3 and segon("noalign") == "Later" and "ALIGN AGAIN" in note, (g3, segon("noalign"), note))
-        segclick("noalign", "Align cameras now")
-        now_on = segon("noalign"); t.undo(); time.sleep(0.3)
-        check(t, "... Align cameras now can be chosen, and ⌘Z undoes it", now_on == "Align cameras now" and segon("noalign") == "Later", (now_on, segon("noalign")))
-        press("Next"); time.sleep(0.3)
-        s1 = summary()
-        press("Back"); time.sleep(0.2); press("Back"); time.sleep(0.2); press("Back"); time.sleep(0.3)
-        segclick("gone", "Remove")
-        press("Next"); press("Next"); press("Next"); time.sleep(0.3)
+        swc("gone")
+        g1 = [st("gone"), caps()[1]]
+        t.undo(); time.sleep(0.3)
+        check(t, "... the switch of a change accepts it for all its cameras (the two not connected leave: 60 cameras after the update), and ⌘Z undoes it",
+              g1 == ["Accepted", "60 cameras"] and st("gone") == "Not accepted" and caps()[1] == "62 cameras", (g1, st("gone"), caps()))
+        openc("add")
+        ln = t.js("() => { const b = document.querySelector('#rigUpdBody .zw-change[data-c=add] .zw-two .zw-lane').getBoundingClientRect(); return [b.left, b.top + 8, b.width]; }")
+        t.page.mouse.move(ln[0] + ln[2] * 0.70, ln[1]); t.page.mouse.down(); t.page.mouse.move(ln[0] + ln[2] * 0.85, ln[1], steps=5); t.page.mouse.up(); time.sleep(0.4)
+        selbar = t.js("() => { const b = document.querySelector('#rigUpdBody .zw-selbar'); return b ? b.firstChild.textContent : ''; }")
+        t.js("() => document.querySelectorAll('#rigUpdBody .zw-selbar .zw-seg button')[1].click()"); time.sleep(0.4)
+        mixed = st("add"); shown = t.js("() => document.querySelectorAll('#rigUpdBody .zw-cam').length")
+        import re as _re
+        mm = _re.match(r"(\d+) accepted · (\d+) not", mixed or "")
+        check(t, "... opening a change shows its cameras; dragging on its line selects a stretch, and Do not accept takes only that stretch out (the state says how many of each)",
+              "of this change" in selbar and bool(mm) and int(mm.group(1)) + int(mm.group(2)) == 35 and shown == int(mm.group(2)) and caps()[1] == "%d cameras" % (62 - int(mm.group(2)))
+              and t.js("() => document.querySelector('.pu-sheet').getBoundingClientRect().height") == h0, (selbar, mixed, shown, caps()))
+        t.js("() => document.querySelector('#rigUpdBody .zw-cam .zw-sw').click()"); time.sleep(0.3)
+        one = st("add")
+        check(t, "... the switch of one camera changes only that camera", bool(mm) and one == "%d accepted · %d not" % (int(mm.group(1)) + 1, int(mm.group(2)) - 1), (mixed, one))
+        lane0 = t.js("() => { const c = document.querySelector('#rigUpdBody .zw-row.top .zw-lane i:nth-child(40)').getBoundingClientRect(); return [c.left + c.width / 2, c.top + c.height / 2]; }")
+        t.page.mouse.move(lane0[0], lane0[1]); time.sleep(0.5)
+        tipc = t.js("() => { const b = document.querySelector('.itip:not(.hidden)'); if (!b) return null; const r = b.getBoundingClientRect(); return [b.textContent.slice(0, 60), r.bottom <= innerHeight && r.right <= innerWidth, document.querySelectorAll('#rigUpdBody .zw-lane i.hot').length]; }")
+        check(t, "... pointing at a camera says everything that changes on it and marks it on every line", bool(tipc) and "· new" in tipc[0] and tipc[1] and tipc[2] >= 5, tipc)
+        t.page.mouse.move(5, 5)
+        openc("align")
+        cards = t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-card')].map(c => [c.querySelector('b').textContent, c.classList.contains('on')])")
+        t.js("() => document.querySelector('#rigUpdBody .zw-card').click()"); time.sleep(0.3)
+        now_on = st("align"); t.undo(); time.sleep(0.3)
+        check(t, "... the alignment change opens the two cards (Align cameras now / Later, Later by suggestion); choosing Now shows in the state, and ⌘Z undoes it",
+              cards == [["Align cameras now", False], ["Later", True]] and now_on == "Align now" and st("align") == "Align later", (cards, now_on, st("align")))
+        # volta à sugestão das novas e tira as duas não conectadas, para conferir o que é gravado
+        if st("add") != "Accepted": swc("add")
+        if st("add") != "Accepted": swc("add")
+        swc("gone")
+        ready = [st("add"), st("gone"), caps()[1]]
+        press("Save as new profile…"); time.sleep(0.4)
         s2 = summary()
         marks = t.js("() => [...document.querySelectorAll('.pu-rigpic svg rect')].map(r => r.getAttribute('fill'))")
-        check(t, "... step 4 (Save): the rig drawn with one mark per camera — kept, align again, leaving",
-              step() == 3 and len(marks) == 62 and marks.count("var(--noct-text-dim)") == 2 and marks.count("var(--noct-pending)") == 35, (step(), len(marks), {m: marks.count(m) for m in set(marks)}))
-        check(t, "... step 4 sums up what changes; a camera not connected that was unticked leaves the profile, 'Remove' takes both out",
-              "Leave the profile=1" in s1 and "Cameras in the profile=61" in s1 and "Not connected, kept=1" in s1 and "Leave the profile=2" in s2 and "Cameras in the profile=60" in s2 and "Without alignment=35" in s2 and "New cameras added=35" in s2, (s1, s2))
+        check(t, "... Save as new profile… goes to the name, with the summary of what is saved and the rig drawn",
+              ready == ["Accepted", "Accepted", "60 cameras"] and step() == 3 and "Leave the profile=2" in s2 and "Cameras in the profile=60" in s2 and "Without alignment=35" in s2 and "New cameras added=35" in s2
+              and len(marks) == 62 and marks.count("var(--noct-pending)") == 35, (ready, step(), s2, len(marks)))
         name_in = t.js("() => document.getElementById('rigUpdName').value")
         t.page.fill("#rigUpdName", "Test Rig"); time.sleep(0.2)
         err = t.js("() => [document.querySelector('.pu-err').textContent, [...document.querySelectorAll('#rigUpdFoot button')].find(b => b.textContent === 'Save as new profile').disabled]")
         check(t, "... the new profile is the suggestion ('Test Rig 2'); the name of the profile being updated points to Replace",
               name_in == "Test Rig 2" and err == ["That is the profile you are updating. To replace it, use Replace \u201cTest Rig\u201d.", True], (name_in, err))
-        check(t, "... the window keeps its full height in every step",
+        check(t, "... the window keeps its full height on both screens",
               abs(t.js("() => document.querySelector('.pu-sheet').getBoundingClientRect().height") - t.js("() => innerHeight * 0.86")) < 2)
         t.page.fill("#rigUpdName", "Test Rig 2"); time.sleep(0.2)
         press("Save as new profile")
@@ -3974,17 +3986,16 @@ def scenario_rig_update(t, name, photos):
         t.undo(); time.sleep(3)
         d = api("list")
         shown = not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')")
-        check(t, "... ⌘Z brings back 'Test Rig' in use, takes 'Test Rig 2' away and opens the window again at step 4",
+        check(t, "... ⌘Z brings back 'Test Rig' in use, takes 'Test Rig 2' away and opens the window again at the name",
               d["current"] == "Test Rig" and not any(p["name"] == "Test Rig 2" for p in d["profiles"]) and shown and step() == 3, (d["current"], [p["name"] for p in d["profiles"]], shown, step()))
         t.undo(); time.sleep(0.4)
-        check(t, "... the next ⌘Z goes back one step of the window (Alignment)", step() == 2, step())
+        check(t, "... the next ⌘Z goes back to the changes", step() == 0, step())
         for _ in range(14): t.undo(); time.sleep(0.25)
-        back0 = [step(), segon("gone"), not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), t.js("() => document.getElementById('dialogOverlay').classList.contains('hidden')")]
+        back0 = [step(), st("gone"), st("add"), not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), t.js("() => document.getElementById('dialogOverlay').classList.contains('hidden')")]
         check(t, "... ⌘Z goes back, decision by decision, to the start of the update and no further (nothing from before the update comes back)",
-              back0 == [0, "Keep in the profile", True, True], back0)
-        t.redo(); time.sleep(0.4); t.redo(); time.sleep(0.4)
-        fwd = [step(), rowsg()]
-        check(t, "... ⌘⇧Z goes forward again (the camera unticked, then step 2)", fwd[0] == 1 or (fwd[1] and fwd[1][0][0] == 0), fwd)
+              back0 == [0, "Not accepted", "Accepted", True, True], back0)
+        t.redo(); time.sleep(0.4)
+        check(t, "... ⌘⇧Z goes forward again (the first decision)", st("add") != "Accepted" or st("gone") != "Not accepted", chg())
         at = step()
         t.page.keyboard.press("Escape"); time.sleep(0.3)
         ask = [t.dialog_title(), t.js("() => [...document.querySelectorAll('#dialogActions button')].map(b => b.textContent)")]
@@ -3998,9 +4009,8 @@ def scenario_rig_update(t, name, photos):
         t.dismiss()
         t.page.click("#rigProfileBtn"); time.sleep(0.5)
         t.js("() => document.querySelector('.rig-prof-upd .rig-prof-act').click()"); time.sleep(0.3)
-        t.wait(lambda: t.js("() => !!document.querySelector('#rigUpdBody .pu-g')"), 15)
-        t.js("() => { const g = [...document.querySelectorAll('#rigUpdBody .pu-g')].find(x => !x.dataset.g); [...g.querySelectorAll('.pu-g-seg button')].find(b => b.textContent === 'Find by photo').click(); }"); time.sleep(0.3)
-        press("Next")
+        t.wait(lambda: t.js("() => !!document.querySelector('#rigUpdBody .zw-photo')"), 15)
+        t.js("() => document.querySelector('#rigUpdBody .zw-photo').click()")
         t.wait(lambda: not t.js("() => document.getElementById('orderOverlay').classList.contains('hidden')") and not t.js("() => document.getElementById('orderSave').disabled"), 60)
         hidden = t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')")
         names = lambda: t.js("() => [...document.querySelectorAll('#orderGallery .carousel .frame')].slice(0, 6).map(f => f.title.split(' \u00b7 ')[1])")
@@ -4032,8 +4042,8 @@ def scenario_rig_update(t, name, photos):
         time.sleep(1.2)
         orderVisible = lambda: not t.js("() => document.getElementById('orderOverlay').classList.contains('hidden')")
         t.js("() => document.getElementById('orderSave').click()")
-        t.wait(lambda: step() == 1 and not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), 20)
-        check(t, "... Next goes on to step 2", hidden and step() == 1 and not orderVisible())
+        t.wait(lambda: step() == 0 and not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')") and t.js("() => { const b = document.querySelector('#rigUpdBody .zw-photo'); return !!b && /again/.test(b.textContent); }"), 20); time.sleep(0.4)
+        check(t, "... Next goes back to the changes, with the places found by photo", hidden and step() == 0 and not orderVisible())
         t.undo(); time.sleep(1.0)
         back1 = [orderVisible(), names(), t.js("() => !document.getElementById('orderSteps').classList.contains('hidden')")]
         check(t, "... ⌘Z on step 2 goes back to Reorder by photo, with the photos as they were at Next", back1 == [True, n1, True], back1)
@@ -4045,13 +4055,12 @@ def scenario_rig_update(t, name, photos):
         check(t, "... the next ⌘Z undoes the photo move there, and the photo blinks where it goes back to", back2 == [n0, 1], back2)
         time.sleep(1.2)
         t.redo(); time.sleep(0.9); t.redo(); time.sleep(1.0)
-        check(t, "... ⌘⇧Z goes forward again, to step 2", step() == 1 and not orderVisible() and not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), step())
-        press("Back"); time.sleep(0.8)
+        check(t, "... ⌘⇧Z goes forward again, to the changes", step() == 0 and not orderVisible() and not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), step())
+        t.js("() => document.querySelector('#rigUpdBody .zw-photo').click()"); time.sleep(0.8)
         kept = t.js("() => [!document.getElementById('orderOverlay').classList.contains('hidden'), !document.getElementById('orderSave').disabled, document.querySelectorAll('#orderGallery .carousel .frame').length]")
-        check(t, "... Back on step 2 goes straight to Reorder by photo, with the photos taken (one click, no new photos)", kept == [True, True, 60] and names() == n1, (kept, names()))
+        check(t, "... 'Find the places by photo again…' goes straight to Reorder by photo, with the photos taken (one click, no new photos)", kept == [True, True, 60] and names() == n1, (kept, names()))
         t.js("() => document.getElementById('orderSave').click()")
-        t.wait(lambda: step() == 1 and not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), 20)
-        press("Next"); time.sleep(0.3); press("Next"); time.sleep(0.3)
+        t.wait(lambda: step() == 0 and not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')") and t.js("() => { const b = document.querySelector('#rigUpdBody .zw-photo'); return !!b && /again/.test(b.textContent); }"), 20); time.sleep(0.4)
         press("Replace “Test Rig”")
         t.wait(lambda: t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), 10)
         time.sleep(3)
@@ -4060,7 +4069,7 @@ def scenario_rig_update(t, name, photos):
               d["current"] == "Test Rig" and next(p for p in d["profiles"] if p["name"] == "Test Rig")["cameras"] == 62 and len(d["profiles"]) == 1, [(p["name"], p["cameras"]) for p in d["profiles"]])
         t.undo(); time.sleep(3)
         d = api("list")
-        check(t, "... ⌘Z brings 'Test Rig' back as it was (and opens the window at step 3)", next(p for p in d["profiles"] if p["name"] == "Test Rig")["cameras"] == 27 and step() == 3, [(p["name"], p["cameras"]) for p in d["profiles"]])
+        check(t, "... ⌘Z brings 'Test Rig' back as it was (and opens the window at step 3)", next(p for p in d["profiles"] if p["name"] == "Test Rig")["cameras"] == 27 and step() == 0, [(p["name"], p["cameras"]) for p in d["profiles"]])
         t.page.keyboard.press("Escape"); time.sleep(0.3); t.dialog_click("Leave"); time.sleep(0.3)
     finally:
         t.env.pop("STILLPOINT_FAKE_RIG_DEMO", None)
