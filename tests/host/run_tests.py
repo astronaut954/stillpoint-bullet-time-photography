@@ -3871,7 +3871,7 @@ def scenario_rig_update(t, name, photos):
     # (espera o botão aparecer: com a máquina de testes lenta, ele chegava depois da tentativa)
     press = lambda label: (t.wait(lambda: t.js("(l) => [...document.querySelectorAll('#rigUpdFoot button')].some(b => b.textContent === l)", label), 8, 0.1),
                            t.js("(l) => [...document.querySelectorAll('#rigUpdFoot button')].find(b => b.textContent === l).click()", label))
-    step = lambda: t.js("() => [0, 1, 2].find(i => document.getElementById('rigUpdStep' + i).classList.contains('on'))")
+    step = lambda: t.js("() => [0, 1, 2, 3].find(i => document.getElementById('rigUpdStep' + i).classList.contains('on'))")
     summary = lambda: t.js("() => [...document.querySelectorAll('.pu-list div')].map(d => d.children[0].textContent + '=' + d.children[1].textContent)")
     for f in ("stillpoint-rig.json", "stillpoint-rig-hidden.txt", "stillpoint-rig-profile.txt"):
         try:
@@ -3908,54 +3908,56 @@ def scenario_rig_update(t, name, photos):
         check(t, "update profile: with other cameras connected, the Rig profile menu ends with 'Update profile…' and the −N +M (N3)",
               "−2" in bar and "+35" in bar and bar.endswith("Update profile…"), bar)
         t.js("() => document.querySelector('.rig-prof-upd .rig-prof-act').click()"); time.sleep(0.4)
-        check(t, "... it opens step 1 with the steps at the top right, the two cards with pictures (P1), and Cancel, Skip, Find by photo",
-              step() == 0 and [b[0] for b in foot()] == ["Cancel", "Skip", "Find by photo"] and not t.js("() => !!document.querySelector('.rig-profile-menu')")
-              and t.js("() => [...document.querySelectorAll('.pu-card')].map(c => c.querySelector('h4').textContent + (c.querySelector('svg') ? '+' : ''))") == ["Find by photo+", "Skip+"], foot())
-        press("Skip"); time.sleep(0.3)
-        title = t.dialog_title()
-        check(t, "... Skip asks before going on", title == "Skip finding the camera positions?", title)
-        t.dialog_click("Skip anyway")
-        t.wait(lambda: step() == 1, 15)
-        chips = t.js("() => [...document.querySelectorAll('.pu-seg button')].map(c => c.textContent)")
-        cols = t.js("() => { const r = document.querySelector('.pu-table tbody tr'); return [r.children[1].textContent, r.querySelectorAll('.pu-box.x').length]; }")
-        detail = t.js("() => document.querySelector('.pu-detail').innerText.replace(/\\s+/g, ' ')")
-        check(t, "... step 2: the filters in a bar (F1); each camera with what happened and the three boxes; the details of the marked camera on the right (C3)",
-              chips[0] == "All 62" and "Same place 25" in chips and "Not connected 2" in chips and cols == ["Same place", 3] and "Stays in the profile, at 01." in detail and "Kept." in detail, (chips, cols, detail))
+        # A janela em quatro passos, por grupo (protótipos de 2026-12-11): 1 Cameras · 2 Settings · 3 Alignment · 4 Save
+        t.wait(lambda: t.js("() => !!document.querySelector('#rigUpdBody .pu-g')"), 15)
+        titles = lambda: t.js("() => [...document.querySelectorAll('#rigUpdBody .pu-g[data-g]')].map(g => g.dataset.g + ':' + g.querySelector('.pu-g-title').textContent)")
+        segon = lambda g: t.js("(g) => { const b = document.querySelector('#rigUpdBody .pu-g[data-g=' + g + '] .pu-g-seg button.on'); return b ? b.textContent : ''; }", g)
+        segclick = lambda g, label: (t.js("(a) => [...document.querySelectorAll('#rigUpdBody .pu-g[data-g=' + a[0] + '] .pu-g-seg button')].find(b => b.textContent === a[1]).click()", [g, label]), time.sleep(0.3))
+        where = lambda: t.js("() => { const g = [...document.querySelectorAll('#rigUpdBody .pu-g')].find(x => !x.dataset.g); const b = g && g.querySelector('.pu-g-seg button.on'); return b ? b.textContent : ''; }")
+        g1 = titles()
+        check(t, "... it opens on step 1 of 4 (Cameras) with one box per group and Cancel / Next; the new cameras enter and the ones not connected stay, by suggestion",
+              step() == 0 and [b[0] for b in foot()] == ["Cancel", "Next"] and not t.js("() => !!document.querySelector('.rig-profile-menu')")
+              and g1 == ["same:25 cameras · same place", "new:35 cameras · new", "gone:2 cameras · not connected"]
+              and segon("new") == "Add to the profile" and segon("gone") == "Keep in the profile" and where() == "Keep at the end"
+              and t.js("() => [...document.querySelectorAll('#rigUpdOverlay .cs-steps .cs-step')].map(x => x.textContent)") == ["1 Cameras", "2 Settings", "3 Alignment", "4 Save"], (g1, segon("new"), segon("gone"), where(), foot()))
+        marks = t.js("() => [...document.querySelectorAll('.pu-g-right svg rect')].map(r => r.getAttribute('fill'))")
+        check(t, "... the rig drawn on the right, one mark per camera: stays, new, not connected", len(marks) == 62 and marks.count("var(--noct-danger)") == 2 and marks.count("var(--noct-pending)") == 35, (len(marks), {m: marks.count(m) for m in set(marks)}))
         h0 = t.js("() => document.querySelector('.pu-sheet').getBoundingClientRect().height")
-        t.js("() => [...document.querySelectorAll('.pu-seg button')].find(c => c.textContent.startsWith('Not connected')).click()"); time.sleep(0.2)
-        gone = t.js("() => [...document.querySelectorAll('.pu-table tbody tr')].map(r => [r.children[1].textContent, r.querySelector('.pu-box.x') ? 1 : 0])")
-        detail = t.js("() => document.querySelector('.pu-detail').innerText.replace(/\\s+/g, ' ')")
-        check(t, "... a filter shows only those cameras; the ones not connected leave the profile unless ticked; the window keeps its size",
-              len(gone) == 2 and all(g == ["Not connected", 0] for g in gone) and "Leaves the profile." in detail
-              and t.js("() => document.querySelector('.pu-sheet').getBoundingClientRect().height") == h0, (gone, detail))
-        hb = lambda: t.js("() => [...document.querySelectorAll('.pu-table thead .pu-head-box')].map(b => b.getAttribute('aria-checked'))")
-        t.js("() => [...document.querySelectorAll('.pu-seg button')][0].click()"); time.sleep(0.2)
-        h1 = hb()
-        t.js("() => document.querySelector('.pu-table thead .pu-head-box').click()"); time.sleep(0.2)
-        h2 = hb(); ticked_all = t.js("() => [...document.querySelectorAll('.pu-table tbody tr')].every(r => r.children[2].querySelector('.pu-box.x'))")
-        t.undo(); time.sleep(0.3)
-        check(t, "... the box in the column title shows a dash when some are ticked and some not, ticks all of them, and ⌘Z undoes it",
-              h1[0] == "mixed" and h2[0] == "true" and ticked_all and hb()[0] == "mixed", (h1, h2, ticked_all, hb()))
-        t.js("() => [...document.querySelectorAll('.pu-seg button')].find(c => c.textContent.startsWith('Not connected')).click()"); time.sleep(0.2)
-        t.js("() => document.querySelector('.pu-table tbody tr .pu-box').click()"); time.sleep(0.2)
+        t.js("() => document.querySelector('#rigUpdBody .pu-g[data-g=gone] .pu-g-one').click()"); time.sleep(0.3)
+        rowsg = lambda: t.js("() => [...document.querySelectorAll('#rigUpdBody .pu-g[data-g=gone] .pu-g-row')].map(r => [r.classList.contains('x') ? 1 : 0, r.querySelector('.t').textContent])")
+        r0 = rowsg()
+        t.js("() => document.querySelector('#rigUpdBody .pu-g[data-g=gone] .pu-g-row').click()"); time.sleep(0.3)
+        r1 = rowsg(); mixed = segon("gone")
+        check(t, "... 'Choose one by one' opens the list of the group; unticking a camera takes only that one out, and the group shows no option chosen; the window keeps its size",
+              [x[0] for x in r0] == [1, 1] and r1[0] == [0, "Leaves the profile."] and r1[1][0] == 1 and mixed == ""
+              and t.js("() => document.querySelector('.pu-sheet').getBoundingClientRect().height") == h0, (r0, r1, mixed))
+        press("Next"); time.sleep(0.3)
+        g2 = titles()
+        check(t, "... step 2 (Settings): the groups by what the profile has saved; the new cameras save what they have, by suggestion", step() == 1 and g2[0] == "equal:25 cameras · same as the profile" and "newset:35 cameras · new" in g2 and segon("newset") in ("Save what the cameras have", ""), (g2, segon("newset")))
+        press("Next"); time.sleep(0.3)
+        g3 = titles(); note = t.js("() => (document.querySelector('#rigUpdBody .pu-g-note') || {}).textContent || ''")
+        check(t, "... step 3 (Alignment): the cameras that stayed keep the alignment, the new ones have none; Later is the suggestion and the note says the ALIGN AGAIN bar goes on reminding",
+              step() == 2 and g3[0] == "aligned:25 cameras · aligned" and "noalign:35 cameras · without alignment" in g3 and segon("noalign") == "Later" and "ALIGN AGAIN" in note, (g3, segon("noalign"), note))
+        segclick("noalign", "Align cameras now")
+        now_on = segon("noalign"); t.undo(); time.sleep(0.3)
+        check(t, "... Align cameras now can be chosen, and ⌘Z undoes it", now_on == "Align cameras now" and segon("noalign") == "Later", (now_on, segon("noalign")))
         press("Next"); time.sleep(0.3)
         s1 = summary()
-        press("Back"); time.sleep(0.2)
-        t.js("() => [...document.querySelectorAll('.pu-seg button')].find(c => c.textContent.startsWith('Not connected')).click()"); time.sleep(0.2)
-        t.js("() => document.querySelector('.pu-table tbody tr .pu-box').click()"); time.sleep(0.2)
-        press("Next"); time.sleep(0.3)
+        press("Back"); time.sleep(0.2); press("Back"); time.sleep(0.2); press("Back"); time.sleep(0.3)
+        segclick("gone", "Remove")
+        press("Next"); press("Next"); press("Next"); time.sleep(0.3)
         s2 = summary()
         marks = t.js("() => [...document.querySelectorAll('.pu-rigpic svg rect')].map(r => r.getAttribute('fill'))")
-        check(t, "... step 3 (V2): the rig drawn with one mark per camera — kept, align again, leaves the profile",
-              len(marks) == 62 and marks.count("var(--noct-danger)") == 2 and marks.count("var(--noct-pending)") == 35, (len(marks), {m: marks.count(m) for m in set(marks)}))
-        check(t, "... step 3 sums up what is kept; ticking a camera not connected keeps it in the profile",
-              "Leave the profile=1" in s1 and "Cameras=61" in s1 and "Leave the profile=2" in s2 and "Cameras=60" in s2 and "Without alignment=35" in s2, (s1, s2))
+        check(t, "... step 4 (Save): the rig drawn with one mark per camera — kept, align again, leaving",
+              step() == 3 and len(marks) == 62 and marks.count("var(--noct-text-dim)") == 2 and marks.count("var(--noct-pending)") == 35, (step(), len(marks), {m: marks.count(m) for m in set(marks)}))
+        check(t, "... step 4 sums up what changes; a camera not connected that was unticked leaves the profile, 'Remove' takes both out",
+              "Leave the profile=1" in s1 and "Cameras in the profile=61" in s1 and "Not connected, kept=1" in s1 and "Leave the profile=2" in s2 and "Cameras in the profile=60" in s2 and "Without alignment=35" in s2 and "New cameras added=35" in s2, (s1, s2))
         name_in = t.js("() => document.getElementById('rigUpdName').value")
         t.page.fill("#rigUpdName", "Test Rig"); time.sleep(0.2)
         err = t.js("() => [document.querySelector('.pu-err').textContent, [...document.querySelectorAll('#rigUpdFoot button')].find(b => b.textContent === 'Save as new profile').disabled]")
-        check(t, "... the new profile is the suggestion ('Test Rig 2'); the name of the profile being updated points to Overwrite",
+        check(t, "... the new profile is the suggestion ('Test Rig 2'); the name of the profile being updated points to Replace",
               name_in == "Test Rig 2" and err == ["That is the profile you are updating. To replace it, use Replace \u201cTest Rig\u201d.", True], (name_in, err))
-        check(t, "... the window keeps its full height (it does not change with the filter)",
+        check(t, "... the window keeps its full height in every step",
               abs(t.js("() => document.querySelector('.pu-sheet').getBoundingClientRect().height") - t.js("() => innerHeight * 0.86")) < 2)
         t.page.fill("#rigUpdName", "Test Rig 2"); time.sleep(0.2)
         press("Save as new profile")
@@ -3963,7 +3965,7 @@ def scenario_rig_update(t, name, photos):
         time.sleep(3)
         d = api("list")
         cams = next(p for p in d["profiles"] if p["name"] == "Test Rig 2")["cameras"] if any(p["name"] == "Test Rig 2" for p in d["profiles"]) else 0
-        check(t, "... Save as new makes 'Test Rig 2' with the cameras connected and puts it in use; 'Test Rig' stays",
+        check(t, "... Save as new profile makes 'Test Rig 2' with the cameras connected and puts it in use; 'Test Rig' stays",
               d["current"] == "Test Rig 2" and cams == 60 and any(p["name"] == "Test Rig" and p["cameras"] == 27 for p in d["profiles"]), (d["current"], cams, [(p["name"], p["cameras"]) for p in d["profiles"]]))
         t.page.click("#rigProfileBtn"); time.sleep(0.5)
         no_bar = not t.js("() => !!document.querySelector('.rig-prof-upd')")
@@ -3972,32 +3974,33 @@ def scenario_rig_update(t, name, photos):
         t.undo(); time.sleep(3)
         d = api("list")
         shown = not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')")
-        check(t, "... ⌘Z brings back 'Test Rig' in use, takes 'Test Rig 2' away and opens the window again at step 3",
-              d["current"] == "Test Rig" and not any(p["name"] == "Test Rig 2" for p in d["profiles"]) and shown and step() == 2, (d["current"], [p["name"] for p in d["profiles"]], shown, step()))
+        check(t, "... ⌘Z brings back 'Test Rig' in use, takes 'Test Rig 2' away and opens the window again at step 4",
+              d["current"] == "Test Rig" and not any(p["name"] == "Test Rig 2" for p in d["profiles"]) and shown and step() == 3, (d["current"], [p["name"] for p in d["profiles"]], shown, step()))
         t.undo(); time.sleep(0.4)
-        on = t.js("() => [...document.querySelectorAll('.pu-seg button')].find(c => c.classList.contains('on')).textContent")
-        ticked = t.js("() => [...document.querySelectorAll('.pu-table tbody tr')].filter(r => r.querySelector('.pu-box.x')).length")
-        check(t, "... the next ⌘Z goes back to step 2 and undoes the last box (R6_1 was unticked: it is ticked again)", step() == 1 and on.startswith("Not connected") and ticked == 1, (step(), on, ticked))
-        t.undo(); time.sleep(0.3); t.undo(); time.sleep(0.4)
-        check(t, "... and, after the boxes, back to step 1", step() == 0 and not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), step())
-        t.undo(); time.sleep(0.6)
-        check(t, "... at the start of the update, ⌘Z goes no further (nothing from before the update comes back)",
-              step() == 0 and t.js("() => document.getElementById('dialogOverlay').classList.contains('hidden')") and not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), step())
-        t.redo(); time.sleep(0.4)
-        check(t, "... ⌘⇧Z goes forward again (step 2)", step() == 1, step())
+        check(t, "... the next ⌘Z goes back one step of the window (Alignment)", step() == 2, step())
+        for _ in range(14): t.undo(); time.sleep(0.25)
+        back0 = [step(), segon("gone"), not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), t.js("() => document.getElementById('dialogOverlay').classList.contains('hidden')")]
+        check(t, "... ⌘Z goes back, decision by decision, to the start of the update and no further (nothing from before the update comes back)",
+              back0 == [0, "Keep in the profile", True, True], back0)
+        t.redo(); time.sleep(0.4); t.redo(); time.sleep(0.4)
+        fwd = [step(), rowsg()]
+        check(t, "... ⌘⇧Z goes forward again (the camera unticked, then step 2)", fwd[0] == 1 or (fwd[1] and fwd[1][0][0] == 0), fwd)
+        at = step()
         t.page.keyboard.press("Escape"); time.sleep(0.3)
         ask = [t.dialog_title(), t.js("() => [...document.querySelectorAll('#dialogActions button')].map(b => b.textContent)")]
         check(t, "... leaving the update asks first (Keep updating / Leave)", ask == ["Leave the update?", ["Keep updating", "Leave"]], ask)
         t.dialog_click("Leave"); time.sleep(0.3)
         closed = t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')")
         t.undo(); time.sleep(0.4)
-        check(t, "... Cancel (or Esc) in the middle, then ⌘Z: the window opens again where it was", closed and step() == 1 and not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), (closed, step()))
+        check(t, "... Cancel (or Esc) in the middle, then ⌘Z: the window opens again where it was", closed and step() == at and not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), (closed, step(), at))
         t.page.keyboard.press("Escape"); time.sleep(0.3); t.dialog_click("Leave"); time.sleep(0.3)
         # Find by photo: o Reorder by photo, e depois o passo 2; Overwrite grava por cima do perfil em uso
         t.dismiss()
         t.page.click("#rigProfileBtn"); time.sleep(0.5)
         t.js("() => document.querySelector('.rig-prof-upd .rig-prof-act').click()"); time.sleep(0.3)
-        press("Find by photo")
+        t.wait(lambda: t.js("() => !!document.querySelector('#rigUpdBody .pu-g')"), 15)
+        t.js("() => { const g = [...document.querySelectorAll('#rigUpdBody .pu-g')].find(x => !x.dataset.g); [...g.querySelectorAll('.pu-g-seg button')].find(b => b.textContent === 'Find by photo').click(); }"); time.sleep(0.3)
+        press("Next")
         t.wait(lambda: not t.js("() => document.getElementById('orderOverlay').classList.contains('hidden')") and not t.js("() => document.getElementById('orderSave').disabled"), 60)
         hidden = t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')")
         names = lambda: t.js("() => [...document.querySelectorAll('#orderGallery .carousel .frame')].slice(0, 6).map(f => f.title.split(' \u00b7 ')[1])")
@@ -4048,16 +4051,16 @@ def scenario_rig_update(t, name, photos):
         check(t, "... Back on step 2 goes straight to Reorder by photo, with the photos taken (one click, no new photos)", kept == [True, True, 60] and names() == n1, (kept, names()))
         t.js("() => document.getElementById('orderSave').click()")
         t.wait(lambda: step() == 1 and not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), 20)
-        press("Next"); time.sleep(0.3)
+        press("Next"); time.sleep(0.3); press("Next"); time.sleep(0.3)
         press("Replace “Test Rig”")
         t.wait(lambda: t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), 10)
         time.sleep(3)
         d = api("list")
-        check(t, "... Overwrite saves the cameras connected in 'Test Rig' itself",
-              d["current"] == "Test Rig" and next(p for p in d["profiles"] if p["name"] == "Test Rig")["cameras"] == 60 and len(d["profiles"]) == 1, [(p["name"], p["cameras"]) for p in d["profiles"]])
+        check(t, "... Replace saves 'Test Rig' itself with the cameras connected and, by suggestion, the two not connected kept",
+              d["current"] == "Test Rig" and next(p for p in d["profiles"] if p["name"] == "Test Rig")["cameras"] == 62 and len(d["profiles"]) == 1, [(p["name"], p["cameras"]) for p in d["profiles"]])
         t.undo(); time.sleep(3)
         d = api("list")
-        check(t, "... ⌘Z brings 'Test Rig' back as it was (and opens the window at step 3)", next(p for p in d["profiles"] if p["name"] == "Test Rig")["cameras"] == 27 and step() == 2, [(p["name"], p["cameras"]) for p in d["profiles"]])
+        check(t, "... ⌘Z brings 'Test Rig' back as it was (and opens the window at step 3)", next(p for p in d["profiles"] if p["name"] == "Test Rig")["cameras"] == 27 and step() == 3, [(p["name"], p["cameras"]) for p in d["profiles"]])
         t.page.keyboard.press("Escape"); time.sleep(0.3); t.dialog_click("Leave"); time.sleep(0.3)
     finally:
         t.env.pop("STILLPOINT_FAKE_RIG_DEMO", None)
