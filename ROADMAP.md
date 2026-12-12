@@ -2252,6 +2252,8 @@ Objetivo: profissionalizar o equipamento — menos travamentos, gargalos e queda
      **PASSO A PASSO DO BLANK PROFILE (aprovado pelo dono, 2026-12-09):** faixa de passos que acompanha a pessoa e abre as
      telas existentes (1 Camera positions · 2 Settings · 3 Alignment · Save), cada passo pode ser pulado e retomado; mesmos
      passos e nomes do Update profile. Fazer depois do novo Review do Update profile.
+     **ALIGN CAMERAS SEM O ALINHAMENTO AUTOMÁTICO (dono, 2026-12-12, para mais adiante):** permitir pular a etapa do
+     alinhamento automático (marcar e mirar) e ir direto alinhar à mão as fotos tiradas, no editor do passo 3.
      **PREVIEW DO TEST SHOT (dono, 2026-12-08, para mais adiante; hoje está ruim):** (1) modo teatro ou tela cheia para
      ver as fotos das câmeras maiores e mudar as configurações ao mesmo tempo; (2) fotografar de novo só uma câmera ou
      só as que foram modificadas (ou as que a pessoa escolher), em vez de todas.

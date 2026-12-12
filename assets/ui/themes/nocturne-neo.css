@@ -3292,3 +3292,6 @@ button.list-pop-row:hover, .list-pop-row.on { background: rgba(var(--noct-primar
 .pu-g-row .t s { color: var(--noct-text-dim); }
 .pu-g-row .t b { color: var(--noct-pending); font-weight: 500; }
 .pu-g-note { border: 1px dashed var(--noct-pending); padding: 12px 16px; color: var(--noct-pending); font-size: 14px; }
+
+/* (a coluna dos grupos só rola quando precisa: o último quadro não deixa sobra embaixo) */
+.pu-g-left > :last-child { margin-bottom: 0; }
