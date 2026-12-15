@@ -11379,7 +11379,9 @@
     for (let j = 0; j < K; ++j) g.push(g[j] + (min + top * bump((j + 0.5) / K)) / K);
     return (t) => { const x = Math.min(1, Math.max(0, t)) * K, j = Math.min(K - 1, Math.floor(x)); return (g[j] + (g[j + 1] - g[j]) * (x - j)) / g[K]; };
   })();
-  const zwBase = (c, i) => { const L = zwLens; c.style.left = (i * L.w).toFixed(2) + "px"; c.style.width = Math.max(1, L.w - Math.min(1, L.w * 0.22)).toFixed(2) + "px"; c._moved = false; c.style.transform = ""; c.style.opacity = ""; };
+  // (a casa parada fica em % da faixa dela: as faixas das mudanças podem ser mais estreitas que as de cima, e em px da
+  // faixa de cima as casas saíam do lugar, longe do mouse; gravação do dono, 2026-12-15)
+  const zwBase = (c, i) => { const n = zwLens.n || 1; c.style.left = (i / n * 100).toFixed(4) + "%"; c.style.width = "calc(" + (100 / n).toFixed(4) + "% - " + Math.min(1, (zwLens.w || 4) * 0.22).toFixed(2) + "px)"; c._moved = false; c.style.transform = ""; c.style.opacity = ""; };
   function zwLensMeasure(body, n) {
     const L = zwLens;
     L.lanes = [...body.querySelectorAll(".zw-lane")]; L.n = L.lanes.length ? n : 0; L.cur = null; L.pos = -1; L.k = 0; L.want = false;
@@ -11398,7 +11400,7 @@
       const left = f(i * L.w), right = f((i + 1) * L.w), size = right - left;
       c.style.left = left.toFixed(2) + "px"; c.style.width = Math.max(0, size - Math.min(1, size * 0.22)).toFixed(2) + "px"; c._moved = true;
       center = (left + right) / 2;
-    } else if (c._moved) { c.style.left = (i * L.w).toFixed(2) + "px"; c.style.width = Math.max(1, L.w - Math.min(1, L.w * 0.22)).toFixed(2) + "px"; c._moved = false; }
+    } else if (c._moved) { const tr = c.style.transform, op = c.style.opacity; zwBase(c, i); c.style.transform = tr; c.style.opacity = op; }
     const far = k > 0 ? Math.min(1, Math.abs(center - m) / L.R) : 1, near = far < 1 ? Math.pow(Math.cos(far * Math.PI / 2), 2.6) * k : 0;
     c.style.transform = near > 0.004 ? "scaleY(" + (1 + 0.9 * near).toFixed(5) + ")" : "";
     c.style.opacity = near > 0.004 && c.classList.contains("g") ? (0.6 + 0.4 * near).toFixed(3) : "";
@@ -11413,7 +11415,7 @@
   // (uma faixa de cada vez: ao passar para outra, a anterior volta ao normal na hora; dono, 2026-12-15)
   function zwLensAt(lane, x, want) {
     const L = zwLens; if (!L.n) return;
-    if (want && L.cur !== lane) { if (L.cur && L.cur.isConnected) [...L.cur.querySelectorAll("i")].forEach(zwBase); L.cur = lane; L.pos = -1; L.k = 0; L.lo = 0; L.hi = -1; }
+    if (want && L.cur !== lane) { if (L.cur && L.cur.isConnected) [...L.cur.querySelectorAll("i")].forEach(zwBase); L.cur = lane; L.pos = -1; L.k = 0; L.lo = 0; L.hi = -1; L.W = lane.clientWidth; L.w = L.W / L.n; L.R = Math.max(66, 8.4 * L.w); L.RW = Math.max(110, 14 * L.w); }
     if (!want && L.cur !== lane) return;
     if (want) { L.mouse = Math.max(0, Math.min(L.W - 0.01, x)); if (L.pos < 0) L.pos = L.goal = L.mouse; }
     L.want = want;
@@ -11426,6 +11428,7 @@
       if (L.k < wantK) L.k = Math.min(1, L.k + dt / 140); else if (L.k > wantK) L.k = Math.max(0, L.k - dt / 140);
       if (L.want && L.pos >= 0) { L.pos += (goal - L.pos) * (1 - Math.exp(-dt / 80)); if (Math.abs(goal - L.pos) < 0.15) L.pos = goal; }
       zwLensPaint();
+      if (L.want && L.onPaint) L.onPaint();  // (a lupa andou sem o mouse andar: a câmera embaixo do ponteiro pode ser outra)
       if (!L.want && L.k <= 0) L.pos = -1;
       L.raf = L.k !== wantK || (L.want && L.pos !== goal) ? requestAnimationFrame(step) : 0;
     };
@@ -11565,15 +11568,25 @@
         else { const m = el("div", "zw-selbox"); m.style.left = (selNow.a / N * 100) + "%"; m.style.width = ((selNow.b - selNow.a + 1) / N * 100) + "%"; box.appendChild(m); }
       }
       const unhot = () => body.querySelectorAll(".zw-lane i.hot").forEach((x) => x.classList.remove("hot"));
-      const kAt = (clientX) => { const bb = box.getBoundingClientRect(); return Math.max(0, Math.min(N - 1, Math.floor((clientX - bb.left) / bb.width * N))); };
+      const kFlat = (clientX) => { const bb = box.getBoundingClientRect(); return Math.max(0, Math.min(N - 1, Math.floor((clientX - bb.left) / bb.width * N))); };
+      // (com a lupa aberta nesta faixa, vale a casa desenhada embaixo do ponteiro, não a da conta simples: sem isso a
+      // caixa mostrava a vizinha e algumas câmeras nunca apareciam; dono, 2026-12-15)
+      const kAt = (clientX) => {
+        const k0 = kFlat(clientX);
+        if (!opt.ref || zwLens.cur !== box || !(zwLens.k > 0)) return k0;
+        let best = k0, dist = 1e9;
+        for (let i = Math.max(0, k0 - 16); i <= Math.min(N - 1, k0 + 16); ++i) {
+          const c = box.children[i]; if (!c) continue;
+          const r = c.getBoundingClientRect(), d = clientX < r.left ? r.left - clientX : clientX > r.right ? clientX - r.right : 0;
+          if (d < dist) { dist = d; best = i; if (!d) break; }
+        }
+        return best;
+      };
       // O mouse por cima: a lupa do mapa do Guided aim, só nesta faixa; a câmera marcada aqui e nas duas de cima; a caixa
       // dela (em Saved profile, o que o perfil guarda; nas outras, o que muda), só onde a faixa tem a câmera e, havendo
       // câmeras escolhidas, só nelas
-      box.addEventListener("mousemove", (e) => {
-        const bb = box.getBoundingClientRect(), k = kAt(e.clientX);
-        if (opt.ref) zwLensAt(box, e.clientX - bb.left, true);  // (a lupa é só de Saved profile e After the update; dono, 2026-12-15)
-        if (e.buttons) return;
-        if (e.clientX !== zwTip.x) { zwTip.dir = e.clientX > zwTip.x ? 1 : -1; zwTip.x = e.clientX; }
+      const hover = (clientX) => {
+        const k = kAt(clientX);
         if (k === zwTip.k && zwTip.lane === box) return;
         zwTip.k = k; zwTip.lane = box;
         unhot();
@@ -11581,8 +11594,16 @@
         if (!cell || cell.classList.contains("off") || (selSet && !selSet.has(r.serial))) { zwTipHide(); zwTip.k = k; zwTip.lane = box; return; }
         body.querySelectorAll('.zw-lane.ref i[data-k="' + k + '"]:not(.off)').forEach((x) => x.classList.add("hot"));
         cell.classList.add("hot"); zwTipShow(opt.saved ? aboutSaved(r) : about(r), cell, box);
+      };
+      box.addEventListener("mousemove", (e) => {
+        const bb = box.getBoundingClientRect();
+        // A lupa é só de Saved profile e After the update, e com câmeras escolhidas só abre em cima delas (dono, 2026-12-15)
+        if (opt.ref) { const on = !selSet || selSet.has(slots[kFlat(e.clientX)].serial); zwLens.onPaint = on ? () => hover(zwTip.x) : null; zwLensAt(box, e.clientX - bb.left, on); }
+        if (e.buttons) return;
+        if (e.clientX !== zwTip.x) { zwTip.dir = e.clientX > zwTip.x ? 1 : -1; zwTip.x = e.clientX; }
+        hover(e.clientX);
       });
-      box.addEventListener("mouseleave", () => { unhot(); zwTipHide(); if (opt.ref) zwLensAt(box, 0, false); });
+      box.addEventListener("mouseleave", () => { unhot(); zwTipHide(); if (opt.ref) { zwLens.onPaint = null; zwLensAt(box, 0, false); } });
       box.addEventListener("pointerdown", () => zwTipHide());
       if (opt.change && !opt.change.fixed && !opt.change.cards) {
         // Como no mapa do Guided aim: clicar escolhe a câmera embaixo do ponteiro; clicar, segurar e arrastar vai
@@ -11636,7 +11657,9 @@
       const box = el("div", "zw-change" + (open ? " open" : "")); box.dataset.c = c.id;
       const sign = el("span", "sg", c.sign), num = el("span", "n", String(n)); sign.style.color = num.style.color = c.color;
       const state = el("span", "st");
-      const left = [sign, num, el("span", "tx", c.text(n)), state];
+      // S2 (dono, 2026-12-15): um triângulo cheio, sem caixa: para a direita fechada, para baixo aberta
+      const chev = el("span", c.fixed ? "cv none" : "cv"); if (!c.fixed) chev.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="' + (open ? "M1 3h10L6 10z" : "M3 1v10l7-5z") + '" fill="currentColor"/></svg>';
+      const left = [chev, sign, num, el("span", "tx", c.text(n)), state];
       if (c.cards) { state.textContent = rupd.alignNow ? "Align now" : "Align later"; state.classList.add(rupd.alignNow ? "on" : "mix"); }
       else if (!c.fixed) {
         const mixed = onN > 0 && onN < n;
@@ -11706,18 +11729,11 @@
         det.appendChild(camsBox);
         box.appendChild(det);
       }
-      // S4 (dono, 2026-12-15): abre e fecha por uma faixa no pé da mudança, que diz o que faz
-      if (!c.fixed) {
-        const foot = el("button", "zw-foot"); foot.type = "button"; foot.setAttribute("aria-expanded", open ? "true" : "false");
-        foot.innerHTML = '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="' + (open ? "M1 7l4-4 4 4" : "M1 3l4 4 4-4") + '" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
-        foot.appendChild(el("span", "", (open ? "Hide the " : "Show the ") + (c.cards ? "options" : plural(n, "camera", "cameras"))));
-        foot.addEventListener("click", () => { rupd.openC = open ? "" : c.id; rupd.sel = null; rigUpdRender(); });
-        box.appendChild(foot);
-      }
       list.appendChild(box);
     });
     wrap.appendChild(list);
     body.appendChild(wrap);
+    { const ls = body.querySelector(".zw-list"), sb = ls ? ls.offsetWidth - ls.clientWidth : 0; body.querySelectorAll(".zw-row.top, .zw-row.hint").forEach((x) => { x.style.paddingRight = sb ? sb + "px" : ""; }); }
     zwLensMeasure(body, N);
     list.scrollTop = keepTop;
     if (body.querySelector(".zw-cams")) body.querySelector(".zw-cams").scrollTop = keepDet;

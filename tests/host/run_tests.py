@@ -3968,6 +3968,14 @@ def scenario_rig_update(t, name, photos):
         pout = cellxy(lane_gone, 36)
         t.page.mouse.move(pout[0], pout[1]); time.sleep(0.8); tout = tipst()
         check(t, "... with cameras chosen, the box only comes up for them (a camera of the change outside the stretch shows none)", bool(tout) and tout["op"] == 0, tout)
+        refw = lambda k: t.js("(k) => document.querySelector('#rigUpdBody .zw-row.top .zw-lane.ref i[data-k=\"' + k + '\"]').getBoundingClientRect().width", k)
+        b10, b48 = refw(10), refw(48)
+        q10 = cellxy("#rigUpdBody .zw-row.top .zw-lane.ref", 10)
+        t.page.mouse.move(q10[0] - 6, q10[1]); time.sleep(0.1); t.page.mouse.move(q10[0], q10[1]); time.sleep(0.6); o10 = refw(10)
+        q48 = cellxy("#rigUpdBody .zw-row.top .zw-lane.ref", 48)
+        t.page.mouse.move(q48[0] - 3, q48[1]); time.sleep(0.1); t.page.mouse.move(q48[0], q48[1]); time.sleep(0.7); o48 = refw(48)
+        t.page.mouse.move(5, 5); time.sleep(0.4)
+        check(t, "... with cameras chosen, the lens of Saved profile only opens over them (outside the stretch the line stays as it is)", abs(o10 - b10) < 0.3 and o48 > b48 * 1.3, (b10, o10, b48, o48))
         check(t, "... the box comes in slowly (not there at once) and stays on the side the mouse came from: going right it is on the left, going left on the right",
               bool(early) and early["op"] < 0.5 and tr["right"] <= p40[0] and bool(tl) and tl["left"] >= p40[0], (early, tr and [tr["left"], tr["right"]], tl and [tl["left"], tl["right"]], p40))
         # casa vazia: sem caixa e sem marca; a lupa nas duas faixas de cima; setas; clique tira o trecho (dono, 2026-12-15)
@@ -3976,6 +3984,7 @@ def scenario_rig_update(t, name, photos):
         check(t, "... on a place of the line that has no camera of that change, no box and no mark", bool(toff) and toff["op"] == 0 and toff["hot"] == 0, toff)
         top2 = "#rigUpdBody .zw-row.top .zw-lane.ref"
         wid = lambda n: t.js("(a) => [...document.querySelectorAll(a[0])].map(l => l.querySelector('i:nth-child(' + a[1] + ')').getBoundingClientRect().width)", [top2, n])
+        t.js("() => { const x = document.querySelector('#rigUpdBody .zw-selbar .zw-x'); if (x) x.click(); }"); time.sleep(0.4)  # (com câmeras escolhidas a lupa só abre nelas)
         w0 = wid(31)
         p31 = cellxy(top2, 31)
         t.page.mouse.move(p31[0] - 20, p31[1]); time.sleep(0.1); t.page.mouse.move(p31[0], p31[1]); time.sleep(0.9)
@@ -3984,13 +3993,11 @@ def scenario_rig_update(t, name, photos):
         w2 = wid(31)
         check(t, "... on Saved profile the mouse opens the lens of the Guided aim map on that line only (After the update stays), the far places stay, and it closes when the mouse leaves",
               len(w0) == 2 and w1[0] > w0[0] * 1.3 and abs(w1[1] - w0[1]) < 0.6 and all(abs(a - b) < 0.6 for a, b in zip(w0, far)) and all(abs(a - b) < 0.3 for a, b in zip(w0, w2)), (w0, w1, far, w2))
-        arrows = t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-change')].map(c => [c.dataset.c, (c.querySelector('.zw-foot') || {}).textContent || '', c.classList.contains('open')])")
-        check(t, "... every change that opens has a strip at its foot saying what it does ('Hide the 35 cameras' on the open one, 'Show the …' on the closed ones, 'options' for the alignment); 'cameras unchanged' has none",
-              arrows[0][1] == "Hide the 35 cameras" and all(a[1].startswith("Show the ") for a in arrows[1:4]) and arrows[3][1] == "Show the options" and arrows[4][1] == "" and [a[0] for a in arrows if a[2]] == ["add"], arrows)
-        t.js("() => document.querySelector('#rigUpdBody .zw-change[data-c=add] .zw-foot').click()"); time.sleep(0.4)
-        shut = t.js("() => [document.querySelector('#rigUpdBody .zw-change[data-c=add]').classList.contains('open'), document.querySelector('#rigUpdBody .zw-change[data-c=add] .zw-foot').textContent]")
-        t.js("() => document.querySelector('#rigUpdBody .zw-change[data-c=add] .zw-foot').click()"); time.sleep(0.4)
-        check(t, "... the strip closes the change and opens it again", shut == [False, "Show the 35 cameras"] and t.js("() => document.querySelector('#rigUpdBody .zw-change[data-c=add]').classList.contains('open')"), shut)
+        arrows = t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-change')].map(c => { const v = c.querySelector('.cv'), p = c.querySelector('.cv svg path'); return [c.dataset.c, p ? p.getAttribute('d') : '', c.classList.contains('open'), getComputedStyle(v).borderTopWidth, p ? p.getAttribute('fill') : '']; })")
+        check(t, "... every change that opens has a filled triangle with no box (down on the open one, 'add'; to the right on the closed ones); 'cameras unchanged' has none",
+              arrows[0][1] == "M1 3h10L6 10z" and all(a[1] == "M3 1v10l7-5z" for a in arrows[1:4]) and arrows[4][1] == "" and all(a[3] == "0px" for a in arrows) and arrows[0][4] == "currentColor" and [a[0] for a in arrows if a[2]] == ["add"], arrows)
+        geo = t.js("() => { const a = document.querySelector('#rigUpdBody .zw-row.top .zw-lane.ref'), b = document.querySelector('#rigUpdBody .zw-change[data-c=add] .zw-lane'); const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect(), last = b.children[b.querySelectorAll('i').length - 1].getBoundingClientRect(), ca = a.children[30].getBoundingClientRect(), cb = b.children[30].getBoundingClientRect(); return [Math.abs(ra.width - rb.width), last.right <= rb.right + 0.5, Math.abs((ca.left - ra.left) - (cb.left - rb.left))]; }")
+        check(t, "... the lines of the changes are as wide as the two at the top, and every place sits inside its own line (the last one does not stick out)", geo[0] < 3 and geo[1] and geo[2] < 1.5, geo)
         psh = cellxy("#rigUpdBody .zw-row.top .zw-lane.ref", 12)
         t.page.mouse.move(psh[0] - 8, psh[1]); time.sleep(0.1); t.page.mouse.move(psh[0], psh[1]); time.sleep(0.7)
         hotst = t.js("() => { const h = document.querySelector('#rigUpdBody .zw-row.top .zw-lane.ref i.hot'); if (!h) return null; const cs = getComputedStyle(h), b = h.getBoundingClientRect(), l = h.parentElement.getBoundingClientRect(); return [cs.position, cs.outlineColor, b.left >= l.left - 1 && b.right <= l.right + 1 && b.width > 2, Math.abs((b.left + b.right) / 2 - %f) < b.width]; }" % psh[0])
