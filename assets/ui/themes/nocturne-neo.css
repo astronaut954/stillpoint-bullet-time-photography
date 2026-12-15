@@ -3422,3 +3422,11 @@ button.list-pop-row:hover, .list-pop-row.on { background: rgba(var(--noct-primar
 .zw-cam .stt.on { color: var(--noct-primary); }
 .zw-tip-set.one { grid-template-columns: auto auto; }
 .zw-row { grid-template-columns: 450px minmax(0, 1fr); }
+
+/* Update profile (dono, 2026-12-15): o trecho escolhido volta a ser uma caixa em volta das casas, com a barra dele no
+   detalhe (em verde); não aceita = a mesma cor escurecida; folga entre os switches e a barra de rolagem */
+.zw-selbox, .zw-selbox.tall { top: -5px; bottom: -5px; border: 2px solid var(--noct-primary); }
+.zw-selbar { border: 1px solid var(--noct-primary); gap: 8px; }
+.zw-selbar > span:first-child { color: var(--noct-primary); }
+.zw-lane i.dim, .zw-lg i.dim { background-image: linear-gradient(rgba(0, 0, 0, .68), rgba(0, 0, 0, .68)); }
+.zw-cams { padding-right: 14px; }

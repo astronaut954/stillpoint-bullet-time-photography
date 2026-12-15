@@ -11552,7 +11552,7 @@
       const box = el("div", "zw-lane"); box.style.height = h + "px";
       slots.forEach((r, i) => {
         const c = colorOf(r), cell = el("i", c ? "" : "off"); cell.dataset.k = String(i);
-        if (c) { if (opt.hollow && opt.hollow(r)) { cell.classList.add("hollow"); cell.style.borderColor = c; } else cell.style.background = c; }
+        if (c) { cell.style.background = ""; cell.style.backgroundColor = c; if (opt.hollow && opt.hollow(r)) cell.classList.add("dim"); }
         if (c === G) cell.classList.add("g");
         box.appendChild(cell);
       });
@@ -11560,7 +11560,7 @@
       // O que está escolhido fica marcado aqui também: um colchete verde para um trecho, um traço por câmera para um filtro
       if (selNow && (opt.ref || (opt.change && opt.change.id === selNow.c))) {
         if (selNow.serials) slots.forEach((r, i) => { if (selSet.has(r.serial)) { const u = el("b", "zw-under"); u.style.left = (i / N * 100) + "%"; u.style.width = (1 / N * 100) + "%"; box.appendChild(u); } });
-        else { const m = el("div", "zw-bracket"); m.style.left = (selNow.a / N * 100) + "%"; m.style.width = ((selNow.b - selNow.a + 1) / N * 100) + "%"; box.appendChild(m); }
+        else { const m = el("div", "zw-selbox"); m.style.left = (selNow.a / N * 100) + "%"; m.style.width = ((selNow.b - selNow.a + 1) / N * 100) + "%"; box.appendChild(m); }
       }
       const unhot = () => body.querySelectorAll(".zw-lane i.hot").forEach((x) => x.classList.remove("hot"));
       const kAt = (clientX) => { const bb = box.getBoundingClientRect(); return Math.max(0, Math.min(N - 1, Math.floor((clientX - bb.left) / bb.width * N))); };
@@ -11569,7 +11569,7 @@
       // câmeras escolhidas, só nelas
       box.addEventListener("mousemove", (e) => {
         const bb = box.getBoundingClientRect(), k = kAt(e.clientX);
-        zwLensAt(box, e.clientX - bb.left, true);
+        if (opt.ref) zwLensAt(box, e.clientX - bb.left, true);  // (a lupa é só de Saved profile e After the update; dono, 2026-12-15)
         if (e.buttons) return;
         if (e.clientX !== zwTip.x) { zwTip.dir = e.clientX > zwTip.x ? 1 : -1; zwTip.x = e.clientX; }
         if (k === zwTip.k && zwTip.lane === box) return;
@@ -11580,7 +11580,7 @@
         body.querySelectorAll('.zw-lane.ref i[data-k="' + k + '"]:not(.off)').forEach((x) => x.classList.add("hot"));
         cell.classList.add("hot"); zwTipShow(opt.saved ? aboutSaved(r) : about(r), cell, box);
       });
-      box.addEventListener("mouseleave", () => { unhot(); zwTipHide(); zwLensAt(box, 0, false); });
+      box.addEventListener("mouseleave", () => { unhot(); zwTipHide(); if (opt.ref) zwLensAt(box, 0, false); });
       box.addEventListener("pointerdown", () => zwTipHide());
       if (opt.change && !opt.change.fixed && !opt.change.cards) {
         // Como no mapa do Guided aim: clicar escolhe a câmera embaixo do ponteiro; clicar, segurar e arrastar vai
@@ -11592,9 +11592,9 @@
           const k0 = kAt(e.clientX);
           e.preventDefault(); e.stopPropagation();
           let k1 = k0, moved = false;
-          const mark = el("div", "zw-bracket live"); box.appendChild(mark);
+          const mark = el("div", "zw-selbox"); box.appendChild(mark);
           const draw = () => { const a = Math.min(k0, k1), z = Math.max(k0, k1); mark.style.left = (a / N * 100) + "%"; mark.style.width = ((z - a + 1) / N * 100) + "%"; };
-          const move = (ev) => { const bb = box.getBoundingClientRect(); zwLensAt(box, ev.clientX - bb.left, true); const k = kAt(ev.clientX); if (k !== k1) { k1 = k; moved = true; draw(); } };
+          const move = (ev) => { const k = kAt(ev.clientX); if (k !== k1) { k1 = k; moved = true; draw(); } };
           const up = () => {
             window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
             const a = Math.min(k0, k1), z = Math.max(k0, k1);
@@ -11645,24 +11645,8 @@
       } else { state.textContent = "Nothing to do"; state.classList.add("on"); }
       const sel = selNow && selNow.c === c.id ? selNow : null;
       const chosen = sel ? c.list.filter((r) => selSet.has(r.serial)) : c.list;
-      let right;
-      if (!c.fixed && !c.cards) {
-        // E1 (dono, 2026-12-15): uma faixa só, aceitas cheias e não aceitas vazadas; o que está escolhido leva embaixo a
-        // etiqueta e os dois botões, presos a ele
-        const ln = lane((r) => (c.list.includes(r) ? c.color : ""), 18, { change: c, hollow: (r) => !c.on(r) });
-        right = el("div", "zw-e1"); right.appendChild(ln);
-        if (sel) {
-          const selOn = chosen.filter(c.on).length, at = sel.serials ? Math.min(...chosen.map((r) => slotOf[r.serial])) : sel.a;
-          const act = el("div", "zw-act");
-          const name = sel.label ? sel.label.replace(/ · \d+$/, "") : chosen.length === 1 ? numOf(chosen[0]) + " · " + chosen[0].name : numOf(slots[sel.a]) + "–" + numOf(slots[sel.b]);
-          act.appendChild(el("span", "nm", name + (chosen.length === 1 && !sel.label ? "" : " · " + plural(chosen.length, "camera", "cameras"))));
-          const mk = (label, on, v) => { const b = el("button", "zw-pick" + (on ? " on" : ""), label); b.type = "button"; b.addEventListener("click", (e) => { e.stopPropagation(); change(c.id + " selection", () => chosen.forEach((r) => c.set(r, v))); }); return b; };
-          act.append(mk("Accept", selOn === chosen.length, true), mk("Do not accept", selOn === 0, false));
-          const x = el("button", "zw-x", "×"); x.type = "button"; x.setAttribute("aria-label", "Clear the selection"); x.addEventListener("click", (e) => { e.stopPropagation(); rupd.sel = null; rigUpdRender(); }); act.appendChild(x);
-          if (at / N > 0.6) { act.style.right = ((1 - (sel.serials ? Math.max(...chosen.map((r) => slotOf[r.serial])) + 1 : sel.b + 1) / N) * 100) + "%"; } else act.style.left = (at / N * 100) + "%";
-          right.appendChild(act); right.classList.add("has-act");
-        }
-      } else right = lane((r) => (c.list.includes(r) ? c.color : ""), 18, { change: c });
+      // Uma faixa só por mudança: aceitas na cor cheia, não aceitas na mesma cor escurecida
+      const right = lane((r) => (c.list.includes(r) ? c.color : ""), 18, { change: c, hollow: !c.fixed && !c.cards ? (r) => !c.on(r) : null });
       const head = rowOf(left, right, "chg");
       if (c.fixed) head.querySelector(".zw-l").classList.add("fixed");
       else head.querySelector(".zw-l").addEventListener("click", () => { rupd.openC = open ? "" : c.id; rupd.sel = null; rigUpdRender(); });
@@ -11697,8 +11681,18 @@
           document.addEventListener("pointerdown", away, true);
         });
         bar.appendChild(holder);
-        const lg = el("span", "zw-lg"); const f1 = el("i"), f2 = el("i", "hollow"); f1.style.background = c.color; f2.style.borderColor = c.color; lg.append(f1, document.createTextNode("accepted"), f2, document.createTextNode("not accepted")); bar.appendChild(lg);
+        const lg = el("span", "zw-lg"); const f1 = el("i"), f2 = el("i", "dim"); f1.style.backgroundColor = c.color; f2.style.backgroundColor = c.color; lg.append(f1, document.createTextNode("accepted"), f2, document.createTextNode("not accepted")); bar.appendChild(lg);
         det.appendChild(bar);
+        if (sel) {
+          // A barra do que está escolhido (de volta ao detalhe, como era; dono, 2026-12-15)
+          const selOn = chosen.filter(c.on).length, act = el("div", "zw-selbar");
+          const name = sel.label ? sel.label.replace(/ · \d+$/, "") : chosen.length === 1 ? "Camera " + numOf(chosen[0]) + " · " + chosen[0].name : "Cameras " + numOf(slots[sel.a]) + "–" + numOf(slots[sel.b]);
+          act.appendChild(el("span", "nm", name + (chosen.length === 1 && !sel.label ? "" : " · " + plural(chosen.length, "camera", "cameras") + " of this change")));
+          const mk = (label, on, v) => { const b = el("button", "zw-pick" + (on ? " on" : ""), label); b.type = "button"; b.addEventListener("click", (e) => { e.stopPropagation(); change(c.id + " selection", () => chosen.forEach((r) => c.set(r, v))); }); return b; };
+          act.append(mk("Accept", selOn === chosen.length, true), mk("Do not accept", selOn === 0, false));
+          const x = el("button", "zw-x", "×"); x.type = "button"; x.setAttribute("aria-label", "Clear the selection"); x.addEventListener("click", (e) => { e.stopPropagation(); rupd.sel = null; rigUpdRender(); }); act.appendChild(x);
+          det.appendChild(act);
+        }
         if (c.offNote) det.appendChild(el("div", "zw-offnote", c.offNote));
         const camsBox = el("div", "zw-cams");
         chosen.slice(0, 400).forEach((r) => {
