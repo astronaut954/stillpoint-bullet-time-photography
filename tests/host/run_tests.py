@@ -3929,15 +3929,16 @@ def scenario_rig_update(t, name, photos):
         check(t, "... the switch of a change accepts it for all its cameras (the two not connected leave: 60 cameras after the update), and ⌘Z undoes it",
               g1 == ["Accepted", "60 cameras"] and st("gone") == "Not accepted" and caps()[1] == "62 cameras", (g1, st("gone"), caps()))
         openc("add")
-        ln = t.js("() => { const b = document.querySelector('#rigUpdBody .zw-change[data-c=add] .zw-two .zw-lane').getBoundingClientRect(); return [b.left, b.top + 8, b.width]; }")
+        ln = t.js("() => { const b = document.querySelector('#rigUpdBody .zw-change[data-c=add] .zw-lane').getBoundingClientRect(); return [b.left, b.top + 8, b.width]; }")
         t.page.mouse.move(ln[0] + ln[2] * 0.70, ln[1]); t.page.mouse.down(); t.page.mouse.move(ln[0] + ln[2] * 0.85, ln[1], steps=5); t.page.mouse.up(); time.sleep(0.4)
-        selbar = t.js("() => { const b = document.querySelector('#rigUpdBody .zw-selbar'); return b ? b.firstChild.textContent : ''; }")
-        t.js("() => document.querySelectorAll('#rigUpdBody .zw-selbar .zw-seg button')[1].click()"); time.sleep(0.4)
+        selbar = t.js("() => { const b = document.querySelector('#rigUpdBody .zw-act .nm'); return b ? b.textContent : ''; }")
+        marks = t.js("() => [document.querySelectorAll('#rigUpdBody .zw-row.top .zw-bracket').length, document.querySelectorAll('#rigUpdBody .zw-change[data-c=add] .zw-bracket').length]")
+        t.js("() => document.querySelectorAll('#rigUpdBody .zw-act .zw-pick')[1].click()"); time.sleep(0.4)
         mixed = st("add"); shown = t.js("() => document.querySelectorAll('#rigUpdBody .zw-cam').length")
         import re as _re
         mm = _re.match(r"(\d+) accepted · (\d+) not", mixed or "")
         check(t, "... opening a change shows its cameras; dragging on its line selects a stretch, and Do not accept takes only that stretch out (the state says how many of each)",
-              "of this change" in selbar and bool(mm) and int(mm.group(1)) + int(mm.group(2)) == 35 and shown == int(mm.group(2)) and caps()[1] == "%d cameras" % (62 - int(mm.group(2)))
+              "cameras" in selbar and marks == [2, 1] and bool(mm) and int(mm.group(1)) + int(mm.group(2)) == 35 and shown == int(mm.group(2)) and caps()[1] == "%d cameras" % (62 - int(mm.group(2)))
               and t.js("() => document.querySelector('.pu-sheet').getBoundingClientRect().height") == h0, (selbar, mixed, shown, caps()))
         t.js("() => document.querySelector('#rigUpdBody .zw-cam .zw-sw').click()"); time.sleep(0.3)
         one = st("add")
@@ -3946,14 +3947,17 @@ def scenario_rig_update(t, name, photos):
         # devagar, e fica do lado de onde o mouse veio
         cellxy = lambda sel, n: t.js("(a) => { const c = document.querySelector(a[0] + ' i:nth-child(' + a[1] + ')').getBoundingClientRect(); return [c.left + c.width / 2, c.top + c.height / 2]; }", [sel, n])
         tipst = lambda: t.js("() => { const b = document.querySelector('.zw-tip'); if (!b) return null; const r = b.getBoundingClientRect(); return { text: b.textContent, op: +getComputedStyle(b).opacity, left: r.left, right: r.right, inside: r.bottom <= innerHeight && r.right <= innerWidth && r.left >= 0, hot: document.querySelectorAll('#rigUpdBody .zw-lane i.hot').length }; }")
-        lane_gone = "#rigUpdBody .zw-change[data-c=add] .zw-two .zw-lane"
-        p38, p40 = cellxy(lane_gone, 38), cellxy(lane_gone, 40)
+        lane_gone = "#rigUpdBody .zw-change[data-c=add] .zw-lane"
+        p38, p40 = cellxy(lane_gone, 46), cellxy(lane_gone, 48)
         t.page.mouse.move(p38[0], p38[1]); time.sleep(0.2); t.page.mouse.move(p40[0], p40[1]); time.sleep(0.05)
         early = tipst(); time.sleep(0.9); tr = tipst()
-        p42 = cellxy(lane_gone, 42)
+        p42 = cellxy(lane_gone, 50)
         t.page.mouse.move(p42[0], p42[1]); time.sleep(0.2); t.page.mouse.move(p40[0], p40[1]); time.sleep(0.9); tl = tipst()
-        check(t, "... pointing at a camera marks it on the two lines at the top and on the line under the mouse only, and its box says what changes on it, inside the window",
-              bool(tr) and tr["hot"] == 3 and "new" in tr["text"] and tr["inside"] and tr["op"] > 0.95, tr)
+        check(t, "... pointing at a camera marks it on the line under the mouse (and on the top lines that have it), and its box says what changes on it, inside the window",
+              bool(tr) and 1 <= tr["hot"] <= 3 and "new" in tr["text"] and tr["inside"] and tr["op"] > 0.95, tr)
+        pout = cellxy(lane_gone, 36)
+        t.page.mouse.move(pout[0], pout[1]); time.sleep(0.8); tout = tipst()
+        check(t, "... with cameras chosen, the box only comes up for them (a camera of the change outside the stretch shows none)", bool(tout) and tout["op"] == 0, tout)
         check(t, "... the box comes in slowly (not there at once) and stays on the side the mouse came from: going right it is on the left, going left on the right",
               bool(early) and early["op"] < 0.5 and tr["right"] <= p40[0] and bool(tl) and tl["left"] >= p40[0], (early, tr and [tr["left"], tr["right"]], tl and [tl["left"], tl["right"]], p40))
         # casa vazia: sem caixa e sem marca; a lupa nas duas faixas de cima; setas; clique tira o trecho (dono, 2026-12-15)
@@ -3968,15 +3972,21 @@ def scenario_rig_update(t, name, photos):
         w1 = wid(31); far = wid(3)
         t.page.mouse.move(5, 5); time.sleep(0.6)
         w2 = wid(31)
-        check(t, "... on Saved profile and After the update the mouse opens the lens of the Guided aim map: the places around it widen on both lines, the far ones stay, and it closes when the mouse leaves",
-              len(w0) == 2 and all(b > a * 1.3 for a, b in zip(w0, w1)) and all(abs(a - b) < 0.6 for a, b in zip(w0, far)) and all(abs(a - b) < 0.3 for a, b in zip(w0, w2)), (w0, w1, far, w2))
+        check(t, "... on Saved profile the mouse opens the lens of the Guided aim map on that line only (After the update stays), the far places stay, and it closes when the mouse leaves",
+              len(w0) == 2 and w1[0] > w0[0] * 1.3 and abs(w1[1] - w0[1]) < 0.6 and all(abs(a - b) < 0.6 for a, b in zip(w0, far)) and all(abs(a - b) < 0.3 for a, b in zip(w0, w2)), (w0, w1, far, w2))
         arrows = t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-change')].map(c => [c.dataset.c, !!c.querySelector('.cv svg'), c.classList.contains('open')])")
         check(t, "... every change that opens has its arrow (the open one is 'add'); 'cameras unchanged' has none", [a[1] for a in arrows] == [True, True, True, True, False] and [a[0] for a in arrows if a[2]] == ["add"], arrows)
-        had = t.js("() => [!!document.querySelector('#rigUpdBody .zw-selbar'), document.querySelectorAll('#rigUpdBody .zw-cam').length]")
-        pc = cellxy("#rigUpdBody .zw-change[data-c=add] .zw-two .zw-lane", 40)
-        t.page.mouse.click(pc[0], pc[1]); time.sleep(0.4)
-        now = t.js("() => [!!document.querySelector('#rigUpdBody .zw-selbar'), document.querySelectorAll('#rigUpdBody .zw-cam').length]")
-        check(t, "... a plain click on the line takes the stretch away: the list is all the cameras of the change again, and nothing else changes", had[0] and not now[0] and now[1] == 35 and st("add") == one, (had, now, st("add"), one))
+        cnt = lambda: t.js("() => [(document.querySelector('#rigUpdBody .zw-act .nm') || {}).textContent || '', document.querySelectorAll('#rigUpdBody .zw-cam').length]")
+        pc = cellxy("#rigUpdBody .zw-change[data-c=add] .zw-lane", 40)
+        t.page.mouse.click(pc[0], pc[1]); time.sleep(0.5); single = cnt()
+        pe = cellxy("#rigUpdBody .zw-change[data-c=add] .zw-lane", 5)
+        t.page.mouse.click(pe[0], pe[1]); time.sleep(0.5); none = cnt()
+        psv = cellxy("#rigUpdBody .zw-row.top .zw-lane.ref", 10)
+        t.page.mouse.move(psv[0] - 10, psv[1]); time.sleep(0.1); t.page.mouse.move(psv[0], psv[1]); time.sleep(0.9); tsv = tipst()
+        t.page.mouse.move(5, 5); time.sleep(0.3)
+        check(t, "... on Saved profile the box says what the profile has saved for the camera (not what changes)", bool(tsv) and "saved profile" in tsv["text"] and "Alignment saved" in tsv["text"], tsv)
+        check(t, "... a click on a camera of the line chooses only that camera; a click where the change has no camera takes the choice away (the list is all its cameras again)",
+              single[1] == 1 and " · " in single[0] and "cameras" not in single[0] and none == ["", 35] and st("add") == one, (single, none, st("add"), one))
         t.page.mouse.move(5, 5)
         openc("align")
         cards = t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-card')].map(c => [c.querySelector('b').textContent, c.classList.contains('on')])")

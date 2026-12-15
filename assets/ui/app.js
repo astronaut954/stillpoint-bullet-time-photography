@@ -11377,41 +11377,42 @@
     for (let j = 0; j < K; ++j) g.push(g[j] + (min + top * bump((j + 0.5) / K)) / K);
     return (t) => { const x = Math.min(1, Math.max(0, t)) * K, j = Math.min(K - 1, Math.floor(x)); return (g[j] + (g[j + 1] - g[j]) * (x - j)) / g[K]; };
   })();
+  const zwBase = (c, i) => { const L = zwLens; c.style.left = (i * L.w).toFixed(2) + "px"; c.style.width = Math.max(1, L.w - Math.min(1, L.w * 0.22)).toFixed(2) + "px"; c._moved = false; c.style.transform = ""; c.style.opacity = ""; };
   function zwLensMeasure(body, n) {
     const L = zwLens;
-    L.lanes = [...body.querySelectorAll(".zw-lane.ref")]; L.n = L.lanes.length ? n : 0;
+    L.lanes = [...body.querySelectorAll(".zw-lane")]; L.n = L.lanes.length ? n : 0; L.cur = null; L.pos = -1; L.k = 0; L.want = false;
     if (!L.n) return;
     L.W = L.lanes[0].clientWidth; L.w = L.W / L.n;
     L.R = Math.max(66, 8.4 * L.w); L.RW = Math.max(110, 14 * L.w);
     L.lo = 0; L.hi = -1;
-    L.lanes.forEach((lane) => [...lane.querySelectorAll("i")].forEach((c, i) => { c.style.left = (i * L.w).toFixed(2) + "px"; c.style.width = Math.max(1, L.w - Math.min(1, L.w * 0.22)).toFixed(2) + "px"; c._moved = false; c.style.transform = ""; }));
-    if (L.k > 0 && L.pos >= 0) zwLensPaint();
+    L.lanes.forEach((lane) => [...lane.querySelectorAll("i")].forEach(zwBase));
   }
   function zwLensBar(i) {
-    const L = zwLens, k = L.pos >= 0 ? L.k : 0, m = L.pos;
-    L.lanes.forEach((lane) => {
-      const c = lane.children[i]; if (!c || c.tagName !== "I") return;
-      let center = (i + 0.5) * L.w;
-      if (k > 0 && Math.abs(center - m) < L.RW + L.w) {
-        const f = (x) => { const d = x - m, a = Math.abs(d), r = Math.min(L.RW, d < 0 ? m : L.W - m); if (a >= r || r <= 0) return x; const t = a / r; return m + Math.sign(d) * r * (t + k * (ZW_LENS(t) - t)); };
-        const left = f(i * L.w), right = f((i + 1) * L.w), size = right - left;
-        c.style.left = left.toFixed(2) + "px"; c.style.width = Math.max(0, size - Math.min(1, size * 0.22)).toFixed(2) + "px"; c._moved = true;
-        center = (left + right) / 2;
-      } else if (c._moved) { c.style.left = (i * L.w).toFixed(2) + "px"; c.style.width = Math.max(1, L.w - Math.min(1, L.w * 0.22)).toFixed(2) + "px"; c._moved = false; }
-      const far = k > 0 ? Math.min(1, Math.abs(center - m) / L.R) : 1, near = far < 1 ? Math.pow(Math.cos(far * Math.PI / 2), 2.6) * k : 0;
-      c.style.transform = near > 0.004 ? "scaleY(" + (1 + 0.9 * near).toFixed(5) + ")" : "";
-      c.style.opacity = near > 0.004 && c.classList.contains("g") ? (0.6 + 0.4 * near).toFixed(3) : "";
-    });
+    const L = zwLens, k = L.pos >= 0 ? L.k : 0, m = L.pos, lane = L.cur;
+    const c = lane && lane.children[i]; if (!c || c.tagName !== "I") return;
+    let center = (i + 0.5) * L.w;
+    if (k > 0 && Math.abs(center - m) < L.RW + L.w) {
+      const f = (x) => { const d = x - m, a = Math.abs(d), r = Math.min(L.RW, d < 0 ? m : L.W - m); if (a >= r || r <= 0) return x; const t = a / r; return m + Math.sign(d) * r * (t + k * (ZW_LENS(t) - t)); };
+      const left = f(i * L.w), right = f((i + 1) * L.w), size = right - left;
+      c.style.left = left.toFixed(2) + "px"; c.style.width = Math.max(0, size - Math.min(1, size * 0.22)).toFixed(2) + "px"; c._moved = true;
+      center = (left + right) / 2;
+    } else if (c._moved) { c.style.left = (i * L.w).toFixed(2) + "px"; c.style.width = Math.max(1, L.w - Math.min(1, L.w * 0.22)).toFixed(2) + "px"; c._moved = false; }
+    const far = k > 0 ? Math.min(1, Math.abs(center - m) / L.R) : 1, near = far < 1 ? Math.pow(Math.cos(far * Math.PI / 2), 2.6) * k : 0;
+    c.style.transform = near > 0.004 ? "scaleY(" + (1 + 0.9 * near).toFixed(5) + ")" : "";
+    c.style.opacity = near > 0.004 && c.classList.contains("g") ? (0.6 + 0.4 * near).toFixed(3) : "";
   }
   function zwLensPaint() {
-    const L = zwLens; if (!L.n) return;
+    const L = zwLens; if (!L.n || !L.cur) return;
     const k = L.pos >= 0 ? L.k : 0;
     const lo = k > 0 ? Math.max(0, Math.floor((L.pos - L.RW) / L.w) - 1) : 0, hi = k > 0 ? Math.min(L.n - 1, Math.ceil((L.pos + L.RW) / L.w) + 1) : -1;
     for (let i = Math.min(lo, L.lo); i <= Math.max(hi, L.hi); ++i) zwLensBar(i);
     L.lo = lo; L.hi = hi;
   }
-  function zwLensAt(x, want) {
+  // (uma faixa de cada vez: ao passar para outra, a anterior volta ao normal na hora; dono, 2026-12-15)
+  function zwLensAt(lane, x, want) {
     const L = zwLens; if (!L.n) return;
+    if (want && L.cur !== lane) { if (L.cur && L.cur.isConnected) [...L.cur.querySelectorAll("i")].forEach(zwBase); L.cur = lane; L.pos = -1; L.k = 0; L.lo = 0; L.hi = -1; }
+    if (!want && L.cur !== lane) return;
     if (want) { L.mouse = Math.max(0, Math.min(L.W - 0.01, x)); if (L.pos < 0) L.pos = L.goal = L.mouse; }
     L.want = want;
     if (L.raf) return;
@@ -11444,7 +11445,8 @@
     x = Math.max(8, Math.min(W - w - 8, x));
     // (nas duas faixas de cima a caixa fica abaixo das duas e dos números, sem cobrir nenhuma)
     const refs = lane.classList.contains("ref") ? [...document.querySelectorAll("#rigUpdBody .zw-lane.ref")] : [];
-    const below = refs.length ? Math.max(...refs.map((x) => x.getBoundingClientRect().bottom)) + 24 : l.bottom + 10;
+    // (numa mudança com câmeras escolhidas, abaixo da etiqueta e dos botões presos à faixa)
+    const below = refs.length ? Math.max(...refs.map((x) => x.getBoundingClientRect().bottom)) + 24 : (lane.closest(".zw-e1") || lane).getBoundingClientRect().bottom + 10;
     let y = below; if (y + h > H - 8) y = l.top - 10 - h;
     b.style.left = x + "px"; b.style.top = Math.max(8, y) + "px";
     void b.offsetWidth;
@@ -11528,59 +11530,82 @@
       if (!any) f.appendChild(el("div", "zw-tip-item none", "Nothing changes on this camera."));
       return f;
     };
-    // Uma faixa: uma casa por câmera do rig, na ordem; colorOf(r) devolve a cor ou "" (casa vazia)
+    // As câmeras escolhidas agora (um trecho arrastado, uma câmera clicada ou um filtro), ou null
+    const selNow = rupd.sel && byId[rupd.sel.c] && rupd.openC === rupd.sel.c ? rupd.sel : null;
+    const selSet = selNow ? new Set(selNow.serials ? selNow.serials : byId[selNow.c].list.filter((r) => slotOf[r.serial] >= selNow.a && slotOf[r.serial] <= selNow.b).map((r) => r.serial)) : null;
+    // O que o perfil gravado tem de uma câmera (a caixa da faixa Saved profile; dono, 2026-12-15)
+    const aboutSaved = (r) => {
+      const f = document.createDocumentFragment();
+      const head = el("div", "zw-tip-head"); head.append(el("b", "", rigUpdNum(r.was) + " · " + r.name), el("span", "", "saved profile")); f.appendChild(head);
+      const item = (t) => { const d = el("div", "zw-tip-item none", t); d.style.color = "var(--noct-text)"; f.appendChild(d); };
+      item("Camera " + rigUpdNum(r.was) + " of the profile.");
+      item(r.hasSettings ? "Settings saved." : "No settings saved.");
+      const ds = rigUpdDiffOf(r);
+      if (r.hasSettings && ds.length) { const tb = el("div", "zw-tip-set one"); ds.forEach((d) => tb.append(el("span", "k", d.name), el("b", "", d.before))); f.appendChild(tb); f.appendChild(el("div", "zw-tip-key", "what the profile has where the camera differs")); }
+      item(r.hasAlign ? "Alignment saved." : "No alignment saved.");
+      return f;
+    };
+    // Uma faixa: uma casa por câmera do rig, na ordem; colorOf(r) devolve a cor ou "" (casa vazia); opt.hollow(r): a
+    // casa fica vazada (câmera da mudança que não foi aceita)
     const lane = (colorOf, h, opt) => {
       opt = opt || {};
-      const box = el("div", "zw-lane"); box.style.gridTemplateColumns = "repeat(" + N + ", 1fr)";
+      const box = el("div", "zw-lane"); box.style.height = h + "px";
       slots.forEach((r, i) => {
         const c = colorOf(r), cell = el("i", c ? "" : "off"); cell.dataset.k = String(i);
-        if (c) cell.style.background = c;
+        if (c) { if (opt.hollow && opt.hollow(r)) { cell.classList.add("hollow"); cell.style.borderColor = c; } else cell.style.background = c; }
         if (c === G) cell.classList.add("g");
-        cell.style.height = h + "px";
         box.appendChild(cell);
       });
-      // A câmera apontada fica marcada nas duas faixas de cima e na faixa em que o mouse está, não em todas (dono,
-      // 2026-12-15); a caixa dela aparece do lado de onde o mouse veio
       if (opt.ref) box.classList.add("ref");
+      // O que está escolhido fica marcado aqui também: um colchete verde para um trecho, um traço por câmera para um filtro
+      if (selNow && (opt.ref || (opt.change && opt.change.id === selNow.c))) {
+        if (selNow.serials) slots.forEach((r, i) => { if (selSet.has(r.serial)) { const u = el("b", "zw-under"); u.style.left = (i / N * 100) + "%"; u.style.width = (1 / N * 100) + "%"; box.appendChild(u); } });
+        else { const m = el("div", "zw-bracket"); m.style.left = (selNow.a / N * 100) + "%"; m.style.width = ((selNow.b - selNow.a + 1) / N * 100) + "%"; box.appendChild(m); }
+      }
       const unhot = () => body.querySelectorAll(".zw-lane i.hot").forEach((x) => x.classList.remove("hot"));
+      const kAt = (clientX) => { const bb = box.getBoundingClientRect(); return Math.max(0, Math.min(N - 1, Math.floor((clientX - bb.left) / bb.width * N))); };
+      // O mouse por cima: a lupa do mapa do Guided aim, só nesta faixa; a câmera marcada aqui e nas duas de cima; a caixa
+      // dela (em Saved profile, o que o perfil guarda; nas outras, o que muda), só onde a faixa tem a câmera e, havendo
+      // câmeras escolhidas, só nelas
       box.addEventListener("mousemove", (e) => {
+        const bb = box.getBoundingClientRect(), k = kAt(e.clientX);
+        zwLensAt(box, e.clientX - bb.left, true);
         if (e.buttons) return;
-        const bb = box.getBoundingClientRect(), k = Math.max(0, Math.min(N - 1, Math.floor((e.clientX - bb.left) / bb.width * N)));
-        if (opt.ref) zwLensAt(e.clientX - bb.left, true);
         if (e.clientX !== zwTip.x) { zwTip.dir = e.clientX > zwTip.x ? 1 : -1; zwTip.x = e.clientX; }
         if (k === zwTip.k && zwTip.lane === box) return;
         zwTip.k = k; zwTip.lane = box;
         unhot();
-        body.querySelectorAll('.zw-lane.ref i[data-k="' + k + '"]').forEach((x) => x.classList.add("hot"));
-        const cell = box.querySelector('i[data-k="' + k + '"]');
-        // (a caixa e a marca só aparecem se esta faixa tem a câmera: casa vazia não diz nada; dono, 2026-12-15)
-        if (!cell || cell.classList.contains("off")) { unhot(); zwTipHide(); zwTip.k = k; zwTip.lane = box; return; }
-        cell.classList.add("hot"); zwTipShow(about(slots[k]), cell, box);
+        const cell = box.querySelector('i[data-k="' + k + '"]'), r = slots[k];
+        if (!cell || cell.classList.contains("off") || (selSet && !selSet.has(r.serial))) { zwTipHide(); zwTip.k = k; zwTip.lane = box; return; }
+        body.querySelectorAll('.zw-lane.ref i[data-k="' + k + '"]:not(.off)').forEach((x) => x.classList.add("hot"));
+        cell.classList.add("hot"); zwTipShow(opt.saved ? aboutSaved(r) : about(r), cell, box);
       });
-      box.addEventListener("mouseleave", () => { unhot(); zwTipHide(); if (opt.ref) zwLensAt(0, false); });
+      box.addEventListener("mouseleave", () => { unhot(); zwTipHide(); zwLensAt(box, 0, false); });
       box.addEventListener("pointerdown", () => zwTipHide());
-      if (opt.change) {
-        // arrastar = selecionar um trecho; clique simples numa câmera da mudança = trocar a escolha dela
+      if (opt.change && !opt.change.fixed && !opt.change.cards) {
+        // Como no mapa do Guided aim: clicar escolhe a câmera embaixo do ponteiro; clicar, segurar e arrastar vai
+        // estendendo o trecho, com a lupa acompanhando. Clicar onde a mudança não tem câmera tira a escolha.
         const c = opt.change;
         box.classList.add("pick");
         box.addEventListener("pointerdown", (e) => {
-          const k0 = e.target.dataset ? +e.target.dataset.k : NaN; if (isNaN(k0)) return;
+          if (e.button) return;
+          const k0 = kAt(e.clientX);
           e.preventDefault(); e.stopPropagation();
           let k1 = k0, moved = false;
-          const at = (ev) => { const b = box.getBoundingClientRect(); return Math.max(0, Math.min(N - 1, Math.floor((ev.clientX - b.left) / b.width * N))); };
-          const mark = el("div", "zw-selbox"); box.appendChild(mark);
+          const mark = el("div", "zw-bracket live"); box.appendChild(mark);
           const draw = () => { const a = Math.min(k0, k1), z = Math.max(k0, k1); mark.style.left = (a / N * 100) + "%"; mark.style.width = ((z - a + 1) / N * 100) + "%"; };
-          const move = (ev) => { const k = at(ev); if (k !== k1) { k1 = k; moved = true; draw(); } };
+          const move = (ev) => { const bb = box.getBoundingClientRect(); zwLensAt(box, ev.clientX - bb.left, true); const k = kAt(ev.clientX); if (k !== k1) { k1 = k; moved = true; draw(); } };
           const up = () => {
             window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
-            // (clique sem arrastar: tira o trecho escolhido e a lista volta a ser todas; dono, 2026-12-15)
-            if (!moved) { mark.remove(); if (rupd.sel) { rupd.sel = null; rigUpdRender(); } return; }
-            rupd.openC = c.id; rupd.sel = { c: c.id, a: Math.min(k0, k1), b: Math.max(k0, k1), label: "" }; rigUpdRender();
+            const a = Math.min(k0, k1), z = Math.max(k0, k1);
+            const has = c.list.some((r) => slotOf[r.serial] >= a && slotOf[r.serial] <= z);
+            mark.remove();
+            if (!has) { if (rupd.sel) { rupd.sel = null; rigUpdRender(); } return; }
+            rupd.openC = c.id; rupd.sel = { c: c.id, a, b: z, label: "" }; rigUpdRender();
           };
           draw(); window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
         });
       }
-      if (opt.sel) { const m = el("div", "zw-selbox"); m.style.left = (opt.sel.a / N * 100) + "%"; m.style.width = ((opt.sel.b - opt.sel.a + 1) / N * 100) + "%"; if (opt.tall) m.classList.add("tall"); box.appendChild(m); }
       return box;
     };
     const sw = (on, fn, label) => { const b = el("button", "zw-sw" + (on ? " on" : "")); b.type = "button"; b.setAttribute("role", "switch"); b.setAttribute("aria-checked", String(on)); b.setAttribute("aria-label", label); b.appendChild(el("i")); b.addEventListener("click", (e) => { e.stopPropagation(); fn(); }); return b; };
@@ -11590,7 +11615,7 @@
     // ---- as duas faixas de cima
     const inAfter = rows.filter((r) => ch(r).in).length, saved = rows.filter((r) => r.was).length;
     const headL = (cap, n) => { const d = el("div", "zw-cap"); d.append(el("span", "", cap), el("b", "", plural(n, "camera", "cameras"))); return d; };
-    wrap.appendChild(rowOf(headL("Saved profile", saved), lane((r) => (r.was ? G : ""), 16, { ref: true }), "top"));
+    wrap.appendChild(rowOf(headL("Saved profile", saved), lane((r) => (r.was ? G : ""), 16, { ref: true, saved: true }), "top"));
     const afterColor = (r) => (!ch(r).in ? "" : r.kind === "gone" ? R : !r.was ? A : (byId.set && byId.set.list.includes(r) && byId.set.on(r)) || (byId.moved && byId.moved.list.includes(r)) ? A : G);
     const ticks = el("div", "zw-ticks");
     [...new Set([1, 50, 100, 150, 200, 250, 300, saved, N].filter((n) => n >= 1 && n <= N))].sort((a, b) => a - b).filter((n, i, arr) => i === 0 || (n - arr[i - 1]) / N > 0.045).forEach((n) => { const t = el("span", "", String(n).padStart(3, "0")); t.style.left = ((n - 0.5) / N * 100) + "%"; ticks.appendChild(t); });
@@ -11600,7 +11625,7 @@
     const photo = el("button", "zw-photo", rupd.byPhoto ? "Find the places by photo again…" : "Find the places by photo…"); photo.type = "button";
     photo.dataset.itip = "Takes one photo with every camera and puts each one where it stands in the rig. It is the only way to find a camera that changed place; without it, the new cameras go to the end of the order.";
     photo.addEventListener("click", () => (rupd.byPhoto && rupd.photos ? rigUpdToPhotos(rupd.order) : rigUpdPhoto()));  // (com as fotos já tiradas: direto a elas)
-    const hr = el("div", "zw-hint r"); hr.append(el("span", "", "Drag on a line to select a stretch"), photo);
+    const hr = el("div", "zw-hint r"); hr.append(el("span", "", "Click a camera or drag a stretch on a line"), photo);
     wrap.appendChild(rowOf(hl, hr, "hint"));
     // ---- as mudanças
     const list = el("div", "zw-list");
@@ -11609,7 +11634,7 @@
       const box = el("div", "zw-change" + (open ? " open" : "")); box.dataset.c = c.id;
       const sign = el("span", "sg", c.sign), num = el("span", "n", String(n)); sign.style.color = num.style.color = c.color;
       const state = el("span", "st");
-      const chev = el("span", "cv"); if (!c.fixed) chev.innerHTML = '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="' + (open ? "M1 3l4 4 4-4" : "M3 1l4 4-4 4") + '" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+      const chev = el("span", c.fixed ? "cv none" : "cv"); if (!c.fixed) chev.innerHTML = '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="' + (open ? "M1 3l4 4 4-4" : "M3 1l4 4-4 4") + '" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
       const left = [chev, sign, num, el("span", "tx", c.text(n)), state];
       if (c.cards) { state.textContent = rupd.alignNow ? "Align now" : "Align later"; state.classList.add(rupd.alignNow ? "on" : "mix"); }
       else if (!c.fixed) {
@@ -11618,10 +11643,26 @@
         state.classList.add(mixed ? "mix" : onN ? "on" : "off");
         left.push(sw(onN > 0, () => change(c.id, () => { const v = !(onN === n); c.list.forEach((r) => c.set(r, mixed ? true : v)); }), c.text(n)));
       } else { state.textContent = "Nothing to do"; state.classList.add("on"); }
-      const sel = open && rupd.sel && rupd.sel.c === c.id ? rupd.sel : null;
+      const sel = selNow && selNow.c === c.id ? selNow : null;
+      const chosen = sel ? c.list.filter((r) => selSet.has(r.serial)) : c.list;
       let right;
-      if (open && !c.fixed && !c.cards) { const two = el("div", "zw-two"); two.append(lane((r) => (c.list.includes(r) && c.on(r) ? c.color : ""), 16, { change: c, sel, tall: true }), lane((r) => (c.list.includes(r) && !c.on(r) ? G : ""), 16, { change: c })); right = two; }
-      else right = lane((r) => (c.list.includes(r) ? c.color : ""), 18, { change: c });
+      if (!c.fixed && !c.cards) {
+        // E1 (dono, 2026-12-15): uma faixa só, aceitas cheias e não aceitas vazadas; o que está escolhido leva embaixo a
+        // etiqueta e os dois botões, presos a ele
+        const ln = lane((r) => (c.list.includes(r) ? c.color : ""), 18, { change: c, hollow: (r) => !c.on(r) });
+        right = el("div", "zw-e1"); right.appendChild(ln);
+        if (sel) {
+          const selOn = chosen.filter(c.on).length, at = sel.serials ? Math.min(...chosen.map((r) => slotOf[r.serial])) : sel.a;
+          const act = el("div", "zw-act");
+          const name = sel.label ? sel.label.replace(/ · \d+$/, "") : chosen.length === 1 ? numOf(chosen[0]) + " · " + chosen[0].name : numOf(slots[sel.a]) + "–" + numOf(slots[sel.b]);
+          act.appendChild(el("span", "nm", name + (chosen.length === 1 && !sel.label ? "" : " · " + plural(chosen.length, "camera", "cameras"))));
+          const mk = (label, on, v) => { const b = el("button", "zw-pick" + (on ? " on" : ""), label); b.type = "button"; b.addEventListener("click", (e) => { e.stopPropagation(); change(c.id + " selection", () => chosen.forEach((r) => c.set(r, v))); }); return b; };
+          act.append(mk("Accept", selOn === chosen.length, true), mk("Do not accept", selOn === 0, false));
+          const x = el("button", "zw-x", "×"); x.type = "button"; x.setAttribute("aria-label", "Clear the selection"); x.addEventListener("click", (e) => { e.stopPropagation(); rupd.sel = null; rigUpdRender(); }); act.appendChild(x);
+          if (at / N > 0.6) { act.style.right = ((1 - (sel.serials ? Math.max(...chosen.map((r) => slotOf[r.serial])) + 1 : sel.b + 1) / N) * 100) + "%"; } else act.style.left = (at / N * 100) + "%";
+          right.appendChild(act); right.classList.add("has-act");
+        }
+      } else right = lane((r) => (c.list.includes(r) ? c.color : ""), 18, { change: c });
       const head = rowOf(left, right, "chg");
       if (c.fixed) head.querySelector(".zw-l").classList.add("fixed");
       else head.querySelector(".zw-l").addEventListener("click", () => { rupd.openC = open ? "" : c.id; rupd.sel = null; rigUpdRender(); });
@@ -11634,34 +11675,37 @@
         box.appendChild(cards);
       } else if (open && !c.fixed) {
         const det = el("div", "zw-det");
-        const legend = el("div", "zw-legend"); const la = el("span", "", "Accepted · " + onN), lb = el("span", "", "Not accepted · " + (n - onN)); la.style.color = c.color; lb.style.color = G;
-        legend.append(la, lb, el("span", "note", "the two lines above: where each camera went"));
-        det.appendChild(legend);
-        if (c.offNote) det.appendChild(el("div", "zw-offnote", c.offNote));
-        // seleções prontas: todas, por modelo, e (nos ajustes) as que só mudaram um ajuste
-        const picks = [["All · " + n, c.list]];
+        // "Show": um menu com todas, o trecho escolhido, por modelo e (nos ajustes) as que só mudaram um ajuste
+        const picks = [["All · " + n, null]];
+        if (sel && !sel.label) picks.push([(chosen.length === 1 ? "Camera " + numOf(chosen[0]) : "The stretch " + numOf(slots[sel.a]) + "–" + numOf(slots[sel.b])) + " · " + chosen.length, "keep"]);
         const models = {}; c.list.forEach((r) => { (models[r.model] = models[r.model] || []).push(r); });
         if (Object.keys(models).length > 1) Object.keys(models).sort().slice(0, 4).forEach((m) => picks.push([m.replace(/^Canon EOS /, "") + " · " + models[m].length, models[m]]));
-        if (c.diff) { const one = {}; c.list.forEach((r) => { const d = rigUpdDiffOf(r); if (d.length === 1) (one[d[0].name] = one[d[0].name] || []).push(r); }); Object.keys(one).sort((a, b) => one[b].length - one[a].length).slice(0, 2).forEach((k) => picks.push(["Only " + k + " changed · " + one[k].length, one[k]])); }
-        const chosen = sel ? (sel.serials ? c.list.filter((r) => sel.serials.includes(r.serial)) : c.list.filter((r) => slotOf[r.serial] >= sel.a && slotOf[r.serial] <= sel.b)) : c.list;
-        const pk = el("div", "zw-picks"); pk.appendChild(el("span", "cap", "Select"));
-        picks.forEach(([label, of], i) => { const b = el("button", "zw-pick" + ((sel && sel.label === label) || (!sel && i === 0) ? " on" : ""), label); b.type = "button";
-          b.addEventListener("click", () => { if (i === 0) rupd.sel = null; else { const ks = of.map((r) => slotOf[r.serial]); rupd.sel = { c: c.id, a: Math.min(...ks), b: Math.max(...ks), serials: of.map((r) => r.serial), label }; } rigUpdRender(); }); pk.appendChild(b); });
-        if (sel && !sel.label) pk.appendChild(el("span", "zw-pick on", "Stretch " + numOf(slots[sel.a]) + "–" + numOf(slots[sel.b]) + " · " + chosen.length));
-        det.appendChild(pk);
-        if (sel) {
-          const bar = el("div", "zw-selbar"), selOn = chosen.filter(c.on).length;
-          bar.append(el("span", "", "Selected · " + (sel.label ? sel.label.replace(/ · \d+$/, "") : "cameras " + numOf(slots[sel.a]) + " to " + numOf(slots[sel.b])) + " · " + chosen.length + " of this change"),
-            seg(["Accept", "Do not accept"], !chosen.length ? -1 : selOn === chosen.length ? 0 : selOn === 0 ? 1 : -1, (i) => change(c.id + " selection", () => chosen.forEach((r) => c.set(r, i === 0)))));
-          const x = el("button", "zw-x", "×"); x.type = "button"; x.setAttribute("aria-label", "Clear the selection"); x.addEventListener("click", () => { rupd.sel = null; rigUpdRender(); }); bar.appendChild(x);
-          det.appendChild(bar);
-        }
+        if (c.diff) { const one = {}; c.list.forEach((r) => { const d = rigUpdDiffOf(r); if (d.length === 1) (one[d[0].name] = one[d[0].name] || []).push(r); }); Object.keys(one).sort((a, b) => one[b].length - one[a].length).slice(0, 3).forEach((k) => picks.push(["Only " + k + " changed · " + one[k].length, one[k]])); }
+        const cur = !sel ? 0 : Math.max(0, picks.findIndex((p) => (sel.label ? p[0] === sel.label : p[1] === "keep")));
+        const bar = el("div", "zw-show"); bar.appendChild(el("span", "cap", "Show"));
+        const menuBtn = el("button", "zw-menu-btn", picks[cur][0] + "  ▾"); menuBtn.type = "button"; menuBtn.setAttribute("aria-haspopup", "listbox");
+        const holder = el("span", "zw-menu-hold"); holder.appendChild(menuBtn);
+        menuBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const old = holder.querySelector(".zw-menu"); if (old) { old.remove(); return; }
+          const m = el("div", "zw-menu");
+          picks.forEach(([label, of], i) => { const b = el("button", i === cur ? "on" : "", label); b.type = "button";
+            b.addEventListener("click", (ev) => { ev.stopPropagation(); if (!of) rupd.sel = null; else if (of !== "keep") { const ks = of.map((r) => slotOf[r.serial]); rupd.sel = { c: c.id, a: Math.min(...ks), b: Math.max(...ks), serials: of.map((r) => r.serial), label }; } rigUpdRender(); });
+            m.appendChild(b); });
+          holder.appendChild(m);
+          const away = (ev) => { if (!holder.contains(ev.target)) { m.remove(); document.removeEventListener("pointerdown", away, true); } };
+          document.addEventListener("pointerdown", away, true);
+        });
+        bar.appendChild(holder);
+        const lg = el("span", "zw-lg"); const f1 = el("i"), f2 = el("i", "hollow"); f1.style.background = c.color; f2.style.borderColor = c.color; lg.append(f1, document.createTextNode("accepted"), f2, document.createTextNode("not accepted")); bar.appendChild(lg);
+        det.appendChild(bar);
+        if (c.offNote) det.appendChild(el("div", "zw-offnote", c.offNote));
         const camsBox = el("div", "zw-cams");
         chosen.slice(0, 400).forEach((r) => {
-          const line = el("div", "zw-cam"), t = el("span", "t");
+          const line = el("div", "zw-cam"), t = el("span", "t"), on = c.on(r);
           if (c.diff) rigUpdDiffOf(r).forEach((d, i) => { if (i) t.appendChild(document.createTextNode("  ·  ")); t.append(el("em", "", d.name + " "), el("s", "", d.before), document.createTextNode(" → "), el("b", "", d.after)); });
           else t.textContent = c.what(r);
-          line.append(el("span", "nm", numOf(r) + " · " + r.name), t, sw(c.on(r), () => change(c.id + " camera", () => { c.set(r, !c.on(r)); }), r.name));
+          line.append(el("span", "nm", numOf(r) + " · " + r.name), t, el("span", "stt" + (on ? " on" : ""), on ? "Accepted" : "Not accepted"), sw(on, () => change(c.id + " camera", () => { c.set(r, !c.on(r)); }), r.name));
           camsBox.appendChild(line);
         });
         det.appendChild(camsBox);
