@@ -2733,18 +2733,20 @@ def scenario_guided_aim(t, name, photos):
     t.env["STILLPOINT_FAKE_LIVE_STEP"] = "0.34"
     aim = None
     try:
-        t.restart_app()
-        t.dismiss()
+        def setup():
+            t.restart_app()
+            t.dismiss()
+            t.js("() => document.getElementById('camSettingsBtn').click()")
+            time.sleep(1.0)
+            t.js("() => document.getElementById('csTest').click()")
+            t.wait(lambda: t.js("() => document.getElementById('csTestBox').classList.contains('has-photos')"), 30)
+            align_open(t)  # "Align cameras" ou, com alinhamento guardado, "Align again"
+            time.sleep(0.3)
+            t.button("Fire")
+            t.wait(lambda: t.js("() => document.querySelector('#csAlignStep2').classList.contains('on') && document.querySelectorAll('#csAlignMain .ma-item').length === 4"), 20)
+            t.wait(lambda: t.js("() => { const p = document.querySelector('#csAlignMain .ma-row .al-zoom'); return !!p && p.style.backgroundImage.length > 10; }"), 15)
         errors_before = len(t.errors)
-        t.js("() => document.getElementById('camSettingsBtn').click()")
-        time.sleep(1.0)
-        t.js("() => document.getElementById('csTest').click()")
-        t.wait(lambda: t.js("() => document.getElementById('csTestBox').classList.contains('has-photos')"), 30)
-        align_open(t)  # "Align cameras" ou, com alinhamento guardado, "Align again"
-        time.sleep(0.3)
-        t.button("Fire")
-        t.wait(lambda: t.js("() => document.querySelector('#csAlignStep2').classList.contains('on') && document.querySelectorAll('#csAlignMain .ma-item').length === 4"), 20)
-        t.wait(lambda: t.js("() => { const p = document.querySelector('#csAlignMain .ma-row .al-zoom'); return !!p && p.style.backgroundImage.length > 10; }"), 15)
+        setup()
         check(t, "guided aim: the button is under the big photo and is on even before the three marks",
               t.js("() => { const b = document.getElementById('csAlignGuided'); return !!b && b.textContent === 'Guided aim' && !b.disabled && !!b.closest('.ma-under'); }"))
         import urllib.request
@@ -2757,6 +2759,8 @@ def scenario_guided_aim(t, name, photos):
         nomarks = t.wait(lambda: "No marks yet" in aim0.evaluate("() => document.getElementById('gaInst').textContent") and aim0.evaluate("() => /^Camera /.test(document.getElementById('gaName').textContent)"), 8)
         check(t, "guided aim: without the marks it opens on the camera, and says 'No marks yet' in place of the instructions", nomarks, aim0.evaluate("() => [document.getElementById('gaName').textContent, document.getElementById('gaInst').textContent]"))
         aim0.close()
+        setup()  # (de novo do começo: com a janela aberta, a imagem ao vivo ia ajustando as câmeras simuladas antes das próximas conferências)
+        time.sleep(0.5); errors_before = len(t.errors)  # (os pedidos cortados pelo reinício não contam)
         order_dir = os.path.join(t.data, "Order photos")
         sess = sorted(d for d in os.listdir(order_dir) if not d.startswith("."))[-1]
         sel = t.js("() => document.querySelector('#csAlignMain .ma-item.sel').dataset.camera")
