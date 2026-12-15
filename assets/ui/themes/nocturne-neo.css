@@ -3376,3 +3376,13 @@ button.list-pop-row:hover, .list-pop-row.on { background: rgba(var(--noct-primar
 .zw-tip-set .was, .zw-tip-set b { font-weight: 500; color: var(--noct-pending); }
 .zw-tip-set .out { color: var(--noct-text-dim); text-decoration: line-through; }
 .zw-tip-key { margin: 4px 0 0 22px; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--noct-text-dim); }
+
+/* Update profile: seta de aberta / fechada em cada mudança; a lupa das duas faixas de cima (a do Guided aim) */
+.zw-row.chg .zw-l { grid-template-columns: 12px 18px 46px 1fr auto auto; }
+.zw-row.chg .zw-l .cv { display: grid; place-items: center; color: var(--noct-text-muted); }
+.zw-change.open .zw-row.chg .zw-l .cv { color: var(--noct-primary); }
+.zw-row.chg .zw-l.fixed { cursor: default; }
+.zw-lane.ref { display: block; height: 16px; }
+.zw-lane.ref i { position: absolute; top: 0; height: 16px !important; will-change: transform; }
+.zw-row.top:first-child .zw-lane.ref i { transform-origin: 50% 100%; }
+.zw-row.top .zw-lane.ref i { transform-origin: 50% 0; }
