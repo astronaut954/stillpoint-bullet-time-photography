@@ -11396,12 +11396,14 @@
     const c = lane && lane.children[i]; if (!c || c.tagName !== "I") return;
     let center = (i + 0.5) * L.w;
     if (k > 0 && Math.abs(center - m) < L.RW + L.w) {
-      const f = (x) => { const d = x - m, a = Math.abs(d), r = Math.min(L.RW, d < 0 ? m : L.W - m); if (a >= r || r <= 0) return x; const t = a / r; return m + Math.sign(d) * r * (t + k * (ZW_LENS(t) - t)); };
+      // (a lente não passa das bordas da faixa nem, havendo câmeras escolhidas, das bordas do trecho delas: fora dele
+      // nada sai do lugar; dono, 2026-12-15)
+      const f = (x) => { const d = x - m, a = Math.abs(d), r = Math.min(L.RW, d < 0 ? m - L.x0 : L.x1 - m); if (a >= r || r <= 0) return x; const t = a / r; return m + Math.sign(d) * r * (t + k * (ZW_LENS(t) - t)); };
       const left = f(i * L.w), right = f((i + 1) * L.w), size = right - left;
       c.style.left = left.toFixed(2) + "px"; c.style.width = Math.max(0, size - Math.min(1, size * 0.22)).toFixed(2) + "px"; c._moved = true;
       center = (left + right) / 2;
     } else if (c._moved) { const tr = c.style.transform, op = c.style.opacity; zwBase(c, i); c.style.transform = tr; c.style.opacity = op; }
-    const far = k > 0 ? Math.min(1, Math.abs(center - m) / L.R) : 1, near = far < 1 ? Math.pow(Math.cos(far * Math.PI / 2), 2.6) * k : 0;
+    const far = k > 0 && i >= L.i0 && i <= L.i1 ? Math.min(1, Math.abs(center - m) / L.R) : 1, near = far < 1 ? Math.pow(Math.cos(far * Math.PI / 2), 2.6) * k : 0;
     c.style.transform = near > 0.004 ? "scaleY(" + (1 + 0.9 * near).toFixed(5) + ")" : "";
     c.style.opacity = near > 0.004 && c.classList.contains("g") ? (0.6 + 0.4 * near).toFixed(3) : "";
   }
@@ -11413,11 +11415,14 @@
     L.lo = lo; L.hi = hi;
   }
   // (uma faixa de cada vez: ao passar para outra, a anterior volta ao normal na hora; dono, 2026-12-15)
-  function zwLensAt(lane, x, want) {
+  function zwLensAt(lane, x, want, span) {
     const L = zwLens; if (!L.n) return;
     if (want && L.cur !== lane) { if (L.cur && L.cur.isConnected) [...L.cur.querySelectorAll("i")].forEach(zwBase); L.cur = lane; L.pos = -1; L.k = 0; L.lo = 0; L.hi = -1; L.W = lane.clientWidth; L.w = L.W / L.n; L.R = Math.max(66, 8.4 * L.w); L.RW = Math.max(110, 14 * L.w); }
     if (!want && L.cur !== lane) return;
-    if (want) { L.mouse = Math.max(0, Math.min(L.W - 0.01, x)); if (L.pos < 0) L.pos = L.goal = L.mouse; }
+    if (want) {
+      L.i0 = span ? span[0] : 0; L.i1 = span ? span[1] : L.n - 1; L.x0 = L.i0 * L.w; L.x1 = (L.i1 + 1) * L.w;
+      L.mouse = Math.max(L.x0, Math.min(L.x1 - 0.01, x)); if (L.pos < 0) L.pos = L.goal = L.mouse;
+    }
     L.want = want;
     if (L.raf) return;
     let last = performance.now();
@@ -11597,8 +11602,9 @@
       };
       box.addEventListener("mousemove", (e) => {
         const bb = box.getBoundingClientRect();
-        // A lupa é só de Saved profile e After the update, e com câmeras escolhidas só abre em cima delas (dono, 2026-12-15)
-        if (opt.ref) { const on = !selSet || selSet.has(slots[kFlat(e.clientX)].serial); zwLens.onPaint = on ? () => hover(zwTip.x) : null; zwLensAt(box, e.clientX - bb.left, on); }
+        // A lupa é só de Saved profile e After the update; com câmeras escolhidas, só abre dentro do trecho delas (mesmo
+        // em cima de uma câmera do trecho que não é da mudança) e só mexe no que está dentro dele (dono, 2026-12-15)
+        if (opt.ref) { const kf = kFlat(e.clientX), on = !selNow || (kf >= selNow.a && kf <= selNow.b); zwLens.onPaint = on ? () => hover(zwTip.x) : null; zwLensAt(box, e.clientX - bb.left, on, selNow ? [selNow.a, selNow.b] : null); }
         if (e.buttons) return;
         if (e.clientX !== zwTip.x) { zwTip.dir = e.clientX > zwTip.x ? 1 : -1; zwTip.x = e.clientX; }
         hover(e.clientX);
@@ -11733,7 +11739,12 @@
     });
     wrap.appendChild(list);
     body.appendChild(wrap);
-    { const ls = body.querySelector(".zw-list"), sb = ls ? ls.offsetWidth - ls.clientWidth : 0; body.querySelectorAll(".zw-row.top, .zw-row.hint").forEach((x) => { x.style.paddingRight = sb ? sb + "px" : ""; }); }
+    // O lugar da barra de rolagem da lista fica sempre reservado (com ou sem barra), na lista e nas linhas de cima: a
+    // largura das faixas não muda quando uma mudança abre (gravação do dono, 2026-12-15)
+    { const ls = body.querySelector(".zw-list");
+      if (ls) { ls.style.paddingRight = ""; const pr = document.createElement("div"); pr.style.cssText = "position:absolute;visibility:hidden;overflow:scroll;width:60px;height:60px"; document.body.appendChild(pr); const sbw = pr.offsetWidth - pr.clientWidth; pr.remove();
+        const has = ls.offsetWidth - ls.clientWidth > 0; ls.style.paddingRight = has ? "" : sbw + "px";
+        body.querySelectorAll(".zw-row.top, .zw-row.hint").forEach((x) => { x.style.paddingRight = sbw ? sbw + "px" : ""; }); } }
     zwLensMeasure(body, N);
     list.scrollTop = keepTop;
     if (body.querySelector(".zw-cams")) body.querySelector(".zw-cams").scrollTop = keepDet;
@@ -11790,6 +11801,8 @@
           align: (r.kind === "same" || r.kind === "gone") && !!r.hasAlign,
         };
       });
+      // Por padrão todas as mudanças vêm ligadas (dono, 2026-12-15); o que a pessoa já decidiu antes das fotos fica
+      rigUpdChanges().forEach((c) => { if (!c.fixed && !c.cards) c.list.forEach((r) => { if (!prev[r.serial]) c.set(r, true); }); });
       const c = (k) => plan.rows.filter((r) => r.kind === k).length;
       log("Update profile: " + ["same", "moved", "replaces", "newplace", "gone"].map((k) => UPD_KIND[k][0].toLowerCase() + " " + c(k)).join(", "), "tech");
       rupd.step = 0; rupd.sel = null;  // (uma tela só)

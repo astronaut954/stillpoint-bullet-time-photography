@@ -3437,4 +3437,3 @@ button.list-pop-row:hover, .list-pop-row.on { background: rgba(var(--noct-primar
 
 /* S2 (dono, 2026-12-15): triângulo cheio, sem caixa, à esquerda do sinal */
 .zw-row.chg .zw-l .cv, .zw-change.open .zw-row.chg .zw-l .cv { border: 0; }
-.zw-list { scrollbar-gutter: stable; }

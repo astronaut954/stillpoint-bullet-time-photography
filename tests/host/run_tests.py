@@ -3930,8 +3930,12 @@ def scenario_rig_update(t, name, photos):
         cells = t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-lane')].map(l => l.querySelectorAll('i').length)")
         check(t, "... it opens on one screen: the saved profile, the profile after the update and the changes, each with its state and its line of the rig; Cancel / Replace / Save as new profile…",
               step() == 0 and [b[0] for b in foot()] == ["Cancel", "Replace “Test Rig”", "Save as new profile…"] and not t.js("() => !!document.querySelector('.rig-profile-menu')")
-              and c0 == [["add", "35", "Accepted"], ["copy", "35", "Not accepted"], ["gone", "2", "Not accepted"], ["align", "35", "Align later"], ["same", "25", "Nothing to do"]]
-              and caps() == ["27 cameras", "62 cameras"] and len(cells) == 7 and set(cells) == {62}, (c0, caps(), cells, foot()))
+              and c0 == [["add", "35", "Accepted"], ["copy", "35", "Accepted"], ["gone", "2", "Accepted"], ["align", "35", "Align later"], ["same", "25", "Nothing to do"]]
+              and caps() == ["27 cameras", "60 cameras"] and len(cells) == 7 and set(cells) == {62}, (c0, caps(), cells, foot()))
+        # (por padrão todas as mudanças vêm ligadas; dono, 2026-12-15. O resto do roteiro parte de copy e gone desligadas.)
+        swc("copy"); swc("gone")
+        check(t, "... every change comes accepted by default; turning two of them off leaves them 'Not accepted' and the two cameras not connected stay (62 cameras)",
+              st("copy") == "Not accepted" and st("gone") == "Not accepted" and caps()[1] == "62 cameras", (chg(), caps()))
         h0 = t.js("() => document.querySelector('.pu-sheet').getBoundingClientRect().height")
         swc("gone")
         g1 = [st("gone"), caps()[1]]
@@ -3975,7 +3979,7 @@ def scenario_rig_update(t, name, photos):
         q48 = cellxy("#rigUpdBody .zw-row.top .zw-lane.ref", 48)
         t.page.mouse.move(q48[0] - 3, q48[1]); time.sleep(0.1); t.page.mouse.move(q48[0], q48[1]); time.sleep(0.7); o48 = refw(48)
         t.page.mouse.move(5, 5); time.sleep(0.4)
-        check(t, "... with cameras chosen, the lens of Saved profile only opens over them (outside the stretch the line stays as it is)", abs(o10 - b10) < 0.3 and o48 > b48 * 1.3, (b10, o10, b48, o48))
+        check(t, "... with cameras chosen, the lens of Saved profile only opens over them (outside the stretch the line stays as it is)", abs(o10 - b10) < 0.3 and o48 > b48 * 1.1, (b10, o10, b48, o48))
         check(t, "... the box comes in slowly (not there at once) and stays on the side the mouse came from: going right it is on the left, going left on the right",
               bool(early) and early["op"] < 0.5 and tr["right"] <= p40[0] and bool(tl) and tl["left"] >= p40[0], (early, tr and [tr["left"], tr["right"]], tl and [tl["left"], tl["right"]], p40))
         # casa vazia: sem caixa e sem marca; a lupa nas duas faixas de cima; setas; clique tira o trecho (dono, 2026-12-15)
@@ -4062,10 +4066,10 @@ def scenario_rig_update(t, name, photos):
               d["current"] == "Test Rig" and not any(p["name"] == "Test Rig 2" for p in d["profiles"]) and shown and step() == 3, (d["current"], [p["name"] for p in d["profiles"]], shown, step()))
         t.undo(); time.sleep(0.4)
         check(t, "... the next ⌘Z goes back to the changes", step() == 0, step())
-        for _ in range(14): t.undo(); time.sleep(0.25)
+        for _ in range(18): t.undo(); time.sleep(0.25)
         back0 = [step(), st("gone"), st("add"), not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), t.js("() => document.getElementById('dialogOverlay').classList.contains('hidden')")]
         check(t, "... ⌘Z goes back, decision by decision, to the start of the update and no further (nothing from before the update comes back)",
-              back0 == [0, "Not accepted", "Accepted", True, True], back0)
+              back0 == [0, "Accepted", "Accepted", True, True], back0)
         t.redo(); time.sleep(0.4)
         check(t, "... ⌘⇧Z goes forward again (the first decision)", st("add") != "Accepted" or st("gone") != "Not accepted", chg())
         at = step()
@@ -4137,8 +4141,8 @@ def scenario_rig_update(t, name, photos):
         t.wait(lambda: t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), 10)
         time.sleep(3)
         d = api("list")
-        check(t, "... Replace saves 'Test Rig' itself with the cameras connected and, by suggestion, the two not connected kept",
-              d["current"] == "Test Rig" and next(p for p in d["profiles"] if p["name"] == "Test Rig")["cameras"] == 62 and len(d["profiles"]) == 1, [(p["name"], p["cameras"]) for p in d["profiles"]])
+        check(t, "... Replace saves 'Test Rig' itself with the cameras connected and, every change being on by default, without the two not connected",
+              d["current"] == "Test Rig" and next(p for p in d["profiles"] if p["name"] == "Test Rig")["cameras"] == 60 and len(d["profiles"]) == 1, [(p["name"], p["cameras"]) for p in d["profiles"]])
         t.undo(); time.sleep(3)
         d = api("list")
         check(t, "... ⌘Z brings 'Test Rig' back as it was (and opens the window at step 3)", next(p for p in d["profiles"] if p["name"] == "Test Rig")["cameras"] == 27 and step() == 0, [(p["name"], p["cameras"]) for p in d["profiles"]])
