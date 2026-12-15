@@ -3952,7 +3952,7 @@
       marks: L ? L.marks : !ga.liveOn && d.found ? d.marks : null,
       arrows: n && known ? { pan: Math.abs(n.pan) >= 1 ? n.pan : 0, tilt: Math.abs(n.tilt) >= 1 ? n.tilt : 0 } : {},
       lines: alLines(p.camera),
-      inst: alInst(p.camera),
+      inst: al.ref ? alInst(p.camera) : [{ k: "warn", cls: "info", text: "No marks yet", sub: "click the three marks in one photo, in the main window, to get the instructions" }],
       firing: !!al.firing || !!al.firingOne || !!csTest.capturing,
       flashN: ga.flashN || 0,
       tabs: list.map((q) => ({ camera: q.camera, order: q.order, state: gaTab(q.camera) })),
@@ -3996,7 +3996,9 @@
     alRender();
   }
   function gaOpen() {
-    if (!al.open || al.step !== 2 || !al.ref || typeof window.aimOpen !== "function") return;
+    // (abre também sem as marcas: a imagem ao vivo já serve para apontar a olho; as instruções vêm quando houver marcas.
+    // Pedido do dono, 2026-12-15)
+    if (!al.open || al.step !== 2 || typeof window.aimOpen !== "function") return;
     const first = gaList().find((p) => p.file && alBad(p.camera));
     Object.assign(ga, { open: true, want: true, okSince: 0, lost: false, none: false, cam: alBad(al.sel) || !first ? al.sel : first.camera });
     window.aimOpen();
@@ -4515,7 +4517,7 @@
       const d = al.data[sel.camera] || {};
       // O nome da câmera e o Guided aim na mesma linha; embaixo, a largura toda da foto para os instrumentos
       // (o botão ficava solto ao lado do texto: retorno do dono, 2026-11-24)
-      let html = '<div><div class="ma-head"><h4>Camera ' + alNum(sel) + " · " + alEsc(sel.camera) + '</h4><button type="button" class="btn btn-small btn-secondary" id="csAlignGuided"' + (al.ref && !al.busy && !al.check ? "" : ' disabled title="Click the three marks in one photo first"') + ">Guided aim</button></div>", sideHtml = "";
+      let html = '<div><div class="ma-head"><h4>Camera ' + alNum(sel) + " · " + alEsc(sel.camera) + '</h4><button type="button" class="btn btn-small btn-secondary" id="csAlignGuided"' + (!al.busy && !al.check ? "" : " disabled") + ">Guided aim</button></div>", sideHtml = "";
       if (al.busy) html += "";  // (a tela de espera cobre o passo: alWait)
       else if (al.check === sel.camera) {
         const others = al.photos.filter((q) => q.file && q.camera !== sel.camera).length;
@@ -11634,8 +11636,7 @@
       const box = el("div", "zw-change" + (open ? " open" : "")); box.dataset.c = c.id;
       const sign = el("span", "sg", c.sign), num = el("span", "n", String(n)); sign.style.color = num.style.color = c.color;
       const state = el("span", "st");
-      const chev = el("span", c.fixed ? "cv none" : "cv"); if (!c.fixed) chev.innerHTML = '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="' + (open ? "M1 3l4 4 4-4" : "M3 1l4 4-4 4") + '" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
-      const left = [chev, sign, num, el("span", "tx", c.text(n)), state];
+      const left = [sign, num, el("span", "tx", c.text(n)), state];
       if (c.cards) { state.textContent = rupd.alignNow ? "Align now" : "Align later"; state.classList.add(rupd.alignNow ? "on" : "mix"); }
       else if (!c.fixed) {
         const mixed = onN > 0 && onN < n;
@@ -11704,6 +11705,14 @@
         });
         det.appendChild(camsBox);
         box.appendChild(det);
+      }
+      // S4 (dono, 2026-12-15): abre e fecha por uma faixa no pé da mudança, que diz o que faz
+      if (!c.fixed) {
+        const foot = el("button", "zw-foot"); foot.type = "button"; foot.setAttribute("aria-expanded", open ? "true" : "false");
+        foot.innerHTML = '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="' + (open ? "M1 7l4-4 4 4" : "M1 3l4 4 4-4") + '" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+        foot.appendChild(el("span", "", (open ? "Hide the " : "Show the ") + (c.cards ? "options" : plural(n, "camera", "cameras"))));
+        foot.addEventListener("click", () => { rupd.openC = open ? "" : c.id; rupd.sel = null; rigUpdRender(); });
+        box.appendChild(foot);
       }
       list.appendChild(box);
     });

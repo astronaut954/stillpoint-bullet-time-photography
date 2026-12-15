@@ -3430,3 +3430,14 @@ button.list-pop-row:hover, .list-pop-row.on { background: rgba(var(--noct-primar
 .zw-selbar > span:first-child { color: var(--noct-primary); }
 .zw-lane i.dim, .zw-lg i.dim { background-image: linear-gradient(rgba(0, 0, 0, .68), rgba(0, 0, 0, .68)); }
 .zw-cams { padding-right: 14px; }
+
+/* (dono, 2026-12-15) a câmera sob o mouse nas faixas: contorno verde, do tamanho da casa (sem tirá-la do lugar: o
+   position: relative antigo arrancava a casa da faixa com a lupa, e a câmera parecia pulada) */
+.zw-lane i.hot { position: absolute; outline: 2px solid var(--noct-primary); outline-offset: 1px; z-index: 2; opacity: 1 !important; }
+
+/* S4: a faixa no pé de cada mudança abre e fecha (no lugar da seta da esquerda) */
+.zw-row.chg .zw-l { grid-template-columns: 18px 46px 1fr auto auto; }
+.zw-foot { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin: 0; padding: 5px 0; height: auto; border: 0; border-top: 1px solid var(--noct-border); border-radius: 0; background: transparent; color: var(--noct-text-muted); font: 700 10px var(--noct-font-mono); letter-spacing: .14em; text-transform: uppercase; cursor: pointer; }
+.zw-foot:hover { color: var(--noct-primary); }
+.zw-foot:focus-visible { outline: 2px solid var(--noct-primary); outline-offset: -2px; }
+.zw-change.open .zw-foot { border-top-color: var(--noct-primary); color: var(--noct-primary); background: rgba(80, 255, 80, .08); }

@@ -2745,8 +2745,18 @@ def scenario_guided_aim(t, name, photos):
         t.button("Fire")
         t.wait(lambda: t.js("() => document.querySelector('#csAlignStep2').classList.contains('on') && document.querySelectorAll('#csAlignMain .ma-item').length === 4"), 20)
         t.wait(lambda: t.js("() => { const p = document.querySelector('#csAlignMain .ma-row .al-zoom'); return !!p && p.style.backgroundImage.length > 10; }"), 15)
-        check(t, "guided aim: the button is under the big photo and waits for the three marks",
-              t.js("() => { const b = document.getElementById('csAlignGuided'); return !!b && b.textContent === 'Guided aim' && b.disabled && !!b.closest('.ma-under'); }"))
+        check(t, "guided aim: the button is under the big photo and is on even before the three marks",
+              t.js("() => { const b = document.getElementById('csAlignGuided'); return !!b && b.textContent === 'Guided aim' && !b.disabled && !!b.closest('.ma-under'); }"))
+        import urllib.request
+        t.js("() => document.getElementById('csAlignGuided').click()")
+        titles0 = lambda: json.loads(urllib.request.urlopen("http://127.0.0.1:%d/windows" % PORT).read().decode())
+        t.wait(lambda: "Stillpoint · Guided aim" in titles0(), 5)
+        aim0 = t.browser.new_page(viewport={"width": 1140, "height": 760})
+        aim0.goto("http://127.0.0.1:%d/w/%d/" % (PORT, titles0().index("Stillpoint · Guided aim")))
+        aim0.wait_for_selector("#gaName", timeout=10000)
+        nomarks = t.wait(lambda: "No marks yet" in aim0.evaluate("() => document.getElementById('gaInst').textContent") and aim0.evaluate("() => /^Camera /.test(document.getElementById('gaName').textContent)"), 8)
+        check(t, "guided aim: without the marks it opens on the camera, and says 'No marks yet' in place of the instructions", nomarks, aim0.evaluate("() => [document.getElementById('gaName').textContent, document.getElementById('gaInst').textContent]"))
+        aim0.close()
         order_dir = os.path.join(t.data, "Order photos")
         sess = sorted(d for d in os.listdir(order_dir) if not d.startswith("."))[-1]
         sel = t.js("() => document.querySelector('#csAlignMain .ma-item.sel').dataset.camera")
@@ -3974,8 +3984,19 @@ def scenario_rig_update(t, name, photos):
         w2 = wid(31)
         check(t, "... on Saved profile the mouse opens the lens of the Guided aim map on that line only (After the update stays), the far places stay, and it closes when the mouse leaves",
               len(w0) == 2 and w1[0] > w0[0] * 1.3 and abs(w1[1] - w0[1]) < 0.6 and all(abs(a - b) < 0.6 for a, b in zip(w0, far)) and all(abs(a - b) < 0.3 for a, b in zip(w0, w2)), (w0, w1, far, w2))
-        arrows = t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-change')].map(c => [c.dataset.c, !!c.querySelector('.cv svg'), c.classList.contains('open')])")
-        check(t, "... every change that opens has its arrow (the open one is 'add'); 'cameras unchanged' has none", [a[1] for a in arrows] == [True, True, True, True, False] and [a[0] for a in arrows if a[2]] == ["add"], arrows)
+        arrows = t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-change')].map(c => [c.dataset.c, (c.querySelector('.zw-foot') || {}).textContent || '', c.classList.contains('open')])")
+        check(t, "... every change that opens has a strip at its foot saying what it does ('Hide the 35 cameras' on the open one, 'Show the …' on the closed ones, 'options' for the alignment); 'cameras unchanged' has none",
+              arrows[0][1] == "Hide the 35 cameras" and all(a[1].startswith("Show the ") for a in arrows[1:4]) and arrows[3][1] == "Show the options" and arrows[4][1] == "" and [a[0] for a in arrows if a[2]] == ["add"], arrows)
+        t.js("() => document.querySelector('#rigUpdBody .zw-change[data-c=add] .zw-foot').click()"); time.sleep(0.4)
+        shut = t.js("() => [document.querySelector('#rigUpdBody .zw-change[data-c=add]').classList.contains('open'), document.querySelector('#rigUpdBody .zw-change[data-c=add] .zw-foot').textContent]")
+        t.js("() => document.querySelector('#rigUpdBody .zw-change[data-c=add] .zw-foot').click()"); time.sleep(0.4)
+        check(t, "... the strip closes the change and opens it again", shut == [False, "Show the 35 cameras"] and t.js("() => document.querySelector('#rigUpdBody .zw-change[data-c=add]').classList.contains('open')"), shut)
+        psh = cellxy("#rigUpdBody .zw-row.top .zw-lane.ref", 12)
+        t.page.mouse.move(psh[0] - 8, psh[1]); time.sleep(0.1); t.page.mouse.move(psh[0], psh[1]); time.sleep(0.7)
+        hotst = t.js("() => { const h = document.querySelector('#rigUpdBody .zw-row.top .zw-lane.ref i.hot'); if (!h) return null; const cs = getComputedStyle(h), b = h.getBoundingClientRect(), l = h.parentElement.getBoundingClientRect(); return [cs.position, cs.outlineColor, b.left >= l.left - 1 && b.right <= l.right + 1 && b.width > 2, Math.abs((b.left + b.right) / 2 - %f) < b.width]; }" % psh[0])
+        t.page.mouse.move(5, 5); time.sleep(0.3)
+        check(t, "... the camera under the mouse keeps its place in the line under the lens (not pulled out of it) and its outline is the green of the theme, not white",
+              bool(hotst) and hotst[0] == "absolute" and hotst[1] != "rgb(255, 255, 255)" and hotst[2] and hotst[3], hotst)
         cnt = lambda: t.js("() => [(document.querySelector('#rigUpdBody .zw-selbar .nm') || {}).textContent || '', document.querySelectorAll('#rigUpdBody .zw-cam').length]")
         pc = cellxy("#rigUpdBody .zw-change[data-c=add] .zw-lane", 40)
         t.page.mouse.click(pc[0], pc[1]); time.sleep(0.5); single = cnt()
