@@ -4709,7 +4709,8 @@ namespace
                         for (const auto& [key, v] : saved->second.settings)
                         {
                             const auto cur = now->second.settings.find(key);
-                            if (cur != now->second.settings.end() && cur->second.value != v.value)
+                            // (valor diferente com o mesmo texto na tela não é mudança que a pessoa consiga ver: fica de fora)
+                            if (cur != now->second.settings.end() && cur->second.value != v.value && cur->second.label != v.label)
                                 diff += (diff.empty() ? "" : ";;") + key + "::" + v.label + "::" + cur->second.label + "::" + std::to_string(v.value);
                         }
                     rows += (rows.size() > 1 ? "," : "") + Json("row").Add("serial", r.serial).Add("name", r.name).Add("model", r.model).Add("kind", r.kind)

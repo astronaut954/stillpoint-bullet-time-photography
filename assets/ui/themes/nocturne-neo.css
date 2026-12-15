@@ -3360,3 +3360,19 @@ button.list-pop-row:hover, .list-pop-row.on { background: rgba(var(--noct-primar
 .zw-card span { display: block; margin-top: 4px; color: var(--noct-text-muted); font: 13px/1.4 var(--noct-font-sans); letter-spacing: 0; text-transform: none; }
 .zw-card.on { border-color: var(--noct-primary); background: rgba(var(--noct-primary-rgb, 80, 255, 80), .07); }
 .zw-card.on b { color: var(--noct-primary); }
+
+/* A caixa de uma câmera das faixas do Update profile (dono, 2026-12-15) */
+.zw-tip { position: fixed; z-index: 96; visibility: hidden; opacity: 0; pointer-events: none; width: max-content; max-width: 340px; box-sizing: border-box; padding: 12px 14px;
+  background: var(--noct-surface); border: 1px solid var(--noct-border-strong); box-shadow: 0 12px 32px rgba(0, 0, 0, .6); font: 12px/1.6 var(--noct-font-mono); color: var(--noct-text-muted); }
+.zw-tip-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding-bottom: 7px; margin-bottom: 7px; border-bottom: 1px solid var(--noct-border); }
+.zw-tip-head b { font: 700 13px var(--noct-font-mono); color: var(--noct-text); }
+.zw-tip-head span { font: 700 10px var(--noct-font-mono); letter-spacing: .12em; text-transform: uppercase; }
+.zw-tip-item { display: grid; grid-template-columns: 14px 1fr; gap: 8px; margin-top: 5px; color: var(--noct-text); }
+.zw-tip-item i { font: 700 13px var(--noct-font-mono); font-style: normal; text-align: center; }
+.zw-tip-item.none { display: block; color: var(--noct-text-muted); }
+.zw-tip-set { display: grid; grid-template-columns: auto auto auto auto; justify-content: start; column-gap: 10px; row-gap: 1px; margin: 5px 0 0 22px; }
+.zw-tip-set .k { color: var(--noct-text-dim); }
+.zw-tip-set .ar { color: var(--noct-text-dim); }
+.zw-tip-set .was, .zw-tip-set b { font-weight: 500; color: var(--noct-pending); }
+.zw-tip-set .out { color: var(--noct-text-dim); text-decoration: line-through; }
+.zw-tip-key { margin: 4px 0 0 22px; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--noct-text-dim); }

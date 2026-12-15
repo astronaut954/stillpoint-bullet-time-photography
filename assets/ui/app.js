@@ -11321,7 +11321,7 @@
     rigUpdPlan();  // (passo 1 já mostra os grupos: a comparação com o perfil é feita ao abrir)
   }
   function rigUpdClose(saved) {
-    rupd.open = false; $("rigUpdOverlay").classList.add("hidden");
+    rupd.open = false; $("rigUpdOverlay").classList.add("hidden"); zwTipHide();
     const ask = rupd.deferAsk; rupd.deferAsk = null;
     if (ask && !saved) setTimeout(() => { if (!rupd.open) rigAsk(ask); }, 200);
   }
@@ -11358,7 +11358,30 @@
   // as duas de cima, só com as câmeras dela. Abrir uma mudança mostra as câmeras; arrastar na faixa seleciona um
   // trecho. As escolhas continuam por câmera (rupd.choice), como o programa já gravava.
   const UPD_KEY_NAMES = { iso: "ISO", tv: "Shutter", av: "Aperture", wb: "White balance", kelvin: "Color temp.", expcomp: "Exp. comp.", metering: "Metering", aspect: "Aspect ratio", quality: "Format", style: "Picture style", shiftab: "WB shift A/B", shiftgm: "WB shift G/M", drive: "Drive", afmode: "AF mode" };
-  function rigUpdDiffOf(r) { return r.diff ? r.diff.split(";;").map((x) => { const [k, a, b, v] = x.split("::"); return { key: k, name: UPD_KEY_NAMES[k] || k, before: a, after: b, value: v }; }) : []; }
+  function rigUpdDiffOf(r) { 
+    const bare = (name, v) => { const p = String(v || ""); return p.toLowerCase().indexOf(name.toLowerCase() + " ") === 0 ? p.slice(name.length + 1) : p; };  // ("ISO 1600" → "1600": o nome já está na frente)
+    return r.diff ? r.diff.split(";;").map((x) => { const [k, a, b, v] = x.split("::"), name = UPD_KEY_NAMES[k] || k; return { key: k, name, before: bare(name, a), after: bare(name, b), value: v }; }) : [];
+  }
+  // A caixa de uma câmera das faixas: aparece devagar, some na hora ao trocar de câmera, e fica do lado de onde o mouse
+  // veio (indo para a direita, à esquerda; indo para a esquerda, à direita), a não ser sem espaço (dono, 2026-12-15)
+  const zwTip = { box: null, k: -1, lane: null, x: 0, dir: 1 };
+  function zwTipHide() { if (zwTip.box) { zwTip.box.style.transition = "none"; zwTip.box.style.opacity = "0"; zwTip.box.style.visibility = "hidden"; } zwTip.k = -1; zwTip.lane = null; }
+  function zwTipShow(node, cell, lane) {
+    if (!zwTip.box) { zwTip.box = el("div", "zw-tip"); document.body.appendChild(zwTip.box); }
+    const b = zwTip.box;
+    b.style.transition = "none"; b.style.opacity = "0"; b.style.visibility = "visible";
+    b.innerHTML = ""; b.appendChild(node);
+    const c = cell.getBoundingClientRect(), l = lane.getBoundingClientRect(), W = window.innerWidth, bar = document.getElementById("log");
+    const H = Math.min(window.innerHeight, bar && bar.getClientRects().length && bar.getBoundingClientRect().top > 200 ? bar.getBoundingClientRect().top : window.innerHeight);
+    const w = b.offsetWidth, h = b.offsetHeight, gap = 14;
+    let x = zwTip.dir >= 0 ? c.left - gap - w : c.right + gap;
+    if (x < 8) x = c.right + gap; else if (x + w > W - 8) x = c.left - gap - w;
+    x = Math.max(8, Math.min(W - w - 8, x));
+    let y = l.bottom + 10; if (y + h > H - 8) y = l.top - 10 - h;
+    b.style.left = x + "px"; b.style.top = Math.max(8, y) + "px";
+    void b.offsetWidth;
+    b.style.transition = "opacity .45s ease .15s"; b.style.opacity = "1";
+  }
   function rigUpdSlots() {
     const rows = rupd.plan.rows, conn = rows.filter((r) => r.kind !== "gone");
     const key = (r) => (r.kind !== "gone" ? r.pos : conn.filter((c) => c.was && c.was < r.was).reduce((m, c) => Math.max(m, c.pos), 0) + 0.5 + r.was / 100000);
@@ -11396,6 +11419,7 @@
     [0, 1, 2, 3].forEach((i) => $("rigUpdStep" + i).classList.toggle("on", i === rupd.step));
     $("rigUpdStep0").parentElement.style.display = "none";  // (uma tela só: sem a fila de passos)
     const body = $("rigUpdBody");
+    zwTipHide();
     const keepTop = body.querySelector(".zw-list") ? body.querySelector(".zw-list").scrollTop : 0;
     const keepDet = body.querySelector(".zw-cams") ? body.querySelector(".zw-cams").scrollTop : 0;
     body.innerHTML = "";
@@ -11412,16 +11436,29 @@
     const change = (label, fn) => { const before = rigUpdSnap(); fn(); rigUpdRender(); rigUpdRecord("Update profile: " + label, before, rigUpdSnap()); };
     const numOf = (r) => rigUpdNum(r.pos || r.was);
     // Tudo o que muda numa câmera (a caixa de explicação ao apontar)
+    // Tudo o que muda numa câmera, para a caixa das faixas: o número e o nome em cima; depois, uma linha por mudança,
+    // com o sinal dela, o que acontece e, nos ajustes, uma tabela "ajuste · no perfil → na câmera" (dono, 2026-12-15)
     const about = (r) => {
-      const lines = [numOf(r) + " · " + r.name + (r.kind === "gone" ? " · not connected" : !r.was ? " · new" : "")];
+      const f = document.createDocumentFragment();
+      const head = el("div", "zw-tip-head"); head.appendChild(el("b", "", numOf(r) + " · " + r.name));
+      const tag = r.kind === "gone" ? ["not connected", "var(--noct-danger)"] : !r.was ? ["new", "var(--noct-pending)"] : null;
+      if (tag) { const t = el("span", "", tag[0]); t.style.color = tag[1]; head.appendChild(t); }
+      f.appendChild(head);
+      let any = false;
+      const item = (c, title) => { any = true; const d = el("div", "zw-tip-item"), sg = el("i", "", c.sign); sg.style.color = c.color; d.append(sg, el("span", "", title)); f.appendChild(d); return d; };
       changes.forEach((c) => {
         if (c.fixed || !c.list.includes(r)) return;
-        if (c.id === "align") lines.push("! no alignment" + (rupd.alignNow ? ": align right after saving" : " yet"));
-        else if (c.diff) lines.push(c.sign + " " + (c.on(r) ? "saves what the camera has: " : "keeps what the profile has: ") + rigUpdDiffOf(r).map((d) => d.name + " " + d.before + " → " + d.after).join(" · "));
-        else lines.push(c.sign + " " + c.what(r));
+        if (c.id === "align") item(c, rupd.alignNow ? "No alignment: align right after saving." : "No alignment yet.");
+        else if (c.diff) {
+          item(c, c.on(r) ? "The profile takes the settings of the camera:" : "The profile keeps its settings and puts them back on the camera:");
+          const tb = el("div", "zw-tip-set");
+          rigUpdDiffOf(r).forEach((d) => { const now = el("b", "", d.after), was = el("span", "was", d.before); (c.on(r) ? was : now).classList.add("out"); tb.append(el("span", "k", d.name), was, el("span", "ar", "→"), now); });
+          f.appendChild(tb);
+          f.appendChild(el("div", "zw-tip-key", "in the profile → on the camera"));
+        } else item(c, c.what(r));
       });
-      if (lines.length === 1) lines.push("= nothing changes");
-      return lines.join("\n");
+      if (!any) f.appendChild(el("div", "zw-tip-item none", "Nothing changes on this camera."));
+      return f;
     };
     // Uma faixa: uma casa por câmera do rig, na ordem; colorOf(r) devolve a cor ou "" (casa vazia)
     const lane = (colorOf, h, opt) => {
@@ -11432,11 +11469,24 @@
         if (c) cell.style.background = c;
         if (c === G) cell.classList.add("g");
         cell.style.height = h + "px";
-        cell.dataset.itip = about(r);
         box.appendChild(cell);
       });
-      box.addEventListener("mouseover", (e) => { const k = e.target.dataset && e.target.dataset.k; body.querySelectorAll(".zw-lane i.hot").forEach((x) => x.classList.remove("hot")); if (k) body.querySelectorAll('.zw-lane i[data-k="' + k + '"]').forEach((x) => x.classList.add("hot")); });
-      box.addEventListener("mouseleave", () => body.querySelectorAll(".zw-lane i.hot").forEach((x) => x.classList.remove("hot")));
+      // A câmera apontada fica marcada nas duas faixas de cima e na faixa em que o mouse está, não em todas (dono,
+      // 2026-12-15); a caixa dela aparece do lado de onde o mouse veio
+      if (opt.ref) box.classList.add("ref");
+      const unhot = () => body.querySelectorAll(".zw-lane i.hot").forEach((x) => x.classList.remove("hot"));
+      box.addEventListener("mousemove", (e) => {
+        if (e.buttons) return;
+        const bb = box.getBoundingClientRect(), k = Math.max(0, Math.min(N - 1, Math.floor((e.clientX - bb.left) / bb.width * N)));
+        if (e.clientX !== zwTip.x) { zwTip.dir = e.clientX > zwTip.x ? 1 : -1; zwTip.x = e.clientX; }
+        if (k === zwTip.k && zwTip.lane === box) return;
+        zwTip.k = k; zwTip.lane = box;
+        unhot();
+        body.querySelectorAll('.zw-lane.ref i[data-k="' + k + '"]').forEach((x) => x.classList.add("hot"));
+        const cell = box.querySelector('i[data-k="' + k + '"]'); if (cell) { cell.classList.add("hot"); zwTipShow(about(slots[k]), cell, box); }
+      });
+      box.addEventListener("mouseleave", () => { unhot(); zwTipHide(); });
+      box.addEventListener("pointerdown", () => zwTipHide());
       if (opt.change) {
         // arrastar = selecionar um trecho; clique simples numa câmera da mudança = trocar a escolha dela
         const c = opt.change;
@@ -11467,11 +11517,11 @@
     // ---- as duas faixas de cima
     const inAfter = rows.filter((r) => ch(r).in).length, saved = rows.filter((r) => r.was).length;
     const headL = (cap, n) => { const d = el("div", "zw-cap"); d.append(el("span", "", cap), el("b", "", plural(n, "camera", "cameras"))); return d; };
-    wrap.appendChild(rowOf(headL("Saved profile", saved), lane((r) => (r.was ? G : ""), 16), "top"));
+    wrap.appendChild(rowOf(headL("Saved profile", saved), lane((r) => (r.was ? G : ""), 16, { ref: true }), "top"));
     const afterColor = (r) => (!ch(r).in ? "" : r.kind === "gone" ? R : !r.was ? A : (byId.set && byId.set.list.includes(r) && byId.set.on(r)) || (byId.moved && byId.moved.list.includes(r)) ? A : G);
     const ticks = el("div", "zw-ticks");
     [...new Set([1, 50, 100, 150, 200, 250, 300, saved, N].filter((n) => n >= 1 && n <= N))].sort((a, b) => a - b).filter((n, i, arr) => i === 0 || (n - arr[i - 1]) / N > 0.045).forEach((n) => { const t = el("span", "", String(n).padStart(3, "0")); t.style.left = ((n - 0.5) / N * 100) + "%"; ticks.appendChild(t); });
-    wrap.appendChild(rowOf(headL("After the update", inAfter), [lane(afterColor, 16), ticks], "top"));
+    wrap.appendChild(rowOf(headL("After the update", inAfter), [lane(afterColor, 16, { ref: true }), ticks], "top"));
     // ---- a linha de cima da lista: quantas mudanças, e as posições pelas fotos
     const hl = el("div", "zw-hint"); hl.appendChild(el("span", "", plural(changes.filter((c) => !c.fixed).length, "change", "changes") + " · turn off what you do not want"));
     const photo = el("button", "zw-photo", rupd.byPhoto ? "Find the places by photo again…" : "Find the places by photo…"); photo.type = "button";

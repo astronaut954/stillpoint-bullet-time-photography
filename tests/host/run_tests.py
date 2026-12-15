@@ -3942,10 +3942,20 @@ def scenario_rig_update(t, name, photos):
         t.js("() => document.querySelector('#rigUpdBody .zw-cam .zw-sw').click()"); time.sleep(0.3)
         one = st("add")
         check(t, "... the switch of one camera changes only that camera", bool(mm) and one == "%d accepted · %d not" % (int(mm.group(1)) + 1, int(mm.group(2)) - 1), (mixed, one))
-        lane0 = t.js("() => { const c = document.querySelector('#rigUpdBody .zw-row.top .zw-lane i:nth-child(40)').getBoundingClientRect(); return [c.left + c.width / 2, c.top + c.height / 2]; }")
-        t.page.mouse.move(lane0[0], lane0[1]); time.sleep(0.5)
-        tipc = t.js("() => { const b = document.querySelector('.itip:not(.hidden)'); if (!b) return null; const r = b.getBoundingClientRect(); return [b.textContent.slice(0, 60), r.bottom <= innerHeight && r.right <= innerWidth, document.querySelectorAll('#rigUpdBody .zw-lane i.hot').length]; }")
-        check(t, "... pointing at a camera says everything that changes on it and marks it on every line", bool(tipc) and "· new" in tipc[0] and tipc[1] and tipc[2] >= 5, tipc)
+        # A caixa de uma câmera (dono, 2026-12-15): marca a câmera nas duas faixas de cima e na faixa do mouse, aparece
+        # devagar, e fica do lado de onde o mouse veio
+        cellxy = lambda sel, n: t.js("(a) => { const c = document.querySelector(a[0] + ' i:nth-child(' + a[1] + ')').getBoundingClientRect(); return [c.left + c.width / 2, c.top + c.height / 2]; }", [sel, n])
+        tipst = lambda: t.js("() => { const b = document.querySelector('.zw-tip'); if (!b) return null; const r = b.getBoundingClientRect(); return { text: b.textContent, op: +getComputedStyle(b).opacity, left: r.left, right: r.right, inside: r.bottom <= innerHeight && r.right <= innerWidth && r.left >= 0, hot: document.querySelectorAll('#rigUpdBody .zw-lane i.hot').length }; }")
+        lane_gone = "#rigUpdBody .zw-change[data-c=add] .zw-two .zw-lane"
+        p38, p40 = cellxy(lane_gone, 38), cellxy(lane_gone, 40)
+        t.page.mouse.move(p38[0], p38[1]); time.sleep(0.2); t.page.mouse.move(p40[0], p40[1]); time.sleep(0.05)
+        early = tipst(); time.sleep(0.9); tr = tipst()
+        p42 = cellxy(lane_gone, 42)
+        t.page.mouse.move(p42[0], p42[1]); time.sleep(0.2); t.page.mouse.move(p40[0], p40[1]); time.sleep(0.9); tl = tipst()
+        check(t, "... pointing at a camera marks it on the two lines at the top and on the line under the mouse only, and its box says what changes on it, inside the window",
+              bool(tr) and tr["hot"] == 3 and "new" in tr["text"] and tr["inside"] and tr["op"] > 0.95, tr)
+        check(t, "... the box comes in slowly (not there at once) and stays on the side the mouse came from: going right it is on the left, going left on the right",
+              bool(early) and early["op"] < 0.5 and tr["right"] <= p40[0] and bool(tl) and tl["left"] >= p40[0], (early, tr and [tr["left"], tr["right"]], tl and [tl["left"], tl["right"]], p40))
         t.page.mouse.move(5, 5)
         openc("align")
         cards = t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-card')].map(c => [c.querySelector('b').textContent, c.classList.contains('on')])")
