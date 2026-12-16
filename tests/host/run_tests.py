@@ -2051,8 +2051,8 @@ def scenario_align_cameras(t, name, photos):
         check(t, "align, step 3: with the mouse over it the play bar lights up", t.js("() => getComputedStyle(document.getElementById('alignPlayBar')).opacity") == "1" and t.js("() => document.querySelector('#csAlignMain .align-stage').classList.contains('play-near')"))
         check(t, "align: step 3 is the Align photos editor on the four photos (big photo, tools, Move/Size/Rotate, thumbnails), opening with the values from the stick",
               d3["on"] and d3["thumbs"] == 4 and d3["where"].startswith("Camera 01 of 04") and len(d3["fields"]) == 4 and d3["tools"] and "Adjust any photo by hand and play the sequence" in d3["sub"], d3)
-        check(t, "align: step 3 has no Flip (the camera alignment does not keep it), the Aspect ratio of the new sessions, 'Play the sequence' and 'Back to the stick values' (off: nothing adjusted)",
-              not d3["flip"] and d3["ratio"] and d3["play"].startswith("Play the sequence") and d3["back"] and d3["note"] == "Values from the stick · 0 photos adjusted by hand", d3)
+        check(t, "align: step 3 has Flip (kept with the alignment of each camera), the Aspect ratio of the new sessions, 'Play the sequence' and 'Back to the stick values' (off: nothing adjusted)",
+              d3["flip"] and d3["ratio"] and d3["play"].startswith("Play the sequence") and d3["back"] and d3["note"] == "Values from the stick · 0 photos adjusted by hand", d3)
         check(t, "align: step 3 has the play controls over the big photo, at the top right (‹ ▶ › Speed, Reverse loop), and the top row keeps only the camera, Keeps and Back to the stick values",
               d3["bar"][0] and 0 <= d3["bar"][1] <= 14 and 0 <= d3["bar"][2] <= 14 and d3["bar"][3] and "Play" not in d3["topRow"] and "Speed" not in d3["topRow"] and "Back to the stick values" in d3["topRow"], (d3["bar"], d3["topRow"]))
         keeps = t.js("() => { const e = document.getElementById('alignKeeps'); return e ? [e.className, e.textContent] : null; }")
@@ -2252,10 +2252,17 @@ def scenario_align_cameras(t, name, photos):
         t.page.keyboard.press("Control+Shift+z"); time.sleep(1.0)
         r4 = rig_state(t)
         check(t, "align, step 3: Ctrl+Z and Ctrl+Shift+Z undo and redo the ratio", r3["seg"] == "As shot- 3:2 4:3 16:9* 1:1" and r4["seg"] == r2["seg"], (r3["seg"], r4["seg"]))
+        # Flip também no Align cameras: fica no alinhamento da câmera (decisão do dono, 2026-12-16)
+        fl0 = t.js("() => { const r = document.querySelector('#csAlign .flip-row'); return r ? [...r.querySelectorAll('.flip-btn')].map(b => [b.title, b.classList.contains('on')]).concat([[r.querySelector('.flip-all').title]]) : null; }")
+        t.js("() => document.querySelector('#csAlign .flip-btn[data-flip=h]').click()"); time.sleep(0.6)
+        fl1 = t.js("() => [[...document.querySelectorAll('#csAlign .flip-btn')].map(b => b.classList.contains('on')), document.querySelector('#csAlign .align-where').textContent, [...document.querySelectorAll('#csAlign .align-layer img')].some(l => /scale\\(-1, 1\\)/.test(l.style.transform))]")
+        check(t, "align, step 3: Flip is here too (of the camera, with 'Apply to all' for every camera); turning it on mirrors the photo of this camera",
+              bool(fl0) and fl0[0] == ["Flip the photos of this camera left to right", False] and fl0[2] == ["Give every camera the flip of this one"] and fl1[0] == [True, False] and fl1[2], (fl0, fl1))
         t.button("Save alignment")
         time.sleep(0.6)
         rig = json.load(open(os.path.join(t.project, "stillpoint-rig.json")))
         al = rig.get("alignment") or {}
+        check(t, "align: the flip is saved with the alignment of that camera only", sorted(c.get("flip", 0) for c in al.get("cameras", [])) == [0, 0, 0, 1], [(c.get("camera"), c.get("flip", 0)) for c in al.get("cameras", [])])
         check(t, "align: the ratio of the new sessions is saved with the alignment", al.get("ratio") == "3:2" and al.get("orient", "") == "", (al.get("ratio"), al.get("orient")))
         byo = sorted(al.get("cameras", []), key=lambda c: c.get("order", 0))
         check(t, "align: the photo adjusted by hand is saved with its new rotation; the others keep the values from the stick",
@@ -2353,6 +2360,8 @@ def scenario_align_cameras(t, name, photos):
         t.js("() => [...document.querySelectorAll('#exportSettings .segmented:not(.orient-seg) button')].find(x => x.textContent.trim() === '16:9').click()")
         ok = t.wait(lambda: len(parse(saved())) == 4, 15)
         check(t, "export: a session shot with aligned cameras gets the alignment of the rig by itself (one entry per photo)", ok, saved())
+        flips = sorted((x.rsplit(":", 1)[1].split(",") + ["0"] * 6)[5] for x in saved().split(";") if ":" in x)
+        check(t, "export: ... and the photo of the camera flipped in the alignment comes flipped (the other three do not)", flips == ["0", "0", "0", "1"], saved())
         # O que foi ajustado na mão no passo 3 chega igual ao Export: mesma posição em relação ao tamanho, mesmo giro,
         # e a mesma relação de tamanho com a câmera 02 (o tamanho comum muda com a proporção escolhida)
         ex = parse(saved()); x1, x2 = ex.get(files[0]) or [0, 0, 1, 0], ex.get(files[1]) or [0, 0, 1, 0]
@@ -3422,10 +3431,10 @@ def scenario_align_entry(t, name, photos):
         errors_before = len(t.errors)
         t.wait(lambda: t.js("() => !document.getElementById('alignBtn').disabled"), 20)
         b = t.js("() => { const a = document.getElementById('alignBtn'), o = document.getElementById('orderBtn'); return [a.getAttribute('aria-label'), a.parentNode === o.parentNode, a.previousElementSibling === o]; }")
-        check(t, "align entry: 'Align cameras' sits in the Cameras panel of the main window, after 'Reorder by photo'", b == ["Align cameras", True, True], b)
+        check(t, "align entry: 'Align cameras' sits in the Cameras panel of the main window, after 'Reorder cameras'", b == ["Align cameras", True, True], b)
         ic = t.js("() => ['camSettingsBtn', 'orderBtn', 'alignBtn'].map((id) => { const e = document.getElementById(id), r = e.getBoundingClientRect(); return [e.getAttribute('aria-label'), e.textContent.trim(), !!e.querySelector('svg'), Math.round(r.width), Math.round(r.height), e.title.split(':')[0]]; })")
         check(t, "cameras panel: the three buttons are icons of the same size, with the name in the tooltip and for screen readers",
-              ic == [["Camera settings", "", True, 34, 34, "Camera settings"], ["Reorder by photo", "", True, 34, 34, "Reorder by photo"], ["Align cameras", "", True, 34, 34, "Align cameras"]], ic)
+              ic == [["Camera settings", "", True, 34, 34, "Camera settings"], ["Reorder cameras", "", True, 34, 34, "Reorder cameras"], ["Align cameras", "", True, 34, 34, "Align cameras"]], ic)
         # Download wait saiu do painel Bullet time: está em Settings › Advanced (e continua valendo para o disparo)
         dw = t.js("() => { const d = document.getElementById('downloadWait'); return { pane: d.closest('.settings-pane') ? d.closest('.settings-pane').dataset.pane : '', shoot: !!d.closest('.shoot-panel'), fields: [...document.querySelectorAll('.shoot-panel > .fields .field > span:first-child')].map((x) => x.textContent), label: d.closest('.settings-row').querySelector('.export-label').textContent }; }")
         check(t, "settings: 'Download wait' is in Settings › Shooting, and the Bullet time panel keeps Countdown and Sessions", dw == {"pane": "shooting", "shoot": False, "fields": ["Countdown", "Sessions"], "label": "Download wait"}, dw)
@@ -3895,14 +3904,14 @@ def scenario_work_progress(t, name, photos):
         plain = [m for m in mixed if "tech" not in m[0]]
         check(t, "... the mixed ratios warnings make one line in the Activity; each session is in the technical details",
               len(plain) <= 1 and all(("session" in m[1]) for m in mixed), mixed)
-        # Reorder by photo: Cancel enquanto recebe as fotos para as câmeras (retorno do dono, 2026-12-03)
+        # Reorder cameras: Cancel enquanto recebe as fotos para as câmeras (retorno do dono, 2026-12-03)
         t.dismiss()
         t.js("() => document.getElementById('orderBtn').click()")
         t.wait(lambda: "photos" in (t.js("() => document.getElementById('status').textContent") or "").lower(), 20)
         t.wait(lambda: "receiving" in (t.js("() => document.querySelector('#orderOverlay') ? document.querySelector('#orderOverlay').innerText : ''") or "").lower(), 8)
         t.js("() => document.getElementById('orderCancel').click()")
         stopped = t.wait(lambda: "photos" not in (t.js("() => document.getElementById('status').textContent") or "").lower(), 4)
-        check(t, "... Cancel in Reorder by photo stops the cameras, also while the photos are being received", stopped, t.js("() => document.getElementById('status').textContent"))
+        check(t, "... Cancel in Reorder cameras stops the cameras, also while the photos are being received", stopped, t.js("() => document.getElementById('status').textContent"))
         # (o Activity não chama isso de bullet time cancelado nem parado; bug do dono, 2026-12-11)
         time.sleep(4)
         bt = t.js("() => [...document.querySelectorAll('#logList li')].map(li => li.textContent).filter(x => /Bullet time (cancelled|stopped)|session stopped/.test(x))")
@@ -4184,7 +4193,7 @@ def scenario_rig_update(t, name, photos):
         t.undo(); time.sleep(0.4)
         check(t, "... Cancel (or Esc) in the middle, then ⌘Z: the window opens again where it was", closed and step() == at and not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), (closed, step(), at))
         t.page.keyboard.press("Escape"); time.sleep(0.3); t.dialog_click("Leave"); time.sleep(0.3)
-        # Find by photo: o Reorder by photo, e depois o passo 2; Overwrite grava por cima do perfil em uso
+        # Find by photo: o Reorder cameras, e depois o passo 2; Overwrite grava por cima do perfil em uso
         t.dismiss()
         t.page.click("#rigProfileBtn"); time.sleep(0.5)
         t.js("() => document.querySelector('.rig-prof-upd .rig-prof-act').click()"); time.sleep(0.3)
@@ -4249,7 +4258,7 @@ def scenario_rig_update(t, name, photos):
         t.undo(); time.sleep(0.8)
         check(t, "... 'Reset cameras order' lights up once the order changed, puts the photos back in the order the window opened with, and ⌘Z brings the change back",
               rs0 is False and rs1 == [n0, True] and names() == n1, (rs0, rs1, names()))
-        check(t, "... Reorder by photo: Move to takes the chosen photo to the position typed (R1), and its border blinks", n1[4] == n0[0] and n1[0] == n0[1] and flashed == 1, (n0, n1, flashed))
+        check(t, "... Reorder cameras: Move to takes the chosen photo to the position typed (R1), and its border blinks", n1[4] == n0[0] and n1[0] == n0[1] and flashed == 1, (n0, n1, flashed))
         t.js("() => document.activeElement.blur()"); t.undo(); time.sleep(0.8)
         bar = t.js("() => [...document.querySelectorAll('#orderGallery .order-ctrls button')].map(b => b.title)")
         t.js("() => document.querySelectorAll('#orderGallery .order-ctrls button')[1].click()"); time.sleep(0.4)
@@ -4258,9 +4267,9 @@ def scenario_rig_update(t, name, photos):
         stopped = t.js("() => document.querySelectorAll('#orderGallery .order-ctrls button')[1].title")
         check(t, "... playing, a click on a photo stops the play", playing == "Pause" and stopped == "Play the sequence", (playing, stopped))
         t.js("() => document.activeElement.blur()"); t.undo(); time.sleep(0.5)
-        check(t, "... in Reorder by photo, ⌘Z undoes only its own steps (nothing from outside the window)",
+        check(t, "... in Reorder cameras, ⌘Z undoes only its own steps (nothing from outside the window)",
               not t.js("() => document.getElementById('orderOverlay').classList.contains('hidden')") and t.js("() => document.getElementById('dialogOverlay').classList.contains('hidden')"))
-        check(t, "... Reorder by photo has the play bar over the large photo (‹ ▶ › Speed − +)", bar[:5] == ["Previous photo", "Play the sequence", "Next photo", "Slower", "Faster"] and len(bar) == 7, bar)
+        check(t, "... Reorder cameras has the play bar over the large photo (‹ ▶ › Speed − +)", bar[:5] == ["Previous photo", "Play the sequence", "Next photo", "Slower", "Faster"] and len(bar) == 7, bar)
         flow = t.js("() => [!document.getElementById('orderSteps').classList.contains('hidden'), document.getElementById('orderCancel').classList.contains('hidden') ? '' : 'Cancel 2', document.getElementById('orderSave').textContent]")
         flow2 = t.js("() => { const o = document.getElementById('orderOverlay'), s = o.querySelector('.sheet').getBoundingClientRect(); return [o.querySelector('h3').textContent, [...o.querySelectorAll('#orderSteps .cs-step')].map(b => [b.textContent, b.classList.contains('on')]), o.querySelectorAll('#orderTop .zw-lane').length, Math.abs(s.width - Math.min(1100, innerWidth * 0.92)) < 2 && Math.abs((s.top + s.bottom) / 2 - innerHeight / 2) < 2]; }")
         check(t, "... the photos are step 1 of the same window: same title and size, the steps at the top right (1 on), the line of the rig on top, and the buttons say where they go", flow == [True, "", "Changes →"] and flow2 == ["Update the rig profile “Test Rig”", [["1 Camera positions", True], ["2 Changes", False], ["3 Alignment", False]], 1, True], (flow, flow2))
@@ -4277,7 +4286,7 @@ def scenario_rig_update(t, name, photos):
         check(t, "... Next goes back to the changes, with the places found by photo", hidden and step() == 0 and not orderVisible())
         t.undo(); time.sleep(1.0)
         back1 = [orderVisible(), names(), t.js("() => !document.getElementById('orderSteps').classList.contains('hidden')")]
-        check(t, "... ⌘Z on step 2 goes back to Reorder by photo, with the photos as they were at Next", back1 == [True, n1, True], back1)
+        check(t, "... ⌘Z on step 2 goes back to Reorder cameras, with the photos as they were at Next", back1 == [True, n1, True], back1)
         t.undo()
         seen = []
         for _ in range(12):
@@ -4290,7 +4299,7 @@ def scenario_rig_update(t, name, photos):
         t.js("() => document.querySelector('#rigUpdSteps .cs-step[data-s=\"1\"]').click()"); time.sleep(0.8)
         kept = t.js("() => [!document.getElementById('orderOverlay').classList.contains('hidden'), !document.getElementById('orderSave').disabled, document.querySelectorAll('#orderGallery .carousel .frame').length]")
         check(t, "... the play speed changed in the photos went back to 1.0x on the way through the other step", spd() == "1.0x", spd())
-        check(t, "... 'Find the places by photo again…' goes straight to Reorder by photo, with the photos taken (one click, no new photos)", kept == [True, True, 60] and names() == n1, (kept, names()))
+        check(t, "... 'Find the places by photo again…' goes straight to Reorder cameras, with the photos taken (one click, no new photos)", kept == [True, True, 60] and names() == n1, (kept, names()))
         t.js("() => document.getElementById('orderSave').click()")
         t.wait(lambda: step() == 0 and not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')") and t.js("() => document.getElementById('rigUpdBody').dataset.photo === '1'"), 20); time.sleep(0.4)
         press("Replace “Test Rig”")

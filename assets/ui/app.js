@@ -112,7 +112,7 @@
   let busy = false;
   let busyAction = "";
   let shootCancelling = false;   // pediu para cancelar, esperando o núcleo parar
-  let lastCancelAt = 0;          // quando algo foi cancelado pela última vez (bullet time ou Reorder by photo)
+  let lastCancelAt = 0;          // quando algo foi cancelado pela última vez (bullet time ou Reorder cameras)
   let shootCancelled = false;    // o bullet time atual foi cancelado
   let lastShootAt = 0;           // quando o último disparo começou/terminou (as sessões que chegam logo depois são dele)
   let shootPlan = null;          // plano enviado no último disparo (para explicar recusas)
@@ -159,9 +159,11 @@
     // no quadrado — pedido do dono, 2026-12-05)
     up: '<path d="M3 9.5l4-4 4 4"/>',
     down: '<path d="M3 4.5l4 4 4-4"/>',
-    left: '<path d="M9.5 3l-4 4 4 4"/>',
-    right: '<path d="M4.5 3l4 4-4 4"/>',
-    play: '<path d="M4 2.5v9l7.5-4.5z" fill="currentColor" stroke="none"/>',
+    // (centrados na caixa de 14: antes o ‹ ficava meio ponto para a direita, o › meio para a esquerda e o ▶ com o peso
+    // do triângulo à esquerda do centro; dono, 2026-12-16)
+    left: '<path d="M9 3L5 7l4 4"/>',
+    right: '<path d="M5 3l4 4-4 4"/>',
+    play: '<path d="M4.5 2.5v9L12 7z" fill="currentColor" stroke="none"/>',
     pause: '<path d="M4 3v8M10 3v8"/>',
     folder: '<path d="M1.5 4.5v7h13v-8.5h-6.5l-1.5-1.5h-5v3z"/>',
     // Sessão: várias fotos empilhadas (a pasta fica só para o projeto)
@@ -208,7 +210,7 @@
       + (work.what === "read" && $("camSettingsOverlay") && !$("camSettingsOverlay").classList.contains("hidden") ? "\nThe faded rows are not read yet." : "");
   }
   // Enquanto o programa lê as câmeras (fora do Camera settings), o que mostra, usa ou muda as câmeras fica bloqueado
-  // até a leitura terminar: Camera settings, Reorder by photo, Align cameras, It's bullet time, Live view e Rig profile
+  // até a leitura terminar: Camera settings, Reorder cameras, Align cameras, It's bullet time, Live view e Rig profile
   // (decisão do dono, 2026-12-02)
   const CAMS_LOCKED = ["camSettingsBtn", "orderBtn", "alignBtn", "shootBtn", "liveBtn", "rigProfileBtn"];
   function camsReadingLock() {
@@ -587,7 +589,7 @@
     if (typeof csMatchHistoryActive === "function" && csMatchHistoryActive()) { if (e.key === "y" || e.shiftKey) csMatchRedo(); else csMatchUndo(); return; }
     // Align cameras, passo 2: desfaz o último clique de marca (ou a marcação que acabou de ser feita)
     if (typeof alUndoActive === "function" && alUndoActive()) { if (e.key === "y" || e.shiftKey) alRedo(); else alUndo(); return; }
-    // Reorder by photo aberto: só os passos da própria janela (antes, o ⌘Z passava para as ações de fora, como a ordem das
+    // Reorder cameras aberto: só os passos da própria janela (antes, o ⌘Z passava para as ações de fora, como a ordem das
     // câmeras, e trazia de volta o aviso "The cameras changed"; vídeo do dono, 2026-12-05)
     // Update profile aberto: não volta além do começo da atualização
     const redo = e.key === "y" || e.shiftKey;
@@ -671,7 +673,7 @@
   const orderPhoto = (s, f, size) => photo(window.getOrderPhoto, "order", s, f, size);
 
   // =================== Galeria: carrossel + foto grande ===================
-  // Usada nas sessões e no "Reorder by photo". Com draggable, as miniaturas podem
+  // Usada nas sessões e no "Reorder cameras". Com draggable, as miniaturas podem
   // ser arrastadas para mudar a ordem.
   // Triângulo de alerta (proporção da foto diferente da informada)
   const ALERT_SVG = "<svg width='14' height='14' viewBox='0 0 16 16' aria-hidden='true'><path d='M8 1.5 15 14H1z' fill='none' stroke='currentColor' stroke-width='1.5' stroke-linejoin='round'/><path d='M8 6v4' stroke='currentColor' stroke-width='1.6' stroke-linecap='round'/><circle cx='8' cy='12' r='.9' fill='currentColor'/></svg>";
@@ -1190,13 +1192,13 @@
       get selection() { return multi.size > 1 ? [...multi].sort((a, b) => a - b) : [index]; },
       get dragging() { return !!free; },
       moveSelected,
-      // Leva a foto escolhida (ou as escolhidas, juntas) para a posição dada, contando de 1 (R1 do Reorder by photo)
+      // Leva a foto escolhida (ou as escolhidas, juntas) para a posição dada, contando de 1 (R1 do Reorder cameras)
       reveal() { const li = el.carousel.children[index]; if (li) stripReveal(li); },
       // ⌘Z / ⌘⇧Z de uma mudança de ordem: a fileira vai até as fotos que voltaram ou foram de novo, e a borda delas pisca
       flashItems(list) { const keys = new Set(list.map((it) => it.name || it.group || it.file)); glideFlash(items.map((it, k) => (keys.has(it.name || it.group || it.file) ? k : -1)).filter((k) => k >= 0)); },
       moveTo(position) { const picks = multi.size > 1 ? [...multi].sort((a, b) => a - b) : [index]; moveMany(picks, position - 1, false, null, true); },
       morph,
-      // Volta a uma ordem anterior dos mesmos itens (Desfazer no Reorder by photo), deslizando
+      // Volta a uma ordem anterior dos mesmos itens (Desfazer no Reorder cameras), deslizando
       setOrder(list) { return morph(list, (it) => it.name || it.group || it.file); },
       get items() { return items; },
       get index() { return index; },
@@ -1706,7 +1708,7 @@
   reverseLoopOption.title = "Play back and forth (1, 2, 3, 2, 1...)";
   reverseLoopOption.innerHTML = '<input type="checkbox" checked> <span class="hd-full">Reverse loop</span><span class="hd-short">Loop</span>';
   const reverseLoop = reverseLoopOption.querySelector("input");
-  // Tocando: clicar ou arrastar uma miniatura para o play (pedido do dono, 2026-12-05, como no Reorder by photo)
+  // Tocando: clicar ou arrastar uma miniatura para o play (pedido do dono, 2026-12-05, como no Reorder cameras)
   ui.sessionGallery.querySelector(".carousel").addEventListener("pointerdown", () => stopPlay(), true);
 
   // Velocidade do play: de 0,25x a 5x; 1x = 220 ms por foto
@@ -2517,7 +2519,7 @@
   function ratioLogSoon(session, info) {
     ratioBatch.push(session.name);
     log("Mixed ratios in session " + sessionTitle(session) + ": " + ratioText(info, session), "tech");
-    // Sessão que sobrou de algo cancelado (bullet time ou Reorder by photo): a última linha do Activity é o
+    // Sessão que sobrou de algo cancelado (bullet time ou Reorder cameras): a última linha do Activity é o
     // cancelamento; a mistura fica só nos detalhes técnicos e na etiqueta da sessão (pedido do dono, 2026-12-11)
     if (Date.now() - lastCancelAt < 20000) { ratioBatch.pop(); if (!ratioBatch.length) clearTimeout(ratioBatchTimer); return; }
     clearTimeout(ratioBatchTimer);
@@ -3128,14 +3130,14 @@
       const after = items.slice(), moved = (picked || []).slice();
       // (desfazer e refazer: a fileira vai até a foto que mudou de lugar e a borda dela pisca duas vezes; 2026-12-05)
       const go = (list) => { if (!order.open) return false; orderPlayStop(); orderGallery.setOrder(list); requestAnimationFrame(() => orderGallery.flashItems(moved)); return true; };
-      recordAction({ label: "Photo order in Reorder by photo", orderWindow: true, undo: () => go(before), redo: () => go(after) });
+      recordAction({ label: "Photo order in Reorder cameras", orderWindow: true, undo: () => go(before), redo: () => go(after) });
     },
     load: (item, size) => orderPhoto(item.session, item.file, size),
     onMark: () => { if (order.open && order.keep) updateOrderButtons(); },
   });
   // Tocando: clicar ou arrastar uma foto para o play (pedido do dono, 2026-12-05; também na janela principal)
   ui.orderGallery.querySelector(".carousel").addEventListener("pointerdown", () => orderPlayStop(), true);
-  // Barra de tocar sobre a foto grande do Reorder by photo (e do Find by photo do Update profile), como na tela cheia
+  // Barra de tocar sobre a foto grande do Reorder cameras (e do Find by photo do Update profile), como na tela cheia
   // da sessão e no passo 3 do Match: ‹ ▶ › Speed − + Reverse loop; aparece com o mouse (pedido do dono, 2026-12-05)
   const orderPlay = { timer: 0, dir: 1 };
   function orderPlayStop() { clearInterval(orderPlay.timer); orderPlay.timer = 0; orderPlayBtn.innerHTML = icon("play"); orderPlayBtn.title = "Play the sequence"; orderPlayBtn.setAttribute("aria-label", orderPlayBtn.title); }
@@ -3176,7 +3178,7 @@
     stage.addEventListener("pointerenter", () => { showSpeed(); revBox.checked = reverseLoop.checked; });
     order.showCtrls = () => { showSpeed(); revBox.checked = reverseLoop.checked; show(4000); };
   }
-  // Teste rápido do Camera settings (fotos temporárias, as mesmas do "Reorder by photo")
+  // Teste rápido do Camera settings (fotos temporárias, as mesmas do "Reorder cameras")
   const csGallery = Gallery($("csGallery"), {
     draggable: false,
     fitThumbs: true,
@@ -4623,6 +4625,8 @@
     exp.keyNav = null; exp.keyMove = null; exp.alignToolKey = null; exp.alignAlt = null; exp.alignQuiet = null; exp.alignLayout = null; exp.alignView = null; exp.alignStartPan = null;
     $("csAlignMain").classList.remove("space-pan", "rig-edit");
   }
+  // O espelhamento que o alinhamento guardado tem para uma câmera (0 = nenhum, 1 = esquerda/direita, 2 = cima/baixo, 3)
+  const alSavedFlip = (camera) => { const c = ((al.saved && al.saved.cameras) || []).find((x) => x.camera === camera); return (c && c.flip) | 0; };
   const alEditTouched = (ed, f) => { const a = ed.st.align.byFile[f], s0 = ed.stick[f]; return !!a && !!s0 && rigEntryText(a) !== rigEntryText(s0); };
   const alEditHand = (ed) => ed.items.filter((it) => alEditTouched(ed, it.file)).length;
   function alEditEnsure() {
@@ -4636,7 +4640,7 @@
       sizes[p.file] = { w: d.w, h: d.h };
       items.push({ group: pad(p.order) + "_" + p.camera, order: p.order, file: p.file, previewable: true, session: al.session, files: [{ camera: p.camera, file: p.file, order: p.order }], title: p.camera, subtitle: "" });
     });
-    const session = { name: al.session, photos: [], rigDraft: { savedAt: "draft", cameras: photos.map((p) => { const n = al.solved[p.camera], d = al.data[p.camera]; return { camera: p.camera, dx: n.dx, dy: n.dy, rot: n.rot, scale: n.scale, width: d.w, height: d.h }; }) } };
+    const session = { name: al.session, photos: [], rigDraft: { savedAt: "draft", cameras: photos.map((p) => { const n = al.solved[p.camera], d = al.data[p.camera]; return { camera: p.camera, dx: n.dx, dy: n.dy, rot: n.rot, scale: n.scale, width: d.w, height: d.h, flip: alSavedFlip(p.camera) }; }) } };
     const ed = al.edit = { sig, session, items, st, sizes, ready: false, failed: false, playing: false, paused: false, speed: PLAY_SPEEDS.indexOf(1), reverse: true, pos: 0, stick: {}, snap: "", timer: 0, unit: "camera" };
     ed.alive = () => al.edit === ed; ed.render = () => alRender();
     // A proporção das sessões novas (decisão do dono, 2026-11-26, alternativa B): começa na que foi salva com o
@@ -4930,7 +4934,8 @@
     };
     const cameras = alLive().filter((p) => al.solved[p.camera]).map((p) => {
       const d = al.data[p.camera], n = recipe(p);
-      return { camera: p.camera, order: p.order, width: d.w, height: d.h, marks: d.marks, dx: n.dx, dy: n.dy, rot: n.rot, scale: n.scale };
+      const flip = ed ? alignFlip(ed.st.align.byFile[p.file]) : alSavedFlip(p.camera);
+      return Object.assign({ camera: p.camera, order: p.order, width: d.w, height: d.h, marks: d.marks, dx: n.dx, dy: n.dy, rot: n.rot, scale: n.scale }, flip ? { flip } : {});
     });
     if (!cameras.length) return;
     const left = alGoneAll().map((g) => "Camera " + alNum(g));
@@ -5083,9 +5088,9 @@
     }
     // (o aviso de "cancelado" das câmeras chega depois de a janela fechar: fica marcado que ele é deste Reorder by
     // photo, senão o Activity dizia "Bullet time cancelled"; bug do dono, 2026-12-11)
-    if (order.capturing) { order.cancelPending = performance.now(); window.cancelOrderPhotos(); lastCancelAt = Date.now(); log("Reorder by photo cancelled", "warn"); log("Reorder by photo cancelled: the cameras stopped", "tech"); }
+    if (order.capturing) { order.cancelPending = performance.now(); window.cancelOrderPhotos(); lastCancelAt = Date.now(); log("Reorder cameras cancelled", "warn"); log("Reorder cameras cancelled: the cameras stopped", "tech"); }
     // Aberto pelo Update profile: as fotos ficam para quando a pessoa voltar ao passo 1 (Take new photos tira outras;
-    // pedido do dono, 2026-12-05); somem quando outra atualização ou o Reorder by photo começa
+    // pedido do dono, 2026-12-05); somem quando outra atualização ou o Reorder cameras começa
     const keep = order.keep && !order.capturing && orderGallery.items.some((i) => i.file);
     order.keep = false;
     if (keep) rupd.photos = { session: order.session, items: orderGallery.items.slice() };
@@ -5115,7 +5120,7 @@
     ui.orderSave.textContent = on ? "Changes →" : "Save order";
     const sheet = ui.orderOverlay.querySelector(".sheet"), top = $("orderTop");
     sheet.classList.toggle("upd", !!on);
-    sheet.querySelector("h3").textContent = on && typeof rupd !== "undefined" ? "Update the rig profile “" + rupd.from + "”" : "Reorder by photo";
+    sheet.querySelector("h3").textContent = on && typeof rupd !== "undefined" ? "Update the rig profile “" + rupd.from + "”" : "Reorder cameras";
     // (na atualização: uma linha só, como o texto das outras etapas; dono, 2026-12-16)
     $("orderHelp").textContent = on ? "Drag the photos into the order the cameras are set up. The first photo becomes camera 01."
       : "Drag the photos into the order the cameras are set up (Shift+click or Cmd/Ctrl+click selects several to move together). The first photo becomes camera 01.";
@@ -5129,7 +5134,7 @@
     Object.keys(photoCache).filter((k) => k.startsWith("order/")).forEach((k) => delete photoCache[k]);
     if (typeof rupd !== "undefined") rupd.photos = null;
   }
-  // Reabre o Reorder by photo com as fotos já tiradas (na ordem das câmeras de agora)
+  // Reabre o Reorder cameras com as fotos já tiradas (na ordem das câmeras de agora)
   function openOrderKept(kept, names) {
     order.open = true;
     order.capturing = false;
@@ -5184,7 +5189,7 @@
       if (typeof rupd !== "undefined" && rupd.photos && rupd.photos.items) rupd.photos.items = rupd.photos.items.map((i) => (i.name === name ? Object.assign({}, i, { file: pick.file, previewable: pick.previewable }) : i));
       orderGallery.setItems(items, k);
       ui.orderGallery.querySelector(".carousel").scrollLeft = keepScroll;
-      log("New photo of " + name + " in Reorder by photo", "ok");
+      log("New photo of " + name + " in Reorder cameras", "ok");
     }
     updateOrderButtons();
   }
@@ -5228,7 +5233,7 @@
     orderPlayStop();
     const go = (list) => { if (!order.open) return false; orderPlayStop(); orderGallery.setOrder(list); updateOrderButtons(); return true; };
     go(after);
-    recordAction({ label: "Reset cameras order in Reorder by photo", orderWindow: true, undo: () => go(before), redo: () => go(after) });
+    recordAction({ label: "Reset cameras order in Reorder cameras", orderWindow: true, undo: () => go(before), redo: () => go(after) });
   });
 
   // =================== Teclado ===================
@@ -7206,6 +7211,8 @@
     const m = (st && st.align.mode) || cur.alignMode || "";
     return rigOf(session) ? (m === "none" ? "none" : "rig") : "none";
   }
+  // O espelhamento que o alinhamento do rig dá a uma foto (0 se nenhum, ou se a sessão não está no alinhamento do rig)
+  const rigFlipOf = (st, f) => ((st && st.align.autoFlip && st.align.autoFlip[f]) | 0);
   const rigEntryText = (a) => (a ? [a.dx.toFixed(2), a.dy.toFixed(2), a.scale.toFixed(5), a.rot.toFixed(3)].join(",") : "");
   // O alinhamento do rig para cada foto da sessão ({ arquivo: {dx, dy, scale, rot, base} }); null se não der
   function rigCompute(session, st) {
@@ -7224,7 +7231,7 @@
         if (!sz || !r || !(r.scale > 0)) return;
         // a receita: mover (px da foto), girar e mudar o tamanho em volta do centro → onde fica o centro da foto
         const rad = r.rot * Math.PI / 180, cs = Math.cos(rad), sn = Math.sin(rad), mx = r.dx * sz.w, my = r.dy * sz.h;
-        raw[it.file] = { dx: r.scale * (mx * cs - my * sn), dy: r.scale * (mx * sn + my * cs), scale: r.scale, rot: r.rot, sz };
+        raw[it.file] = { dx: r.scale * (mx * cs - my * sn), dy: r.scale * (mx * sn + my * cs), scale: r.scale, rot: r.rot, sz, flip: r.flip | 0 };
       });
       const files = Object.keys(raw);
       if (!files.length) return null;
@@ -7233,7 +7240,7 @@
       if (!covers(hi)) return null;
       for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (covers(mid)) hi = mid; else lo = mid; }
       const out = {};
-      files.forEach((f) => { const a = raw[f]; out[f] = { dx: a.dx * hi, dy: a.dy * hi, scale: a.scale * hi, rot: a.rot, base: a.scale * hi }; });
+      files.forEach((f) => { const a = raw[f]; out[f] = Object.assign({ dx: a.dx * hi, dy: a.dy * hi, scale: a.scale * hi, rot: a.rot, base: a.scale * hi }, a.flip ? { flip: a.flip } : {}); });
       return out;
     });
   }
@@ -7276,12 +7283,14 @@
       Object.keys(auto).forEach((f) => {
         const cur = st.align.byFile[f];
         if (!all && cur && !alignIsIdentity(cur) && rigEntryText(cur) !== old[f] && rigEntryText(cur) !== rigEntryText(auto[f])) return;  // ajuste da pessoa: fica
-        const next = Object.assign({}, auto[f], { flip: alignFlip(cur) }, alignAnchored(cur) ? { ax: cur.ax, ay: cur.ay } : {});
+        // (o espelhamento: o da câmera no alinhamento do rig, numa foto ainda sem ajuste ou ao voltar ao automático; fora
+        // isso, o que a pessoa pôs na foto fica)
+        const next = Object.assign({}, auto[f], { flip: auto[f].flip && (all || !cur) ? auto[f].flip : alignFlip(cur) }, alignAnchored(cur) ? { ax: cur.ax, ay: cur.ay } : {});
         if (!cur || rigEntryText(cur) !== rigEntryText(next)) changed = true;
         st.align.byFile[f] = next;
       });
-      st.align.auto = {};
-      Object.keys(auto).forEach((f) => { st.align.auto[f] = rigEntryText(auto[f]); });
+      st.align.auto = {}; st.align.autoFlip = {};
+      Object.keys(auto).forEach((f) => { st.align.auto[f] = rigEntryText(auto[f]); st.align.autoFlip[f] = auto[f].flip | 0; });
       st.align.rigKey = key;
       if (changed) alignSave(session, st);
       return changed;
@@ -7446,7 +7455,7 @@
   function rigTouched(st) {
     const auto = st.align.auto;
     // (espelhada também conta: "Back to automatic" tira o espelhamento; decisão do dono, 2026-11-26)
-    return !!auto && Object.keys(auto).some((f) => rigEntryText(st.align.byFile[f]) !== auto[f] || !!alignFlip(st.align.byFile[f]));
+    return !!auto && Object.keys(auto).some((f) => rigEntryText(st.align.byFile[f]) !== auto[f] || alignFlip(st.align.byFile[f]) !== rigFlipOf(st, f));
   }
   // Mantém as sessões do Export com o alinhamento do rig em dia: na primeira vez, e quando a proporção muda (o fator
   // comum de tamanho depende do canvas). Chamado ao abrir o Export e a cada desenho da tela.
@@ -7606,7 +7615,8 @@
         expTrack();
         if (sel.value === "none") {
           rigModeSave(session, st, "none");
-          Object.keys(st.align.byFile).forEach((f) => { const flip = alignFlip(st.align.byFile[f]); if (flip) st.align.byFile[f] = Object.assign(ALIGN_ID(), { flip }); else delete st.align.byFile[f]; });
+          // (o espelhamento que veio do alinhamento do rig sai junto com ele; o que a pessoa pôs na foto fica)
+          Object.keys(st.align.byFile).forEach((f) => { const fl = alignFlip(st.align.byFile[f]), flip = fl === rigFlipOf(st, f) ? 0 : fl; if (flip) st.align.byFile[f] = Object.assign(ALIGN_ID(), { flip }); else delete st.align.byFile[f]; });
           st.align.auto = null; st.align.rigKey = "";
           alignSave(session, st); expTrack(); rerender();
         } else {
@@ -7837,7 +7847,7 @@
     // seletor diz "· edited" e fica âmbar; a miniatura de cada foto mexida ganha um quadrado ao lado do número e a
     // palavra "Edited" embaixo. Refeito a cada mudança guardada (alignSave).
     const rigMode = !rigStep && !!rigOf(session) && alignModeOf(session, st) === "rig";
-    const rigEdited = (file, cur) => { const auto = st.align.auto; return rigMode && !!auto && file in auto && (rigEntryText(cur || st.align.byFile[file]) !== auto[file] || !!alignFlip(cur || st.align.byFile[file])); };
+    const rigEdited = (file, cur) => { const auto = st.align.auto; return rigMode && !!auto && file in auto && (rigEntryText(cur || st.align.byFile[file]) !== auto[file] || alignFlip(cur || st.align.byFile[file]) !== rigFlipOf(st, file)); };
     stripScroll.classList.toggle("rig-marks", rigMode);
     exp.rigMarks = () => {
       let any = false;
@@ -8227,15 +8237,15 @@
     // Flip (protótipo aprovado pelo dono, 2026-11-11): dois botões que ligam e desligam, da largura do "− número +" das
     // linhas de cima, e "Apply to all" embaixo deles, que dá a todas as fotos da sessão o espelhamento desta. O
     // espelhamento não mexe na posição: fica na entrada guardada da foto, sem passar pelo ajuste em curso.
-    if (!rigStep) {  // (o alinhamento das câmeras não guarda espelhamento)
+    {  // (também no Align cameras: o alinhamento de cada câmera guarda o espelhamento dela; decisão do dono, 2026-12-16)
       const setFlip = (file, flip) => {
         const e = st.align.byFile[file];
-        if (e) { e.flip = flip; if (alignBlank(e)) delete st.align.byFile[file]; }
+        if (e) { e.flip = flip; if (!rigStep && alignBlank(e)) delete st.align.byFile[file]; }
         else if (flip) st.align.byFile[file] = Object.assign(ALIGN_ID(), { flip });
       };
       const flipRow = el("div", "flip-row");
       const pair = el("span", "flip-pair");
-      [[1, "h", "Flip this photo left to right"], [2, "v", "Flip this photo top to bottom"]].forEach(([bit, key, tip]) => {
+      [[1, "h", rigStep ? "Flip the photos of this camera left to right" : "Flip this photo left to right"], [2, "v", rigStep ? "Flip the photos of this camera top to bottom" : "Flip this photo top to bottom"]].forEach(([bit, key, tip]) => {
         const b = el("button", "btn btn-small btn-secondary flip-btn" + (alignFlip(a) & bit ? " on" : ""));
         b.type = "button"; b.title = tip; b.setAttribute("aria-label", tip); b.setAttribute("aria-pressed", alignFlip(a) & bit ? "true" : "false");
         b.dataset.flip = key; b.innerHTML = FLIP_SVG[key];
@@ -8244,7 +8254,7 @@
           a.flip = alignFlip(a) ^ bit;
           setFlip(item.file, a.flip);
           if (exp.alignAll) items.forEach((it) => { if (it.file !== item.file) setFlip(it.file, alignFlip(st.align.byFile[it.file]) ^ bit); });
-          alignSave(session, st); expTrack(); rerender();
+          alignSave(session, st); if (!rigStep) expTrack(); rerender();
         });
         pair.appendChild(b);
       });
@@ -8252,9 +8262,10 @@
         clearTimeout(saveTimer); clearTimeout(saveSoonTimer);
         const flip = alignFlip(a);
         items.forEach((it) => setFlip(it.file, flip));
-        alignSave(session, st); expTrack(); rerender();
-        toast((flip ? "Flip of photo " + pad(item.order || cur + 1) + " on the " + plural(n, "photo", "photos") : "No photo is flipped now") + " · ⌘Z undoes");
-      }, { kind: "btn-secondary", title: "Give every photo of this session the flip of this one" });
+        alignSave(session, st); if (!rigStep) expTrack(); rerender();
+        if (rigStep) toast(flip ? "Flip of camera " + pad(item.order || cur + 1) + " on the " + plural(n, "camera", "cameras") : "No camera is flipped now");
+        else toast((flip ? "Flip of photo " + pad(item.order || cur + 1) + " on the " + plural(n, "photo", "photos") : "No photo is flipped now") + " · ⌘Z undoes");
+      }, { kind: "btn-secondary", title: rigStep ? "Give every camera the flip of this one" : "Give every photo of this session the flip of this one" });
       all.classList.add("flip-all");
       flipRow.append(el("span", "align-lab", "Flip"), pair, all);
       self.appendChild(flipRow);
@@ -10833,7 +10844,7 @@
   }
 
   // =================== Avisos do programa ===================
-  // Enquanto as fotos do "Reorder by photo" são tiradas, os avisos de disparo
+  // Enquanto as fotos do "Reorder cameras" são tiradas, os avisos de disparo
   // vão para essa janela, não para a atividade nem para a contagem.
   const orderCapture = () => (order.open && order.capturing) || csTest.capturing;
   // Foto de uma câmera só pedida pela janela Guided aim (Fire again de lá): nada disto aparece na janela principal
@@ -11012,14 +11023,14 @@
     sequenceCancelled() {
       lastCancelAt = Date.now();
       ui.countdownOverlay.classList.add("hidden");
-      if (orderCancelPending()) return;  // (Reorder by photo fechado com Cancel: o aviso chegou depois; a marca sai no sequenceFinished)
-      if (orderCapture() || oneShot() || (busy && busyAction === "orderPhotos")) return;  // (Reorder by photo fechado com Cancel)
+      if (orderCancelPending()) return;  // (Reorder cameras fechado com Cancel: o aviso chegou depois; a marca sai no sequenceFinished)
+      if (orderCapture() || oneShot() || (busy && busyAction === "orderPhotos")) return;  // (Reorder cameras fechado com Cancel)
       shootCancelled = true;
       log("Bullet time cancelled", "warn", "Photos that already arrived stay in the session.");
       ui.progress.textContent = "Cancelled.";
     },
     sequenceFinished(e) {
-      // (fim do Reorder by photo cancelado, chegando depois de a janela fechar: não é um bullet time que parou; o
+      // (fim do Reorder cameras cancelado, chegando depois de a janela fechar: não é um bullet time que parou; o
       // Activity dizia "Bullet time stopped before the end."; vídeo do dono, 2026-12-11)
       if (orderCancelPending()) { order.cancelPending = 0; return; }
       if (orderCapture() || oneShot()) return;
@@ -11517,7 +11528,7 @@
   }
   // =================== Update profile (N3 e S3a, 2026-12-04; P1, F1, C3 e o ⌘Z pelas etapas, 2026-12-05) ===================
   // O Rig profile em uso passa a ser o das câmeras ligadas, em três passos: (1) onde cada câmera está (Find by photo =
-  // o Reorder by photo; Skip pergunta antes de seguir), (2) o que aproveitar do perfil para cada câmera (já marcado com
+  // o Reorder cameras; Skip pergunta antes de seguir), (2) o que aproveitar do perfil para cada câmera (já marcado com
   // a sugestão), (3) salvar como perfil novo (marcado) ou por cima do perfil em uso.
   // ⌘Z (decisão do dono, 2026-12-05): desfazer o salvamento reabre a janela no passo 3 como estava; os seguintes desfazem
   // as caixas do passo 2, uma a uma, e depois a ida para o passo 2 (volta ao passo 1; a ordem do Find by photo é o passo
@@ -11570,7 +11581,7 @@
       [{ label: "Keep updating" }, { label: "Leave", primary: true, onClick: rigUpdLeave }]);
   }
   function rigUpdLeave() {
-    // (saindo do Reorder by photo da atualização, o ⌘Z reabre o Reorder by photo, com as fotos na ordem em que estavam)
+    // (saindo do Reorder cameras da atualização, o ⌘Z reabre o Reorder cameras, com as fotos na ordem em que estavam)
     const names = order.open && order.keep ? orderGallery.items.map((i) => i.name) : null;
     if (names) { order.onDone = null; closeOrder(false); }
     const before = rigUpdSnap();
@@ -12134,7 +12145,7 @@
     order.keep = true;
     if (rupd.photos) openOrderKept(rupd.photos); else openOrderIdle();
   }
-  // O que acontece quando o Reorder by photo do Update profile fecha: Next vai para o passo 2; Back volta ao passo 1
+  // O que acontece quando o Reorder cameras do Update profile fecha: Next vai para o passo 2; Back volta ao passo 1
   function rigUpdOrderDone() {
     order.onDone = (saved, names, prev) => {
       $("rigUpdOverlay").classList.remove("hidden");
@@ -12145,7 +12156,7 @@
       wait();
     };
   }
-  // Volta ao Reorder by photo do Update profile com as fotos e a ordem de agora (Back do passo 2; ⌘Z)
+  // Volta ao Reorder cameras do Update profile com as fotos e a ordem de agora (Back do passo 2; ⌘Z)
   function rigUpdToPhotos(names) {
     $("rigUpdOverlay").classList.add("hidden");
     rigUpdOrderDone();
@@ -12207,7 +12218,7 @@
       const after = rigUpdSnap();
       if (!photo) return;
       if (!rupd.photos) { rigUpdRecord("Update profile: camera positions", before, after); return; }
-      // Pelas fotos: desfazer devolve a ordem de antes às câmeras e reabre o Reorder by photo como estava no Next (os
+      // Pelas fotos: desfazer devolve a ordem de antes às câmeras e reabre o Reorder cameras como estava no Next (os
       // passos seguintes do ⌘Z desfazem, um a um, o que foi mexido nas fotos); refazer volta ao passo 2
       recordAction({ label: "Update profile: camera positions", orderFlow: true,
         undo: () => { if (photo.names.join("|") !== photo.prev.join("|")) window.setOrder(...photo.prev); rigUpdSet(Object.assign({}, before, { open: true })); rigUpdToPhotos(photo.names); return true; },
@@ -15352,7 +15363,7 @@
   const rigAsks = {};  // as perguntas já feitas, pelo número (para o ⌘Z do Keep mostrar o aviso de novo)
   function rigAsk(e) {
     rigAsks[e.id] = e;
-    // Update profile aberto (ou o Reorder by photo dele): a pergunta espera a janela fechar; se ela fechar salvando, o
+    // Update profile aberto (ou o Reorder cameras dele): a pergunta espera a janela fechar; se ela fechar salvando, o
     // perfil novo já é o das câmeras e a pergunta não volta (2026-12-05)
     if (rupd.open || order.keep) { rupd.deferAsk = e; return; }
     // (a oferta de salvar o rig como perfil, se estava aberta, volta depois deste aviso)
