@@ -53,6 +53,9 @@ Manter esta lista em dia sempre que algo entrar, sair ou for publicado.
   abrir um grupo e mexer numa câmera só quando for preciso. Continua sem desenho; precisa de protótipos antes.
 - **Janela "The cameras changed since “…” was saved" mais compacta** (pedido do dono, 2026-12-16): deixá-la parecida com
   a janela "This project already has an alignment" (curta, direta). Ainda sem desenho; precisa de protótipo antes.
+- **Repensar o fluxo de exportação** (pedido do dono, 2026-12-16): avaliar se a tela principal deveria ter Align,
+  Shoot e Edit (hoje o alinhar e o editar das sessões ficam dentro do Export), e se a janela Project deveria vir antes
+  do Export, para o fluxo ficar mais inteligente. Conversa e protótipos antes de qualquer mudança.
 - **Alinhamento de fotos pela janela principal** (ideia do dono, 2026-12-16; ainda a decidir junto com o agente se
   faz sentido): poder ligar e desligar o alinhamento de uma sessão direto na tela principal e criar ou editar um
   alinhamento só dela ali, sem passar pelo Export. Não implementar antes dessa conversa; depois, protótipo.
