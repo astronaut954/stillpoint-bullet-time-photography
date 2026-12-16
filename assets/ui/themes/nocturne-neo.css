@@ -3506,3 +3506,6 @@ html.grabbing, html.grabbing * { cursor: grabbing !important; }
 .export-settings.theater .export-preview .edit-view-theater { display: inline-flex; position: absolute; left: 54px; top: 10px; z-index: 3; background: rgba(0, 0, 0, .78); opacity: 0; transition: opacity .3s ease; }
 .export-settings.theater .export-preview.th-show .edit-view-theater, .export-settings.theater .export-preview .edit-view-theater:hover,
 html.kbd-focus .export-settings.theater .export-preview:focus-within .edit-view-theater { opacity: 1; }
+
+/* Janela estreita: a barra de tocar desce uma linha quando ficaria por cima dos botões da esquerda */
+.cs-review-ctrls.below { top: 62px; }

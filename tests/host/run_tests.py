@@ -685,6 +685,14 @@ def scenario_export_edit(t, name, photos):
     t.js("() => document.querySelector('#exportSettings .edit-preview .lent-theater-btn').click()")
     time.sleep(0.5)
     check(t, "theater mode: ‹ ▶ › Speed and Reverse loop appear; the Lightroom box hides", t.js("() => { const o = document.getElementById('exportSettings'); const c = o.querySelector('.edit-ctrls'); return o.classList.contains('theater') && getComputedStyle(c).display === 'flex' && c.querySelectorAll('button').length === 5 && c.textContent.includes('Reverse loop') && getComputedStyle(o.querySelector('.export-rows')).display === 'none'; }"))
+    vp = t.page.viewport_size
+    ovl = lambda: t.js("() => { const p = document.querySelector('#exportSettings .edit-preview'), v = p.querySelector('.edit-view-theater'), c = p.querySelector('.edit-ctrls'), tb = p.querySelector('.lent-theater-btn'); const a = v.getBoundingClientRect(), b = c.getBoundingClientRect(), x = tb.getBoundingClientRect(); return { shown: getComputedStyle(v).display !== 'none' && a.width > 0, labels: [...v.querySelectorAll('button')].map(q => q.textContent), bg: getComputedStyle(v).backgroundColor, clear: a.right <= b.left || a.bottom <= b.top || a.top >= b.bottom, clearT: x.right <= b.left || x.bottom <= b.top, afterT: a.left >= x.right, below: c.classList.contains('below') }; }")
+    wide = ovl()
+    t.page.set_viewport_size({"width": 900, "height": vp["height"]}); time.sleep(0.8)
+    narrow = ovl()
+    t.page.set_viewport_size(vp); time.sleep(0.6)
+    check(t, "theater mode in 2 Edit: Original | Edited sits over the photo next to the theater button; in a narrow window the play bar drops a line so that nothing overlaps",
+          wide["shown"] and wide["labels"] == ["Original", "Edited"] and wide["afterT"] and wide["clear"] and not wide["below"] and narrow["clear"] and narrow["clearT"] and ovl()["clear"], (wide, narrow))
     t.js("() => { const c = document.querySelector('#exportSettings .edit-ctrls'); [...c.querySelectorAll('button')].find(b => b.title === 'Slower').click(); }")
     check(t, "Slower: 0.75x", t.js("() => document.querySelector('#exportSettings .edit-ctrls .play-speed').textContent") == "0.75x")
     t.js("() => document.querySelector('#exportSettings .edit-preview .lent-theater-btn').click()")

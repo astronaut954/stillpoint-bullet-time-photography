@@ -9444,6 +9444,7 @@
             const stepTo = (d) => { pauseF(); setPhoto((((exp.photo || 0) + d) % nPhotos + nPhotos) % nPhotos); };
             ctrls.append(button("", () => stepTo(-1), { icon: "left", title: "Previous photo" }), ctrlPlayF, button("", () => stepTo(1), { icon: "right", title: "Next photo" }), group, loop);
             fadeControls(stage, ctrls);
+            const tl = stage.querySelector(".framing-top"); if (tl) keepClear(stage, tl, ctrls);
           }
           stage.preload();
           if (exp.framingPlaying) playF(); else paintPlay();  // (a tela é refeita a cada mudança: continua tocando)
@@ -10048,6 +10049,19 @@
   // (no Lightroom agora) e ED (tem editada); botão direito numa miniatura: só essa foto no Lightroom, Delete edit….
   // Embaixo, o bloco "Lightroom Classic" com os botões do estado da sessão.
   const editPlay = { dir: 1, playing: true };
+  // Janela estreita: o que fica em cima à esquerda da foto (Align photos, teatro, Original / Edited) não pode ficar por
+  // baixo da barra de tocar; sem espaço, a barra desce uma linha (screenshot do dono, 2026-12-16)
+  function keepClear(host, left, ctrls) {
+    const fit = () => {
+      if (!ctrls.isConnected || !left.isConnected) return;
+      ctrls.classList.remove("below");
+      const a = left.getBoundingClientRect(), b = ctrls.getBoundingClientRect();
+      if (a.width && b.width && a.right > b.left - 8 && a.bottom > b.top && a.top < b.bottom) ctrls.classList.add("below");
+    };
+    if (window.ResizeObserver) new ResizeObserver(fit).observe(host);
+    requestAnimationFrame(fit);
+    return fit;
+  }
   // Speed e Reverse loop: os mesmos de todas as telas (pedido do dono, 2026-12-05)
   Object.defineProperty(editPlay, "speed", { get: () => speedIndex, set: (v) => { speedIndex = v; renderSpeed(); } });
   Object.defineProperty(editPlay, "reverse", { get: () => reverseLoop.checked, set: (v) => { reverseLoop.checked = !!v; } });
@@ -10222,12 +10236,12 @@
     preview.appendChild(tb);
     // No teatro a barra de cima some: o Original / Edited fica também sobre a foto, ao lado do botão do teatro
     // (dono, 2026-12-16)
-    { const viewT = segmented([["original", "Original"], ["edited", "Edited"]], showingEdited ? "edited" : "original",
+    const viewT = segmented([["original", "Original"], ["edited", "Edited"]], showingEdited ? "edited" : "original",
         (v) => { if ((v === "edited") === showingEdited) return; Promise.resolve(setShowEdited(session, v === "edited")).then(() => rerender()); },
         () => (hasEd ? "" : "No edited photos in this session yet"));
-      viewT.classList.add("edit-view", "edit-view-theater"); viewT.title = "Which version the previews and the export use";
-      viewT.addEventListener("pointerdown", (e) => e.stopPropagation());
-      preview.appendChild(viewT); }
+    viewT.classList.add("edit-view", "edit-view-theater"); viewT.title = "Which version the previews and the export use";
+    viewT.addEventListener("pointerdown", (e) => e.stopPropagation());
+    preview.appendChild(viewT);
     theaterFade(preview);
     // No teatro: ‹ ▶ › Speed e Reverse loop sobre a foto, no canto de cima à direita (somem 2 s depois de o mouse parar)
     const ctrls = el("div", "cs-review-ctrls stage-ctrls edit-ctrls");
@@ -10255,9 +10269,11 @@
     ctrls.append(button("", () => go(exp.photo - 1), { icon: "left", title: "Previous photo" }), ctrlPlay,
       button("", () => go(exp.photo + 1), { icon: "right", title: "Next photo" }), group, loop);
     const reveal = fadeControls(preview, ctrls);
+    const clearTop = keepClear(preview, viewT, ctrls);
     const applyT = () => {
       outer.classList.toggle("theater", !!exp.editTheater);
       outer.classList.toggle("theater-strip", !!exp.editTheater);
+      requestAnimationFrame(clearTop);
       tb.classList.toggle("on", !!exp.editTheater);
       tb.innerHTML = icon(exp.editTheater ? "theaterOut" : "theaterIn");
       tb.title = exp.editTheater ? "Leave theater mode" : "Theater mode: larger preview, settings hidden";

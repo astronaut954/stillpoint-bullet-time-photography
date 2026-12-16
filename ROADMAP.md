@@ -47,7 +47,10 @@ Manter esta lista em dia sempre que algo entrar, sair ou for publicado.
   o dono quais são os ganhos (por exemplo, mudar uma configuração para todas do mesmo modelo de uma vez, ver as
   diferenças entre modelos, a calibração por modelo da cartela). Ainda sem desenho. **2026-11-28:** o dono reforçou o
   pedido também para a lista Cameras e os Rig profiles: agrupar por marca e modelo para reduzir a lista em rigs com
-  MUITAS câmeras.
+  MUITAS câmeras. **2026-12-16:** o dono voltou ao pedido e fechou o alcance: o agrupamento vale
+  exclusivamente na parte de configurações (Camera settings), tanto no que a pessoa vê quanto no que ele faz. A ideia é
+  reduzir a quantidade de informação na tela juntando as câmeras em grupos, sem tirar o controle individual: dá para
+  abrir um grupo e mexer numa câmera só quando for preciso. Continua sem desenho; precisa de protótipos antes.
 - **Ease in e ease out na sequência, com grupos como keyframes** (pedido do dono, 2026-11-14): efeitos de aceleração e
   desaceleração no vídeo, editados por uma curva (gráfico) ou por linhas simples. Como as fotos podem ser tiradas em
   grupos, os grupos serviriam de keyframes. Ainda sem desenho.
