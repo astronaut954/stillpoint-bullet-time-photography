@@ -3753,6 +3753,20 @@ def scenario_align_tools(t, name, photos):
         # O tocador do Align cameras também no Align photos do Export (pedido do dono, 2026-11-26)
         pb = t.js("() => { const b = document.getElementById('alignPlayBar'); return b ? { text: b.textContent, ids: [...b.querySelectorAll('button')].map((x) => x.id + (x.disabled ? '-' : '')).filter(Boolean), inStage: !!b.closest('.align-stage') } : {}; }")
         check(t, "export align: the play bar is over the big photo (‹ ▶ › Speed, Reverse loop, Stop off)", pb.get("inStage") and "Speed" in pb.get("text", "") and "Reverse loop" in pb.get("text", "") and pb.get("ids") == ["alignPlay", "alignPlayStop-"], pb)
+        # A barra compacta como os outros painéis; Stop com ícone; forma K2 sem espaço; giro com dois dedos (2026-12-16)
+        bar2 = t.js("() => { const b = document.getElementById('alignPlayBar'), s = document.getElementById('alignPlayStop'); return [Math.round(b.getBoundingClientRect().height), !!s.querySelector('svg'), s.textContent.trim(), s.getAttribute('aria-label'), b.classList.contains('compact')]; }")
+        vp2 = t.page.viewport_size
+        t.page.set_viewport_size({"width": 860, "height": vp2["height"]}); time.sleep(0.9)
+        bar3 = t.js("() => { const b = document.getElementById('alignPlayBar'), tl = document.querySelector('.align-stage .align-tools').getBoundingClientRect(), r = b.getBoundingClientRect(); return [b.classList.contains('compact'), getComputedStyle(b.querySelector('.pc-speed')).display !== 'none', getComputedStyle(document.getElementById('alignPlayStop')).display !== 'none', r.left >= tl.right || r.bottom <= tl.top || r.top >= tl.bottom, getComputedStyle(b.querySelector('.play-speed')).display]; }")
+        t.page.set_viewport_size(vp2); time.sleep(0.8)
+        check(t, "export align: the play bar is as low as the other play panels (30 px), Stop is an icon, and in a narrow window it turns compact (speed in one button, loop icon, Stop) clear of the tools",
+              bar2[0] == 30 and bar2[1] and bar2[2] == "" and bar2[3] == "Stop" and (not bar3[0] or (bar3[1] and bar3[2] and bar3[4] == "none")) and bar3[3], (bar2, bar3))
+        rotv = lambda: float(t.js("() => document.querySelectorAll('.align-ctl input')[3].value"))
+        gest = lambda kind, rot: t.js("(a) => { const e = new Event(a[0], { bubbles: true, cancelable: true }); e.rotation = a[1]; document.querySelector('.align-stage').dispatchEvent(e); }", [kind, rot])
+        r0 = rotv(); gest("gesturestart", 0); gest("gesturechange", 1.5); r1 = rotv(); gest("gesturechange", 4); gest("gesturechange", 5.5); gest("gesturechange", 6); gest("gestureend", 6); time.sleep(0.4); r2 = rotv()
+        t.undo(); time.sleep(0.5); r3 = rotv()
+        check(t, "export align: two fingers turning on the trackpad rotate the photo (nothing under 2°, then it follows the fingers), and ⌘Z takes it back",
+              r1 == r0 and abs((r2 - r0) - 2.0) < 0.05 and abs(r3 - r0) < 0.05, (r0, r1, r2, r3))
         w0 = t.js("() => document.querySelector('.align-where').textContent")
         t.js("() => document.getElementById('alignPlay').click()"); time.sleep(0.5)
         p1 = t.js("() => ({ where: document.querySelector('.align-where').textContent, stage: document.querySelector('.align-stage').className, stop: document.getElementById('alignPlayStop').disabled })")
@@ -3908,7 +3922,7 @@ def scenario_rig_update(t, name, photos):
     foot = lambda: t.js("() => [...document.querySelectorAll('#rigUpdFoot button')].map(b => [b.textContent, b.disabled])")
     # (espera o botão aparecer: com a máquina de testes lenta, ele chegava depois da tentativa)
     # (Replace / Save as new profile… ficam na última etapa: havendo a etapa do alinhamento, passa por ela)
-    press = lambda label: (t.js("(l) => { const bs = [...document.querySelectorAll('#rigUpdFoot button')]; if (!bs.some(b => b.textContent === l)) { const n = bs.find(b => b.textContent === 'Next: alignment →'); if (n) n.click(); } }", label), time.sleep(0.3),
+    press = lambda label: (t.js("(l) => { const bs = [...document.querySelectorAll('#rigUpdFoot button')]; if (!bs.some(b => b.textContent === l)) { const n = bs.find(b => b.textContent === 'Alignment →'); if (n) n.click(); } }", label), time.sleep(0.3),
                            t.wait(lambda: t.js("(l) => [...document.querySelectorAll('#rigUpdFoot button')].some(b => b.textContent === l)", label), 8, 0.1),
                            t.js("(l) => [...document.querySelectorAll('#rigUpdFoot button')].find(b => b.textContent === l).click()", label))
     gostep = lambda n: (t.js("(n) => document.querySelector('#rigUpdSteps .cs-step[data-s=\"' + n + '\"]').click()", n), time.sleep(0.4))
@@ -3957,9 +3971,15 @@ def scenario_rig_update(t, name, photos):
         s1 = t.js("() => { const o = document.getElementById('orderOverlay'), k = {}; o.querySelectorAll('#orderTop .zw-lane i').forEach(c => { k[c.dataset.kind] = (k[c.dataset.kind] || 0) + 1; }); return { title: o.querySelector('h3').textContent, steps: [...o.querySelectorAll('#orderSteps .cs-step')].map(b => [b.textContent, b.classList.contains('on')]), kinds: k, legend: o.querySelector('.zw-pos-l').textContent, take: [document.getElementById('orderRetake').textContent, document.getElementById('orderRetake').classList.contains('btn-primary')], next: document.getElementById('orderSave').disabled, skip: [document.getElementById('orderCancel').classList.contains('hidden'), document.getElementById('orderSave').textContent, document.getElementById('orderReset').textContent, document.getElementById('orderReset').disabled], frames: o.querySelectorAll('#orderGallery .carousel .frame').length, upd: document.getElementById('rigUpdOverlay').classList.contains('hidden') }; }")
         check(t, "update profile: it opens on step 1 (Camera positions) without firing anything: one line with every camera (in the profile, new, not connected), 'Take the photos', and Next goes on without photos (no Skip button)",
               s1["title"] == "Update the rig profile “Test Rig”" and s1["steps"] == [["1 Camera positions", True], ["2 Changes", False], ["3 Alignment", False]] and s1["kinds"] == {"in": 25, "new": 35, "gone": 2}
-              and "62 cameras" in s1["legend"] and s1["take"] == ["Take the photos", True] and not s1["next"] and s1["skip"] == [True, "Next: changes →", "Reset cameras order", True] and s1["frames"] == 0 and s1["upd"], s1)
+              and "62 cameras" in s1["legend"] and s1["take"] == ["Take the photos", True] and not s1["next"] and s1["skip"] == [True, "Changes →", "Reset cameras order", True] and s1["frames"] == 0 and s1["upd"], s1)
         geo1 = t.js("() => { const o = document.getElementById('orderOverlay'), h = o.querySelector('.sheet-head'), f = o.querySelector('.sheet-actions'), b = document.getElementById('orderSave').getBoundingClientRect(), p = document.getElementById('orderHelp'); return [Math.round(h.getBoundingClientRect().bottom), Math.round(f.getBoundingClientRect().top), Math.round(b.top), Math.round(b.height), Math.round(b.right), getComputedStyle(h).borderBottomWidth, Math.round(p.getBoundingClientRect().height / parseFloat(getComputedStyle(p).lineHeight))]; }")
-        t.js("() => document.querySelector('#orderSteps .cs-step[data-s=\"3\"]').click()"); time.sleep(0.8)
+        dlg = lambda: t.js("() => document.getElementById('dialogOverlay').classList.contains('hidden') ? null : [document.getElementById('dialogTitle').textContent, [...document.querySelectorAll('#dialogActions button')].map(b => b.textContent)]")
+        dclick = lambda label: (t.js("(l) => [...document.querySelectorAll('#dialogActions button')].find(b => b.textContent === l).click()", label), time.sleep(0.6))
+        t.js("() => document.querySelector('#orderSteps .cs-step[data-s=\"3\"]').click()"); time.sleep(0.6)
+        ask1 = dlg(); dclick("Cancel"); stay = t.js("() => !document.getElementById('orderOverlay').classList.contains('hidden')")
+        t.js("() => document.querySelector('#orderSteps .cs-step[data-s=\"3\"]').click()"); time.sleep(0.6); dclick("Go on without photos")
+        check(t, "... going on from step 1 without the photos asks first (Cancel stays; 'Take the photos' and 'Go on without photos' are there)",
+              ask1 == ["Go on without the photos?", ["Cancel", "Go on without photos", "Take the photos"]] and stay, (ask1, stay))
         geo3 = t.js("() => { const o = document.getElementById('rigUpdOverlay'), h = o.querySelector('.cs-match-head'), f = document.getElementById('rigUpdFoot'), b = [...f.querySelectorAll('button')].pop().getBoundingClientRect(); return [Math.round(h.getBoundingClientRect().bottom), Math.round(f.getBoundingClientRect().top), Math.round(b.top), Math.round(b.height), Math.round(b.right), getComputedStyle(h).borderBottomWidth]; }")
         check(t, "... step 1 has the same frame as the other steps: the line under the text on top at the same height, the same footer (top, button height and right edge), and its text fits one line",
               all(abs(a - b) <= 1 for a, b in zip(geo1[:5], geo3[:5])) and geo1[5] == geo3[5] == "1px" and geo1[6] == 1, (geo1, geo3))
@@ -3968,7 +3988,7 @@ def scenario_rig_update(t, name, photos):
         back1k = t.js("() => { const k = {}; document.querySelectorAll('#orderTop .zw-lane i').forEach(c => { k[c.dataset.kind] = (k[c.dataset.kind] || 0) + 1; }); return [k, !document.getElementById('orderOverlay').classList.contains('hidden')]; }")
         check(t, "... from step 1 without photos, a click on a step of the header goes there without touching the order, and '← Changes' / '← Camera positions' come back: the line still has every camera",
               via3 == [2, ["27 cameras", "60 cameras"]] and back1k == [{"in": 25, "new": 35, "gone": 2}, True], (via3, back1k))
-        t.js("() => document.getElementById('orderSave').click()"); time.sleep(0.6)
+        t.js("() => document.getElementById('orderSave').click()"); time.sleep(0.6); dclick("Go on without photos")
         chg = lambda: t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-change')].map(c => [c.dataset.c, c.querySelector('.n').textContent, c.querySelector('.st').textContent])")
         st = lambda c: next((x[2] for x in chg() if x[0] == c), None)
         swc = lambda c: (t.js("(c) => document.querySelector('#rigUpdBody .zw-change[data-c=' + c + '] .zw-l .zw-sw').click()", c), time.sleep(0.3))
@@ -3977,7 +3997,7 @@ def scenario_rig_update(t, name, photos):
         c0 = chg()
         cells = t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-lane')].map(l => l.querySelectorAll('i').length)")
         check(t, "... it opens on one screen: the saved profile, the profile after the update and the changes, each with its state and its line of the rig; Cancel / Replace / Save as new profile…",
-              step() == 0 and [b[0] for b in foot()] == ["Cancel", "← Camera positions", "Next: alignment →"] and hdr() == [["1 Camera positions", False], ["2 Changes", True], ["3 Alignment", False]] and not t.js("() => !!document.querySelector('.rig-profile-menu')")
+              step() == 0 and [b[0] for b in foot()] == ["Cancel", "← Camera positions", "Alignment →"] and hdr() == [["1 Camera positions", False], ["2 Changes", True], ["3 Alignment", False]] and not t.js("() => !!document.querySelector('.rig-profile-menu')")
               and c0 == [["add", "35", "Accepted"], ["copy", "35", "Accepted"], ["gone", "2", "Accepted"], ["same", "25", "Nothing to do"]]
               and caps() == ["27 cameras", "60 cameras"] and len(cells) == 6 and set(cells) == {62}, (c0, caps(), cells, foot()))
         # (por padrão todas as mudanças vêm ligadas; dono, 2026-12-15. O resto do roteiro parte de copy e gone desligadas.)
@@ -4240,7 +4260,7 @@ def scenario_rig_update(t, name, photos):
         check(t, "... Reorder by photo has the play bar over the large photo (‹ ▶ › Speed − +)", bar[:5] == ["Previous photo", "Play the sequence", "Next photo", "Slower", "Faster"] and len(bar) == 7, bar)
         flow = t.js("() => [!document.getElementById('orderSteps').classList.contains('hidden'), document.getElementById('orderCancel').classList.contains('hidden') ? '' : 'Cancel 2', document.getElementById('orderSave').textContent]")
         flow2 = t.js("() => { const o = document.getElementById('orderOverlay'), s = o.querySelector('.sheet').getBoundingClientRect(); return [o.querySelector('h3').textContent, [...o.querySelectorAll('#orderSteps .cs-step')].map(b => [b.textContent, b.classList.contains('on')]), o.querySelectorAll('#orderTop .zw-lane').length, Math.abs(s.width - Math.min(1100, innerWidth * 0.92)) < 2 && Math.abs((s.top + s.bottom) / 2 - innerHeight / 2) < 2]; }")
-        check(t, "... the photos are step 1 of the same window: same title and size, the steps at the top right (1 on), the line of the rig on top, and the buttons say where they go", flow == [True, "", "Next: changes →"] and flow2 == ["Update the rig profile “Test Rig”", [["1 Camera positions", True], ["2 Changes", False], ["3 Alignment", False]], 1, True], (flow, flow2))
+        check(t, "... the photos are step 1 of the same window: same title and size, the steps at the top right (1 on), the line of the rig on top, and the buttons say where they go", flow == [True, "", "Changes →"] and flow2 == ["Update the rig profile “Test Rig”", [["1 Camera positions", True], ["2 Changes", False], ["3 Alignment", False]], 1, True], (flow, flow2))
         t.redo()
         seen = []
         for _ in range(15):

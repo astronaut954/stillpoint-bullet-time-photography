@@ -4870,14 +4870,18 @@
       slower.disabled = speedIndex === 0; faster.disabled = speedIndex === PLAY_SPEEDS.length - 1;
     };
     watchSpeed(speedVal, () => ed.paint());
-    const ctl = el("span", "rig-play-ctl");
-    ctl.append(prev, play, next, el("span", "align-auto-label", "Speed"), slower, speedVal, faster, rev);
+    const ctl = el("span", "rig-play-ctl"), spLabel = el("span", "align-auto-label", "Speed");
+    ctl.append(prev, play, next, spLabel, slower, speedVal, faster, rev);
     bar.appendChild(ctl);
+    // A forma compacta (K2, com o Stop): entra quando a barra encostaria nas ferramentas da esquerda (dono, 2026-12-16)
+    playCompact(bar, [spLabel, slower, speedVal, faster, rev], (d) => { speedIndex = Math.max(0, Math.min(PLAY_SPEEDS.length - 1, speedIndex + d)); renderSpeed(); ed.paint(); alPlayTick(ed); }, rev.querySelector("input"));
     // O Stop está sempre na barra, apagado até começar a tocar: a barra não muda de tamanho (pedido do dono, 2026-11-25)
-    const stop = button("Stop", () => { if (ed.playing) alPlayStop(ed); }, { kind: "btn-secondary btn-small", title: "Stop playing and go back to adjusting, on the photo that is showing" });
-    stop.id = "alignPlayStop";
+    const stop = button("", () => { if (ed.playing) alPlayStop(ed); }, { kind: "btn-secondary btn-small", title: "Stop playing and go back to adjusting, on the photo that is showing" });
+    stop.id = "alignPlayStop"; stop.classList.add("btn-icon"); stop.setAttribute("aria-label", "Stop");
+    stop.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1.5" y="1.5" width="9" height="9" fill="currentColor"/></svg>';  // (o ícone no lugar da palavra)
     stop.disabled = !ed.playing;
     bar.appendChild(stop);
+    requestAnimationFrame(() => { const st = bar.closest(".align-stage"), tools = st && st.querySelector(".align-tools"); if (st && tools) keepClear(st, tools, bar); });
     ed.paint();
   }
   function alRenderSave() {
@@ -5108,7 +5112,7 @@
     // (sem o "Skip": seguir sem mexer na ordem já é pular; dono, 2026-12-16)
     ui.orderCancel.classList.toggle("hidden", !!on);
     $("orderReset").classList.toggle("hidden", !on);
-    ui.orderSave.textContent = on ? "Next: changes →" : "Save order";
+    ui.orderSave.textContent = on ? "Changes →" : "Save order";
     const sheet = ui.orderOverlay.querySelector(".sheet"), top = $("orderTop");
     sheet.classList.toggle("upd", !!on);
     sheet.querySelector("h3").textContent = on && typeof rupd !== "undefined" ? "Update the rig profile “" + rupd.from + "”" : "Reorder by photo";
@@ -5205,7 +5209,13 @@
   ui.orderRetake.addEventListener("click", takeOrderPhotos);
   ui.orderCancel.addEventListener("click", () => closeOrder(false));
   $("orderLeave").addEventListener("click", () => rigUpdCancel());
-  ui.orderSave.addEventListener("click", () => closeOrder(!(order.keep && !orderGallery.items.length)));
+  ui.orderSave.addEventListener("click", () => { if (order.keep && !orderGallery.items.length) orderNoPhotosAsk(() => closeOrder(false)); else closeOrder(true); });
+  // Seguir da etapa 1 sem ter tirado as fotos: pergunta antes (dono, 2026-12-16)
+  function orderNoPhotosAsk(go) {
+    dialog("Go on without the photos?",
+      "Without the photos there is no way to check where each camera stands: the cameras keep the order they have now, and the new ones stay at the end.",
+      [{ label: "Cancel" }, { label: "Go on without photos", onClick: go }, { label: "Take the photos", primary: true, onClick: () => ui.orderRetake.click() }]);
+  }
   // A ordem em que a atualização abriu (as câmeras do perfil nos lugares delas e as novas no fim), só com as fotos de agora
   function orderBaseNames() {
     const have = new Set(orderGallery.items.map((i) => i.name)), base = (typeof rupd !== "undefined" && rupd.order0) || [];
@@ -9125,6 +9135,25 @@
       // Roda: zoom da vista (30% a 800%), em volta do ponto sob o mouse
       zoomAt(e, Math.exp(-d * 0.004));
     }, { passive: false });
+    // Girar com dois dedos no trackpad (Mac, como no Photoshop; dono, 2026-12-16): o gesto chega pelos eventos de gesto
+    // do WebKit, com o giro em graus desde o começo. Só começa a girar depois de 2° (uma pinça de zoom quase sempre
+    // traz um giro pequeno junto), e daí em diante acompanha os dedos.
+    {
+      let g = null;
+      stage.addEventListener("gesturestart", (e) => { g = { last: e.rotation || 0, on: false }; });
+      stage.addEventListener("gesturechange", (e) => {
+        if (!g || playing || !sizes[item.file]) return;
+        const r = e.rotation || 0;
+        if (!g.on) { if (Math.abs(r) < 2) return; g.on = true; g.last = r; lockStart(); stage.classList.add("rotating"); return; }
+        e.preventDefault();
+        const d = r - g.last; g.last = r;
+        if (!d) return;
+        tryApply((cand) => { cand.rot = Math.round((cand.rot + d) * 100) / 100; });
+        sync(); layout(); saveSoon();
+      });
+      const end = () => { if (g && g.on) stage.classList.remove("rotating"); g = null; };
+      stage.addEventListener("gestureend", end); stage.addEventListener("gesturecancel", end);
+    }
     exp.keyMove = (ddx, ddy, big) => { const step = big ? 10 : 1; stepOnce((cand) => { cand.dx += ddx * step; cand.dy += ddy * step; }); };
     exp.alignStartPan = (ev) => {
       try { stage.setPointerCapture(ev.pointerId); } catch (_) { /* (o botão já foi solto) */ }
@@ -11969,7 +11998,7 @@
     if (body.querySelector(".zw-cams")) body.querySelector(".zw-cams").scrollTop = keepDet;
     const saveBtns = [["Replace “" + rupd.from + "”", "", () => rigUpdDo("overwrite")], ["Save as new profile…", "btn-primary", () => change("name of the new profile", () => { rupd.back = rupd.step; rupd.step = 3; })]];
     if (onAlign) rigUpdFoot([["Cancel", "", rigUpdCancel], ["← Changes", "", () => rigUpdStepGo(2)], "|"].concat(saveBtns));
-    else if (alignC) rigUpdFoot([["Cancel", "", rigUpdCancel], ["← Camera positions", "", () => rigUpdStepGo(1)], "|", ["Next: alignment →", "btn-primary", () => rigUpdStepGo(3)]]);
+    else if (alignC) rigUpdFoot([["Cancel", "", rigUpdCancel], ["← Camera positions", "", () => rigUpdStepGo(1)], "|", ["Alignment →", "btn-primary", () => rigUpdStepGo(3)]]);
     else rigUpdFoot([["Cancel", "", rigUpdCancel], ["← Camera positions", "", () => rigUpdStepGo(1)], "|"].concat(saveBtns));
   }
   // As etapas no canto do cabeçalho (P2 + a etapa 3; dono, 2026-12-16): um clique leva à etapa. `on`: a etapa de agora.
@@ -11990,7 +12019,12 @@
     // Da tela das fotos: seguir para as mudanças (ou o alinhamento) usa a ordem das fotos, como o Next
     // (sem fotos não há ordem para usar: segue como o Next sem fotos. Antes isto gravava uma ordem vazia, e a faixa da
     // etapa 1 voltava só com as câmeras não conectadas; gravação do dono, 2026-12-16)
-    if (order.open && order.keep) { if (n === 1 || order.capturing) return; rupd.after = n === 3 ? 2 : 0; closeOrder(orderGallery.items.length > 0); return; }
+    if (order.open && order.keep) {
+      if (n === 1 || order.capturing) return;
+      const go = () => { rupd.after = n === 3 ? 2 : 0; closeOrder(orderGallery.items.length > 0); };
+      if (!orderGallery.items.length) orderNoPhotosAsk(go); else go();
+      return;
+    }
     if (n === 1) { if (rupd.byPhoto && rupd.photos) rigUpdToPhotos(rupd.order); else rigUpdPhoto(); return; }
     rupd.step = n === 3 ? 2 : 0; rupd.sel = null; rigUpdRender();
   }

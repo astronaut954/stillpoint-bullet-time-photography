@@ -3534,3 +3534,20 @@ html.kbd-focus .export-settings.theater .export-preview:focus-within .edit-view-
 .pc-menu button:hover { color: var(--noct-primary); background: var(--noct-elevated); }
 .pc-menu button.on { color: var(--noct-on-primary); background: var(--noct-primary); }
 .pc-menu { max-height: min(60vh, 420px); overflow-y: auto; }
+
+/* A barra de tocar das telas de alinhar à mão (dono, 2026-12-16): como os outros painéis de tocar (30 px, botões sem
+   moldura própria), o Stop com ícone, e a forma compacta quando falta espaço */
+.align-play { height: 30px; padding: 0; gap: 0; flex-wrap: nowrap; }
+.align-play .rig-play-ctl { gap: 0; flex-wrap: nowrap; }
+.align-play .btn { height: 28px; border: 0; background: transparent; }
+.align-play .btn.btn-icon { width: 30px; }
+.align-play .btn:hover:not(:disabled) { color: var(--noct-primary); background: var(--noct-elevated); }
+.align-play .rig-play-ctl > .btn + .btn { border-left: 1px solid var(--noct-border); }
+.align-play .align-auto-label { margin: 0 8px 0 0; padding-left: 10px; border-left: 1px solid var(--noct-border); line-height: 28px; }
+.align-play .log-option { margin: 0; padding: 0 10px; height: 28px; border-left: 1px solid var(--noct-border); display: inline-flex; align-items: center; }
+.align-play #alignPlayStop { border-left: 1px solid var(--noct-border); }
+.align-play.compact .pc-full { display: none !important; }
+.align-play.compact .pc-only { display: inline-flex !important; }
+.align-play .pc-speed { padding: 0 12px; border-left: 1px solid var(--noct-border); color: var(--noct-primary); font: 600 12px var(--noct-font-mono); letter-spacing: .04em; text-transform: none; white-space: pre; }
+.align-play .pc-loop { border-left: 1px solid var(--noct-border); }
+.align-play .pc-loop.on, .align-play .pc-loop.on:hover { background: var(--noct-primary); color: var(--noct-on-primary); }
