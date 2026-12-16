@@ -11565,7 +11565,8 @@
         if (c) { cell.style.background = ""; cell.style.backgroundColor = c; if (opt.hollow && opt.hollow(r)) cell.classList.add("dim"); }
         if (c === G) cell.classList.add("g");
         // (com câmeras escolhidas, Saved profile e After the update apagam as outras; dono, 2026-12-16)
-        if (opt.ref && selNow && (selNow.serials ? !selSet.has(r.serial) : i < selNow.a || i > selNow.b)) cell.classList.add("out");
+        // (também com um trecho: dentro dele só ficam acesas as câmeras da mudança; dono, 2026-12-16)
+        if (opt.ref && selNow && !selSet.has(r.serial)) cell.classList.add("out");
         box.appendChild(cell);
       });
       if (opt.ref) box.classList.add("ref");
@@ -11707,8 +11708,8 @@
           side.appendChild(b);
         });
         const main = el("div", "zw-main");
-        det.append(side, main);
-        const lg = el("div", "zw-lg"); const f1 = el("i"), f2 = el("i", "dim"); f1.style.backgroundColor = c.color; f2.style.backgroundColor = c.color; lg.append(f1, document.createTextNode("accepted"), f2, document.createTextNode("not accepted")); main.appendChild(lg);
+        const lg = el("div", "zw-lg"); const f1 = el("i"), f2 = el("i", "dim"); f1.style.backgroundColor = c.color; f2.style.backgroundColor = c.color; lg.append(f1, document.createTextNode("accepted"), f2, document.createTextNode("not accepted"));
+        det.append(lg, side, main);  // (a legenda numa linha própria em cima: a coluna Show começa na altura da barra do escolhido, ou da lista)
         if (sel) {
           // T1 (dono, 2026-12-16): a barra do que está escolhido usa o mesmo controle das mudanças e das câmeras: a
           // contagem e um switch (ligado = todas aceitas; um clique aceita todas ou, estando todas aceitas, nenhuma)

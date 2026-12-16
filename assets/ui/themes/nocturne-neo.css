@@ -3448,7 +3448,7 @@ button.list-pop-row:hover, .list-pop-row.on { background: rgba(var(--noct-primar
 .zw-filter.on { border-left-color: var(--noct-primary); color: var(--noct-primary); background: rgba(80, 255, 80, .08); }
 .zw-filter:focus-visible { outline: 2px solid var(--noct-primary); outline-offset: -2px; }
 .zw-main { min-width: 0; }
-.zw-main > .zw-lg { justify-content: flex-end; margin: 0 14px 8px 0; }
+.zw-det > .zw-lg { grid-column: 1 / -1; justify-content: flex-end; margin: 0 14px -8px 0; }
 .zw-selbar { display: flex; align-items: center; gap: 14px; padding: 8px 12px; margin-bottom: 8px; }
 .zw-selbar .nm { flex: 1; min-width: 0; }
 .zw-selbar .ct { font: 700 10px var(--noct-font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--noct-text-muted); white-space: nowrap; }

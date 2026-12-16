@@ -3955,6 +3955,8 @@ def scenario_rig_update(t, name, photos):
         dimmed = t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-row.top .zw-lane.ref')].map(l => { const o = [...l.querySelectorAll('i.out')].map(c => +c.dataset.k), n = l.querySelectorAll('i').length; return [o.length, n, Math.min(...o), Math.max(...o), getComputedStyle(l.querySelector('i.out')).opacity, (() => { const k = l.querySelector('i:not(.out):not(.off)'); return k ? getComputedStyle(k).opacity : '1'; })()]; })")
         check(t, "... with a stretch chosen, Saved profile and After the update dim every camera outside it (the ones inside stay as they are)",
               len(dimmed) == 2 and all(d[0] < d[1] and d[0] > d[1] - 20 and float(d[4]) < 0.3 and float(d[5]) > 0.5 for d in dimmed), dimmed)
+        tops = t.js("() => { const d = document.querySelector('#rigUpdBody .zw-change.open .zw-det'); return [d.querySelector('.zw-side').getBoundingClientRect().top, d.querySelector('.zw-selbar').getBoundingClientRect().top]; }")
+        check(t, "... the Show column starts at the same height as the bar of what is chosen", abs(tops[0] - tops[1]) < 1.5, tops)
         filt = t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-change.open .zw-side .zw-filter')].map(b => [b.firstChild.textContent, b.querySelector('.n').textContent, b.classList.contains('on')])")
         check(t, "... the filters are a column on the left of the list, each with its amount on the right (All first; the stretch is the one on)",
               len(filt) >= 2 and filt[0][0] == "All" and filt[0][1] == "35" and [f[2] for f in filt].count(True) == 1 and filt[1][2] and filt[1][0].startswith("The stretch"), filt)
