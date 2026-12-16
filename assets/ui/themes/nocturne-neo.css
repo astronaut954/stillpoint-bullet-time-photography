@@ -3469,3 +3469,8 @@ button.cs-step:focus-visible { outline: 2px solid var(--noct-primary); outline-o
 .zw-pos-l .cap { color: var(--noct-text); }
 .zw-pos-l .lg { display: inline-flex; align-items: center; gap: 6px; }
 .zw-pos-l .lg i { width: 9px; height: 9px; }
+
+/* Etapa 1 do Update profile (dono, 2026-12-16): o texto de cima igual ao das outras etapas; a chave das escolhidas */
+#orderOverlay .sheet.upd .sheet-head h3 { margin: 0 0 4px; }
+#orderOverlay .sheet.upd .sheet-head p { margin: 0; font-size: 13px; color: var(--noct-text-muted); }
+#orderTop .zw-row.pos { padding-bottom: 8px; }

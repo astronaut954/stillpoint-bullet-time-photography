@@ -4939,7 +4939,36 @@
       orderGallery.moveTo(Math.min(n, orderGallery.items.length));
     }, { kind: "btn-primary" });
     go.id = "orderMoveGo";
-    input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); go.click(); } });
+    // Só algarismos, e o mesmo jeito das caixas de número do Align photos (dono, 2026-12-16): o que não é algarismo é
+    // barrado antes de entrar; clicar seleciona o número inteiro; Enter confirma e sai da caixa; Esc desiste; as setas
+    // para cima e para baixo somam e tiram 1; ⌘Z na caixa desfaz como fora dela
+    const digits = (t) => t.replace(/[^0-9]/g, "").slice(0, 4);
+    input.addEventListener("beforeinput", (e) => {
+      if (!/^insert/.test(e.inputType || "")) return;
+      const data = e.data != null ? e.data : e.dataTransfer ? e.dataTransfer.getData("text/plain") : "";
+      if (!data) return;
+      const a = input.selectionStart == null ? input.value.length : input.selectionStart, z = input.selectionEnd == null ? a : input.selectionEnd;
+      const next = input.value.slice(0, a) + data + input.value.slice(z);
+      if (digits(next) !== next) e.preventDefault();
+    });
+    input.addEventListener("input", () => { const c = digits(input.value); if (c !== input.value) input.value = c; });
+    input.addEventListener("pointerdown", (e) => { if (document.activeElement !== input && e.button === 0) { e.preventDefault(); input.focus(); input.select(); } });
+    input.addEventListener("focus", () => input.select());
+    input.addEventListener("keydown", (e) => {
+      const n = orderGallery.items.length;
+      if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); const ok = parseInt(input.value, 10) >= 1; go.click(); if (ok) input.blur(); return; }
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); input.value = ""; input.blur(); return; }
+      if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+        e.preventDefault(); e.stopPropagation();
+        const cur = parseInt(input.value, 10) || (orderGallery.selection[0] || 0) + 1;
+        input.value = String(Math.max(1, Math.min(Math.max(1, n), cur + (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 10 : 1)))); input.select(); return;
+      }
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === "z" || e.key === "Z" || e.key === "y")) {
+        e.preventDefault(); e.stopPropagation();
+        if (input.value !== "") { input.value = ""; return; }
+        input.blur(); if (e.key === "y" || e.shiftKey) doRedo(); else doUndo();
+      }
+    });
     moveTo.append(document.createTextNode("Move to"), input, go);
     orderGallery.setActions([
       moveTo,
@@ -11798,9 +11827,9 @@
     list.scrollTop = keepTop;
     if (body.querySelector(".zw-cams")) body.querySelector(".zw-cams").scrollTop = keepDet;
     const saveBtns = [["Replace “" + rupd.from + "”", "", () => rigUpdDo("overwrite")], ["Save as new profile…", "btn-primary", () => change("name of the new profile", () => { rupd.back = rupd.step; rupd.step = 3; })]];
-    if (onAlign) rigUpdFoot([["Cancel", "", rigUpdCancel], ["← Back to the changes", "", () => rigUpdStepGo(2)], "|"].concat(saveBtns));
-    else if (alignC) rigUpdFoot([["Cancel", "", rigUpdCancel], "|", ["Next: alignment →", "btn-primary", () => rigUpdStepGo(3)]]);
-    else rigUpdFoot([["Cancel", "", rigUpdCancel], "|"].concat(saveBtns));
+    if (onAlign) rigUpdFoot([["Cancel", "", rigUpdCancel], ["← Changes", "", () => rigUpdStepGo(2)], "|"].concat(saveBtns));
+    else if (alignC) rigUpdFoot([["Cancel", "", rigUpdCancel], ["← Camera positions", "", () => rigUpdStepGo(1)], "|", ["Next: alignment →", "btn-primary", () => rigUpdStepGo(3)]]);
+    else rigUpdFoot([["Cancel", "", rigUpdCancel], ["← Camera positions", "", () => rigUpdStepGo(1)], "|"].concat(saveBtns));
   }
   // As etapas no canto do cabeçalho (P2 + a etapa 3; dono, 2026-12-16): um clique leva à etapa. `on`: a etapa de agora.
   function rigUpdSteps(box, on, hasAlign) {
@@ -11818,7 +11847,9 @@
   function rigUpdStepGo(n) {
     if (!rupd.open || !rupd.plan) return;
     // Da tela das fotos: seguir para as mudanças (ou o alinhamento) usa a ordem das fotos, como o Next
-    if (order.open && order.keep) { if (n === 1 || order.capturing) return; rupd.after = n === 3 ? 2 : 0; closeOrder(true); return; }
+    // (sem fotos não há ordem para usar: segue como o Next sem fotos. Antes isto gravava uma ordem vazia, e a faixa da
+    // etapa 1 voltava só com as câmeras não conectadas; gravação do dono, 2026-12-16)
+    if (order.open && order.keep) { if (n === 1 || order.capturing) return; rupd.after = n === 3 ? 2 : 0; closeOrder(orderGallery.items.length > 0); return; }
     if (n === 1) { if (rupd.byPhoto && rupd.photos) rigUpdToPhotos(rupd.order); else rigUpdPhoto(); return; }
     rupd.step = n === 3 ? 2 : 0; rupd.sel = null; rigUpdRender();
   }
@@ -11830,7 +11861,7 @@
     if (!rupd.open || !rupd.plan) { top.innerHTML = ""; top.classList.add("hidden"); return; }
     const G = "var(--noct-primary)", A = "var(--noct-pending)", R = "var(--noct-danger)";
     const rows = rupd.plan.rows, byName = {}; rows.forEach((r) => { if (r.kind !== "gone") byName[r.name] = r; });
-    const items = orderGallery.items, names = items.length ? items.map((i) => i.name) : (rupd.order || []).filter((nm) => byName[nm]);
+    const items = orderGallery.items, base = rupd.order && rupd.order.some((nm) => byName[nm]) ? rupd.order : cameraOrderNames(), names = items.length ? items.map((i) => i.name) : base.filter((nm) => byName[nm]);
     const slots = names.map((nm, i) => ({ name: nm, r: byName[nm], photo: i }));
     rows.filter((r) => r.kind === "gone").sort((a, b) => a.was - b.was).forEach((r) => slots.splice(Math.min(slots.length, Math.max(0, r.was - 1)), 0, { name: r.name, r, gone: true }));
     const N = slots.length, picked = new Set(items.length ? orderGallery.selection : []);
@@ -11843,12 +11874,13 @@
       if (!n) return; const k = el("span", "lg"), sq = el("i"); sq.style.backgroundColor = c; k.append(sq, document.createTextNode(n + " " + label)); left.appendChild(k); });
     const lane = el("div", "zw-lane ref"); lane.style.height = "16px";
     slots.forEach((x, i) => { const c = el("i"); c.dataset.k = String(i); const col = x.gone ? R : x.r && x.r.was ? G : A; c.dataset.kind = x.gone ? "gone" : x.r && x.r.was ? "in" : "new"; c.style.backgroundColor = col; if (col === G) c.classList.add("g"); lane.appendChild(c); });
-    // As fotos escolhidas na fileira: uma caixa em volta de cada trecho seguido, como o trecho escolhido nas mudanças
+    // As fotos escolhidas na fileira: uma chave embaixo de cada trecho seguido (dono, 2026-12-16; a faixa não amplia
+    // sozinha: só com o mouse)
     let run = null;
     slots.forEach((x, i) => {
       const on = !x.gone && picked.has(x.photo);
       if (on && !run) run = { a: i, b: i }; else if (on) run.b = i;
-      if ((!on || i === N - 1) && run) { const m = el("div", "zw-selbox"); m.style.left = (run.a / N * 100) + "%"; m.style.width = ((run.b - run.a + 1) / N * 100) + "%"; lane.appendChild(m); run = null; }
+      if ((!on || i === N - 1) && run) { const m = el("div", "zw-bracket"); m.style.left = (run.a / N * 100) + "%"; m.style.width = ((run.b - run.a + 1) / N * 100) + "%"; lane.appendChild(m); run = null; }
     });
     const about = (x) => {
       const f = document.createDocumentFragment(), head = el("div", "zw-tip-head");
@@ -11882,17 +11914,10 @@
       if (e.clientX !== zwTip.x) { zwTip.dir = e.clientX > zwTip.x ? 1 : -1; zwTip.x = e.clientX; }
       hover(e.clientX);
     });
-    // As fotos escolhidas na fileira deixam a lupa aberta em cima delas (travada); o mouse na faixa leva a lupa com ele
-    // e, ao sair, ela volta para as escolhidas (dono, 2026-12-16)
-    const pickedSlots = slots.map((x, i) => (!x.gone && picked.has(x.photo) ? i : -1)).filter((i) => i >= 0);
-    const lockX = () => (pickedSlots.length ? (pickedSlots[0] + pickedSlots[pickedSlots.length - 1] + 1) / 2 / N * lane.clientWidth : -1);
-    lane.addEventListener("mouseleave", () => { lane.querySelectorAll("i.hot").forEach((c) => c.classList.remove("hot")); zwTipHide(); zwLens.onPaint = null; const x = lockX(); zwLensAt(lane, Math.max(0, x), x >= 0); });
+    lane.addEventListener("mouseleave", () => { lane.querySelectorAll("i.hot").forEach((c) => c.classList.remove("hot")); zwTipHide(); zwLens.onPaint = null; zwLensAt(lane, 0, false); });
     const row = el("div", "zw-row top pos"); row.append(left, lane); top.appendChild(row);
     zwTipHide();
-    const was = zwLens.cur && zwLens.k > 0 && zwLens.pos >= 0 ? { k: zwLens.k, pos: zwLens.pos } : null;
     zwLensMeasure(top, N);
-    const x = lockX();
-    if (x >= 0) { zwLensAt(lane, x, true); if (was) { zwLens.k = was.k; zwLens.pos = Math.min(lane.clientWidth - 0.01, was.pos); } }
   }
   // Skip pergunta antes de seguir (decisão do dono, 2026-12-04)
   function rigUpdSkip() {
@@ -11910,7 +11935,7 @@
   function rigUpdOrderDone() {
     order.onDone = (saved, names, prev) => {
       $("rigUpdOverlay").classList.remove("hidden");
-      if (!saved) { rupd.step = 0; rigUpdRender(); if (!rupd.plan) rigUpdPlan(); return; }
+      if (!saved) { rupd.step = rupd.after || 0; rupd.after = 0; rigUpdRender(); if (!rupd.plan) rigUpdPlan(); return; }
       // (a ordem nova vai para as câmeras pela fila delas: espera a lista chegar nessa ordem)
       const t0 = Date.now();
       const wait = () => (cameraOrderNames().join("|") === names.join("|") || Date.now() - t0 > 8000 ? rigUpdPlan({ names, prev }) : setTimeout(wait, 100));
@@ -14984,7 +15009,7 @@
     exportOverlay: () => { if (!exp.waiting) askCloseExport(); },
     settingsOverlay: () => $("settingsOverlay").classList.add("hidden"),
     aboutOverlay: () => $("aboutOverlay").classList.add("hidden"),
-    orderOverlay: () => ui.orderCancel.click(),
+    orderOverlay: () => (order.keep ? rigUpdCancel() : ui.orderCancel.click()),  // (na atualização do perfil: a pergunta de sair dela)
     rigUpdOverlay: () => rigUpdCancel(),
     camSettingsOverlay: () => closeCamSettingsAsk(),
     dialogOverlay: () => { const b = dialogCancelButton(); if (b) b.click(); },
@@ -15011,7 +15036,7 @@
       // O campo já trata Enter/Esc; com o foco num botão da caixa (Tab), o Esc também desiste dela
       if (open === "promptOverlay") { if (e.target === $("promptInput")) return false; e.overlayHandled = true; e.preventDefault(); e.stopImmediatePropagation(); $("promptCancel").click(); return true; }
       // Numa caixa de número do alinhamento, o Esc só desiste do que foi digitado (a caixa trata); a tela continua
-      if (e.target && e.target.classList && e.target.classList.contains("align-num")) return false;
+      if (e.target && e.target.classList && (e.target.classList.contains("align-num") || e.target.id === "orderMoveTo")) return false;  // (e na caixa do Move to)
       e.overlayHandled = true;
       e.preventDefault(); e.stopImmediatePropagation();
       // Dentro de "Align photos", o Esc volta ao Framing, como "Done aligning" (decisão do dono, 2026-11-04)

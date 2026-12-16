@@ -47,6 +47,12 @@ def rig_ratio(t, label):
 def _box_ready(t, sel, wait=40):
     # (espera o elemento ter tamanho na tela: com a máquina de testes lenta, ele às vezes ainda não estava lá)
     t.wait(lambda: t.js("(q) => { const e = document.querySelector(q); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; }", sel), wait, 0.1)
+    # (a caixa lida no mesmo instante, pela página: entre a espera e a leitura o elemento às vezes era refeito, e o
+    # bounding_box do Playwright voltava vazio; falhava só na rodada completa, com a máquina cheia)
+    for _ in range(50):
+        box = t.js("(q) => { const e = document.querySelector(q); if (!e) return null; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? { x: r.left, y: r.top, width: r.width, height: r.height } : null; }", sel)
+        if box: return box
+        time.sleep(0.1)
     return t.page.locator(sel).first.bounding_box()
 
 
@@ -3934,6 +3940,12 @@ def scenario_rig_update(t, name, photos):
         check(t, "update profile: it opens on step 1 (Camera positions) without firing anything: one line with every camera (in the profile, new, not connected), 'Take the photos', and Next goes on without photos (no Skip button)",
               s1["title"] == "Update the rig profile “Test Rig”" and s1["steps"] == [["1 Camera positions", True], ["2 Changes", False], ["3 Alignment", False]] and s1["kinds"] == {"in": 25, "new": 35, "gone": 2}
               and "62 cameras" in s1["legend"] and s1["take"] == ["Take the photos", True] and not s1["next"] and s1["skip"] == [True, "Next: changes →", "New cameras to the end", True] and s1["frames"] == 0 and s1["upd"], s1)
+        t.js("() => document.querySelector('#orderSteps .cs-step[data-s=\"3\"]').click()"); time.sleep(0.8)
+        via3 = [t.js("() => +document.getElementById('rigUpdBody').dataset.step"), t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-cap b')].map(b => b.textContent)")]
+        press("← Changes"); time.sleep(0.3); press("← Camera positions"); time.sleep(0.6)
+        back1k = t.js("() => { const k = {}; document.querySelectorAll('#orderTop .zw-lane i').forEach(c => { k[c.dataset.kind] = (k[c.dataset.kind] || 0) + 1; }); return [k, !document.getElementById('orderOverlay').classList.contains('hidden')]; }")
+        check(t, "... from step 1 without photos, a click on a step of the header goes there without touching the order, and '← Changes' / '← Camera positions' come back: the line still has every camera",
+              via3 == [2, ["27 cameras", "60 cameras"]] and back1k == [{"in": 25, "new": 35, "gone": 2}, True], (via3, back1k))
         t.js("() => document.getElementById('orderSave').click()"); time.sleep(0.6)
         chg = lambda: t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-change')].map(c => [c.dataset.c, c.querySelector('.n').textContent, c.querySelector('.st').textContent])")
         st = lambda c: next((x[2] for x in chg() if x[0] == c), None)
@@ -3943,7 +3955,7 @@ def scenario_rig_update(t, name, photos):
         c0 = chg()
         cells = t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-lane')].map(l => l.querySelectorAll('i').length)")
         check(t, "... it opens on one screen: the saved profile, the profile after the update and the changes, each with its state and its line of the rig; Cancel / Replace / Save as new profile…",
-              step() == 0 and [b[0] for b in foot()] == ["Cancel", "Next: alignment →"] and hdr() == [["1 Camera positions", False], ["2 Changes", True], ["3 Alignment", False]] and not t.js("() => !!document.querySelector('.rig-profile-menu')")
+              step() == 0 and [b[0] for b in foot()] == ["Cancel", "← Camera positions", "Next: alignment →"] and hdr() == [["1 Camera positions", False], ["2 Changes", True], ["3 Alignment", False]] and not t.js("() => !!document.querySelector('.rig-profile-menu')")
               and c0 == [["add", "35", "Accepted"], ["copy", "35", "Accepted"], ["gone", "2", "Accepted"], ["same", "25", "Nothing to do"]]
               and caps() == ["27 cameras", "60 cameras"] and len(cells) == 6 and set(cells) == {62}, (c0, caps(), cells, foot()))
         # (por padrão todas as mudanças vêm ligadas; dono, 2026-12-15. O resto do roteiro parte de copy e gone desligadas.)
@@ -4052,7 +4064,7 @@ def scenario_rig_update(t, name, photos):
         gostep(3)
         a3 = [step(), hdr(), [b[0] for b in foot()], chg(), t.js("() => document.querySelectorAll('#rigUpdBody .zw-row.top .zw-lane.ref').length")]
         check(t, "... the alignment is its own step (3 Alignment): only the cameras without alignment, the two lines of the profile on top, and Replace / Save as new profile… are here",
-              a3[0] == 2 and a3[1] == [["1 Camera positions", False], ["2 Changes", False], ["3 Alignment", True]] and a3[2] == ["Cancel", "← Back to the changes", "Replace “Test Rig”", "Save as new profile…"]
+              a3[0] == 2 and a3[1] == [["1 Camera positions", False], ["2 Changes", False], ["3 Alignment", True]] and a3[2] == ["Cancel", "← Changes", "Replace “Test Rig”", "Save as new profile…"]
               and len(a3[3]) == 1 and a3[3][0][0] == "align" and a3[3][0][2] == "Align later" and a3[4] == 2, a3)
         cards = t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-card')].map(c => [c.querySelector('b').textContent, c.classList.contains('on')])")
         t.js("() => document.querySelector('#rigUpdBody .zw-card').click()"); time.sleep(0.3)
@@ -4119,10 +4131,10 @@ def scenario_rig_update(t, name, photos):
         t.wait(lambda: not t.js("() => document.getElementById('orderOverlay').classList.contains('hidden')") and t.js("() => document.getElementById('orderRetake').textContent") == "Take the photos", 15)
         t.js("() => document.getElementById('orderRetake').click()")
         t.wait(lambda: not t.js("() => document.getElementById('orderOverlay').classList.contains('hidden')") and not t.js("() => document.getElementById('orderSave').disabled"), 60); time.sleep(0.5)
-        lane1 = t.js("() => { const l = document.querySelector('#orderTop .zw-lane'), b = l.querySelector('.zw-selbox').getBoundingClientRect(), c = l.children[0].getBoundingClientRect(); return [l.querySelectorAll('i').length, l.querySelectorAll('.zw-selbox').length, Math.abs(b.left - c.left) < 4, document.getElementById('orderRetake').textContent]; }")
-        check(t, "... with the photos, the photo chosen in the row is marked on the line (a box around its place), and the button turns into 'Take new photos'", lane1 == [62, 1, True, "Take new photos"], lane1)
+        lane1 = t.js("() => { const l = document.querySelector('#orderTop .zw-lane'), b = l.querySelector('.zw-bracket').getBoundingClientRect(), c = l.children[0].getBoundingClientRect(); return [l.querySelectorAll('i').length, l.querySelectorAll('.zw-bracket').length + (b.top >= l.getBoundingClientRect().bottom ? 0 : 9) + l.querySelectorAll('.zw-selbox').length, Math.abs(b.left - c.left) < 4, document.getElementById('orderRetake').textContent]; }")
+        check(t, "... with the photos, the photo chosen in the row is marked on the line (a bracket under its place, no box), and the button turns into 'Take new photos'", lane1 == [62, 1, True, "Take new photos"], lane1)
         t.js("() => document.querySelectorAll('#orderGallery .carousel .frame')[7].click()"); time.sleep(0.4)
-        lane2 = t.js("() => { const l = document.querySelector('#orderTop .zw-lane'), b = l.querySelector('.zw-selbox').getBoundingClientRect(), c = l.children[7].getBoundingClientRect(); return Math.abs(b.left - c.left) < 4; }")
+        lane2 = t.js("() => { const l = document.querySelector('#orderTop .zw-lane'), b = l.querySelector('.zw-bracket').getBoundingClientRect(), c = l.children[7].getBoundingClientRect(); return Math.abs(b.left - c.left) < 4; }")
         lc = t.js("() => { const c = document.querySelector('#orderTop .zw-lane').children[30].getBoundingClientRect(); return [c.left + c.width / 2, c.top + c.height / 2, c.width]; }")
         t.page.mouse.move(lc[0] - 8, lc[1]); time.sleep(0.1); t.page.mouse.move(lc[0], lc[1]); time.sleep(0.9)
         tip1 = t.js("() => { const b = document.querySelector('.zw-tip'), l = document.querySelector('#orderTop .zw-lane'), c = l.querySelector('i.hot'); return [b ? b.textContent : '', +getComputedStyle(b).opacity > 0.9 && b.getBoundingClientRect().top >= l.getBoundingClientRect().bottom && l.getBoundingClientRect().left >= document.querySelector('.zw-pos-l').getBoundingClientRect().right, c ? c.getBoundingClientRect().width : 0]; }")
@@ -4138,8 +4150,11 @@ def scenario_rig_update(t, name, photos):
         lockw = t.js("() => { const l = document.querySelector('#orderTop .zw-lane'); return [l.children[7].getBoundingClientRect().width, l.children[45].getBoundingClientRect().width]; }")
         t.js("() => document.querySelector('#orderGallery .carousel .frame').click()"); time.sleep(0.8)
         lockw2 = t.js("() => { const l = document.querySelector('#orderTop .zw-lane'); return [l.children[0].getBoundingClientRect().width, l.children[7].getBoundingClientRect().width, l.children[45].getBoundingClientRect().width]; }")
-        check(t, "... the lens stays open on the photo chosen (with the mouse away from the line), and goes with it to the next one chosen",
-              lockw[0] > lockw[1] * 1.3 and lockw2[0] > lockw2[2] * 1.3 and abs(lockw2[1] - lockw2[2]) < lockw2[2] * 0.6, (lockw, lockw2))
+        check(t, "... choosing a photo does not open the lens by itself (only the mouse on the line does)", abs(lockw[0] - lockw[1]) < 0.5 and abs(lockw2[0] - lockw2[2]) < 0.5, (lockw, lockw2))
+        t.page.click("#orderMoveTo"); t.page.keyboard.type("a3x-.,"); mv1 = t.js("() => document.getElementById('orderMoveTo').value")
+        t.page.keyboard.press("ArrowUp"); mv2 = t.js("() => document.getElementById('orderMoveTo').value")
+        t.page.keyboard.press("Escape"); mv3 = t.js("() => [document.getElementById('orderMoveTo').value, document.activeElement.id]")
+        check(t, "... Move to takes only digits, the arrows add and take 1, and Esc gives up and leaves the box (like the number boxes of Align photos)", mv1 == "3" and mv2 == "4" and mv3 == ["", ""], (mv1, mv2, mv3))
         t.page.fill("#orderMoveTo", "5"); t.page.press("#orderMoveTo", "Enter"); time.sleep(0.8)
         n1 = names()
         flashed = t.js("() => document.querySelectorAll('#orderGallery .carousel .frame.flash-move').length")
