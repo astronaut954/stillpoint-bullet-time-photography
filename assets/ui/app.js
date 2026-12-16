@@ -7676,12 +7676,8 @@
       });
       boxA.appendChild(sel);
       appSelect(sel);
-      if (rig && mode === "rig") {
-        const back = button("Back to automatic", () => { expTrack(); st.align.byFile = {}; rigApply(session, st, true).then((changed) => { if (!changed) alignSave(session, st); expTrack(); rerender(); }); }, { kind: "btn-link", title: "Drops your adjustments and goes back to the alignment of the rig" });
-        back.id = "alignBackAuto";
-        back.disabled = !rigTouched(st);
-        boxA.appendChild(back);
-      }
+      // (o "Back to automatic" saiu daqui: fazia o mesmo que o Reset all, que agora diz para onde volta; escolha R2 do
+      // dono, 2026-12-16)
       const keeps = el("span", "align-keeps"); keeps.id = "alignKeeps";
       boxA.insertBefore(keeps, boxA.firstChild);
       top.appendChild(boxA);
@@ -8366,11 +8362,59 @@
       if (rigOn()) { rigApply(session, st, all).then((changed) => { if (!changed) alignSave(session, st); expTrack(); rerender(); }); return; }
       alignSave(session, st); expTrack(); rerender();
     };
-    const resetOne = button("Reset photo", () => resetTo(false),
-      { kind: "btn-secondary", title: rigStep ? "This photo goes back to the values from the stick" : rigOn() ? "This photo goes back to the alignment of the rig" : "" });
-    resets.appendChild(resetOne);
-    resets.appendChild(button("Reset all", () => resetTo(true),
-      { kind: "btn-secondary", title: rigStep ? "Every photo goes back to the values from the stick" : rigOn() ? "Every photo goes back to the alignment of the rig" : "" }));
+    // Com "Rig" escolhido, cada reset tem dois destinos (escolha R2 do dono, 2026-12-16): o botão volta ao alinhamento
+    // do rig, como sempre; a seta pequena ao lado abre a lista com os dois (o do rig, ou a foto como saiu da câmera).
+    // "As shot" numa foto só: ela fica sem mover, tamanho, giro nem espelhamento, e conta como ajuste da pessoa por cima
+    // do rig. Para isso ficar guardado (uma foto sem ajuste nenhum volta ao rig sozinha), ela leva um deslocamento de
+    // um centésimo de pixel, que não se vê. "As shot" em todas é o mesmo que escolher None em Alignment.
+    const asShot = (all) => {
+      clearTimeout(saveTimer); clearTimeout(saveSoonTimer);
+      if (all) { const sel = $("alignModeSel"); if (sel) { sel.value = "none"; sel.dispatchEvent(new Event("change")); } return; }
+      expTrack();
+      st.align.byFile[item.file] = Object.assign(ALIGN_ID(), { dx: 0.01 });
+      alignSave(session, st); expTrack(); rerender();
+    };
+    const resetMenu = (wrap, all) => {
+      document.querySelectorAll(".rs-menu").forEach((m) => m.remove());
+      const menu = el("div", "rs-menu");
+      const close = () => { menu.remove(); wrap.classList.remove("open"); document.removeEventListener("pointerdown", away, true); document.removeEventListener("keydown", key, true); };
+      const away = (e) => { if (!menu.contains(e.target)) close(); };
+      const key = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } };
+      const selM = $("alignModeSel"), rigName = selM && selM.options[0] ? selM.options[0].textContent.replace(/ · edited$/, "") : "Rig";
+      [["To the rig alignment", rigName + " · flip of the rig stays", () => resetTo(all)],
+       [all ? "To the photos as shot" : "To the photo as shot", "No move, size, rotation or flip", () => asShot(all)]].forEach(([a, b, run]) => {
+        const it = el("button", "rs-item"); it.type = "button";
+        it.appendChild(el("span", "rs-a", a)); it.appendChild(el("span", "rs-b", b));
+        it.addEventListener("click", () => { close(); run(); });
+        menu.appendChild(it);
+      });
+      document.body.appendChild(menu);
+      const r = wrap.getBoundingClientRect(), h = menu.offsetHeight, w = Math.max(r.width, 250);
+      menu.style.width = w + "px";
+      menu.style.left = Math.max(6, Math.min(window.innerWidth - w - 6, r.right - w)) + "px";
+      menu.style.top = (r.bottom + 2 + menu.offsetHeight > window.innerHeight - 6 ? r.top - 2 - menu.offsetHeight : r.bottom + 2) + "px";
+      wrap.classList.add("open");
+      setTimeout(() => { document.addEventListener("pointerdown", away, true); document.addEventListener("keydown", key, true); }, 0);
+    };
+    const splitReset = (label, all, tip) => {
+      const wrap = el("div", "rs-split");
+      const main = button(label, () => resetTo(all), { kind: "btn-secondary", title: tip });
+      wrap.appendChild(main);
+      if (rigOn()) {
+        const more = el("button", "rs-more"); more.type = "button";
+        more.title = "Choose where it goes back to: the rig alignment or as shot";
+        more.setAttribute("aria-label", label + ": choose where it goes back to");
+        more.innerHTML = '<svg viewBox="0 0 10 6" width="8" height="5" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';
+        more.addEventListener("click", (e) => { e.stopPropagation(); if (wrap.classList.contains("open")) return; resetMenu(wrap, all); });
+        wrap.classList.add("has-more");
+        wrap.appendChild(more);
+      }
+      return wrap;
+    };
+    const resetWrap = splitReset("Reset photo", false, rigStep ? "This photo goes back to the values from the stick" : rigOn() ? "This photo goes back to the alignment of the rig" : "");
+    const resetOne = resetWrap.firstChild;
+    resets.appendChild(resetWrap);
+    resets.appendChild(splitReset("Reset all", true, rigStep ? "Every photo goes back to the values from the stick" : rigOn() ? "Every photo goes back to the alignment of the rig" : ""));
     self.appendChild(resets);
     const cf = el("div", "align-cf", "Measuring the photos…");  // o quadro comum numa linha, aqui mesmo
     self.appendChild(cf);
@@ -8781,6 +8825,7 @@
       curTagEl.textContent = on && items.length > 1 ? pad(items[0].order || 1) + "–" + pad(items[items.length - 1].order || items.length) : curTagText;
       const rowLab = anchorPop.querySelector(".align-anchor-lab"); if (rowLab) rowLab.textContent = on ? "Canvas" : "Photo";
       [...anchorGrid.children].forEach((d, i) => { d.title = "Anchor for Size and Rotate: " + ANCHOR_NAMES[i].toLowerCase() + " of the " + (on ? "canvas" : "photo"); d.setAttribute("aria-label", d.title); });
+      { const m = resetWrap.querySelector(".rs-more"); if (m) m.disabled = on; }
       resetOne.disabled = on;  // (com a edição global ligada, "Reset photo" fica desligado; pedido do dono, 2026-11-26)
       if (!first) { anchorShow(); layout(); }
     };

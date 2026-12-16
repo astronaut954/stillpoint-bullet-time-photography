@@ -2395,9 +2395,11 @@ def scenario_align_cameras(t, name, photos):
         t.js("() => document.querySelector('#exportSettings .framing-align-btn').click()")
         time.sleep(1.5)
         sel = lambda: t.js("() => { const e = document.getElementById('alignModeSel'); return e ? [e.value, [...e.options].map(o => o.textContent).join('|')] : null; }")
-        back_off = lambda: t.js("() => { const b = document.getElementById('alignBackAuto'); return b ? b.disabled : null; }")
+        # (o "Back to automatic" saiu em 2026-12-16, escolha R2 do dono: o Reset all faz o mesmo. "back_off" passou a ler
+        # se o seletor está sem o "· edited")
+        back_off = lambda: t.js("() => { const s = document.getElementById('alignModeSel'); return !s ? null : document.getElementById('alignBackAuto') ? 'still there' : !/ · edited$/.test(s.options[0].textContent); }")
         v = sel()
-        check(t, "Align photos: the Alignment selector shows 'Rig · date' and 'None', on Rig; 'Back to automatic' is off",
+        check(t, "Align photos: the Alignment selector shows 'Rig · date' and 'None', on Rig; nothing edited",
               bool(v) and v[0] == "rig" and v[1].startswith("Rig · ") and v[1].endswith("|None") and back_off() is True, (v, back_off()))
         kp = t.js("() => { const e = document.getElementById('alignKeeps'); return [e.textContent, e.classList.contains('warn')]; }")
         check(t, "Align photos: 'Keeps N% of the photos' next to Alignment, amber below 80%",
@@ -2412,7 +2414,7 @@ def scenario_align_cameras(t, name, photos):
         b = t.page.locator('#exportSettings .align-ctl', has_text="Size").locator("button").nth(1)
         b.click(modifiers=["Shift"])
         time.sleep(0.8)
-        check(t, "Align photos: an adjustment on top turns 'Back to automatic' on", saved() != auto_text and back_off() is False)
+        check(t, "Align photos: an adjustment on top marks the selector as edited", saved() != auto_text and back_off() is False)
         # Alinhamento diferente do rig (protótipos B e C, 2026-11-26): o seletor diz "· edited", a miniatura mexida tem
         # o quadrado e "Edited", e o This photo mostra a etiqueta e o valor do rig ao lado da caixa mudada
         marks = lambda: t.js("""() => { const s = document.getElementById('alignModeSel'), ex = document.getElementById('exportSettings');
@@ -2424,8 +2426,8 @@ def scenario_align_cameras(t, name, photos):
         m1 = marks()
         check(t, "Align photos: an edited photo is marked (selector '· edited' in amber, the square on its thumbnail (no word under it), 'Edited' tag and the rig value next to Size; with the anchor off the photo centre, Move changes too)",
               m1["sel"].endswith(" · edited") and m1["amber"] and m1["thumbs"].count("d-") == 1 and "w" not in m1["thumbs"] and m1["tag"] and any(re.match(r"Size:Rig \d+\.\d$", n) for n in m1["notes"]) and m1["boxes"] == len(m1["notes"]), m1)
-        t.button("Back to automatic")
-        check(t, "Align photos: 'Back to automatic' returns to the alignment of the rig", t.wait(lambda: saved() == auto_text and back_off() is True, 8), saved())
+        t.button("Reset all")
+        check(t, "Align photos: 'Reset all' returns to the alignment of the rig", t.wait(lambda: saved() == auto_text and back_off() is True, 8), saved())
         time.sleep(0.6)
         m2 = marks()
         check(t, "Align photos: back on the alignment of the rig, the marks are gone", m2["sel"].startswith("Rig · ") and "edited" not in m2["sel"] and not m2["amber"] and "d" not in m2["thumbs"] and "w" not in m2["thumbs"] and not m2["tag"] and not m2["notes"] and m2["boxes"] == 0, m2)
@@ -2439,9 +2441,33 @@ def scenario_align_cameras(t, name, photos):
             reset(name)
             check(t, "Align photos: with 'Rig', '%s' returns to the alignment of the rig (not to zero)" % name,
                   changed and t.wait(lambda: saved() == auto_text and back_off() is True, 8), saved())
+        # Os dois destinos do reset (R2 do dono, 2026-12-16): seta pequena ao lado de cada botão; a lista tem "To the rig
+        # alignment" e "as shot"
+        more = lambda k: t.js("(k) => { const w = document.querySelectorAll('#exportSettings .align-resets .rs-split')[k], m = w.querySelector('.rs-more'), r = m.getBoundingClientRect(), b = w.getBoundingClientRect(); m.click(); return [Math.round(r.width), Math.round(r.height), Math.round(b.width)]; }", k)
+        menu = lambda: t.js("() => [...document.querySelectorAll('.rs-menu .rs-a')].map((e) => e.textContent)")
+        pick = lambda txt: t.js("(x) => [...document.querySelectorAll('.rs-menu .rs-item')].find((e) => e.querySelector('.rs-a').textContent === x).click()", txt)
+        hb = more(0); time.sleep(0.3); mn = menu()
+        gone = t.js("() => !document.getElementById('alignBackAuto')")
+        pick("To the photo as shot"); time.sleep(1.0)
+        one = [x for x in saved().split(";") if x and not x.startswith("@")]
+        cur_file = t.js("() => document.querySelector('#exportSettings .export-strip > li.selected, #exportSettings .export-strip > li.on') ? 1 : 0")
+        shot = [x for x in one if re.search(r":0\.01,0\.00,1\.00000,0\.000,", x)]
+        fields = t.js("() => [...document.querySelectorAll('#exportSettings .align-ctl input')].slice(0, 4).map((i) => i.value)")
+        check(t, "Align photos: with 'Rig', each reset has a small arrow (hitbox about 14 px) that opens the two destinations; 'To the photo as shot' leaves that photo with no move, size, rotation or flip, kept as an adjustment on top of the rig; 'Back to automatic' is gone",
+              hb[0] <= 16 and hb[1] <= 18 and hb[0] < hb[2] / 4 and mn == ["To the rig alignment", "To the photo as shot"] and gone and len(shot) == 1 and back_off() is False and [float(x) for x in fields] == [0, 0, 100, 0], (hb, mn, gone, one, fields))
+        more(0); time.sleep(0.3); pick("To the rig alignment")
+        ok_rig = t.wait(lambda: saved() == auto_text and back_off() is True, 8)
+        more(1); time.sleep(0.3); mn2 = menu(); pick("To the photos as shot"); time.sleep(1.2)
+        v2 = sel()
+        none_now = bool(v2) and v2[0] == "none" and all(re.search(r":0\.00,0\.00,1\.00000,0\.000,", x) for x in saved().split(";") if x and not x.startswith("@") and ":" in x)
+        t.js("() => { const s = document.getElementById('alignModeSel'); s.value = 'rig'; s.dispatchEvent(new Event('change')); }")
+        back_rig = t.wait(lambda: saved() == auto_text, 8)
+        check(t, "Align photos: 'To the rig alignment' goes back to the rig; in Reset all, 'To the photos as shot' is the same as choosing None in Alignment (and Rig brings the rig back)",
+              ok_rig and mn2 == ["To the rig alignment", "To the photos as shot"] and none_now and back_rig, (ok_rig, mn2, v2, saved()))
+        b.click(modifiers=["Shift"]); time.sleep(0.8); reset("Reset photo"); t.wait(lambda: saved() == auto_text, 8)
         t.undo()
         check(t, "Align photos: undo of 'Reset photo' brings the adjustment back in one step", t.wait(lambda: saved() != auto_text and len(parse(saved())) == 4, 8), saved())
-        t.button("Back to automatic")
+        t.button("Reset all")
         t.wait(lambda: saved() == auto_text, 8)
         # Âncora (AN2): a grade no título, o losango na foto, e Size e Rotate em volta dela (o ponto não sai do lugar)
         amark = lambda: t.js("() => { const m = document.querySelector('#exportSettings .align-anchor-mark').getBoundingClientRect(); return [Math.round(m.left), Math.round(m.top)]; }")
@@ -2510,7 +2536,7 @@ def scenario_align_cameras(t, name, photos):
         a2, v2 = amark(), fvals()
         check(t, "anchor: Size and Rotate act around it (the anchor stays where it was on the screen; Move X and Move Y follow)",
               abs(a2[0] - a1[0]) <= 1 and abs(a2[1] - a1[1]) <= 1 and v2[2] != v0[2] and v2[3] != v0[3] and (v2[0] != v0[0] or v2[1] != v0[1]), (a1, a2, v0, v2))
-        t.button("Back to automatic")
+        t.button("Reset all")
         t.wait(lambda: saved() == auto_text, 8)
         time.sleep(0.6)
         # Edição global (G2): o botão da barra de ferramentas; ligado, a mudança numa foto vale para todas, como a
@@ -2646,7 +2672,7 @@ def scenario_align_cameras(t, name, photos):
         time.sleep(0.8)
         g4 = nums()
         check(t, "edit all: turned off, a change goes to the open photo only", len(g4) == 4 and sum(1 for k in range(4) if abs(g4[k][2] - g3[k][2]) > 1e-6) == 1 and t.js("() => !document.querySelector('#exportSettings .align-block.all-on')"), (g3, g4))
-        t.button("Back to automatic")
+        t.button("Reset all")
         t.wait(lambda: saved() == auto_text, 8)
         time.sleep(0.6)
         # Canvas (C1, revisto em 2026-11-27): o seletor foto / canvas à direita do título do painel; no modo canvas o
@@ -2709,12 +2735,12 @@ def scenario_align_cameras(t, name, photos):
         t.page.click("#exportSettings .flip-btn[data-flip=h]")
         time.sleep(1.0)
         m3 = marks()
-        check(t, "Align photos: a flipped photo is marked as edited and turns 'Back to automatic' on", m3["sel"].endswith(" · edited") and m3["thumbs"].count("d-") == 1 and "w" not in m3["thumbs"] and m3["tag"] and m3["boxes"] == 0 and back_off() is False, (m3, back_off()))
-        t.button("Back to automatic")
+        check(t, "Align photos: a flipped photo is marked as edited and marks the selector as edited", m3["sel"].endswith(" · edited") and m3["thumbs"].count("d-") == 1 and "w" not in m3["thumbs"] and m3["tag"] and m3["boxes"] == 0 and back_off() is False, (m3, back_off()))
+        t.button("Reset all")
         ok = t.wait(lambda: saved() == auto_text and back_off() is True, 8)
         time.sleep(0.6)
         m4 = marks()
-        check(t, "Align photos: 'Back to automatic' takes the flip off too", ok and "d" not in m4["thumbs"] and not m4["tag"] and "edited" not in m4["sel"], (saved(), m4))
+        check(t, "Align photos: 'Reset all' takes the flip off too", ok and "d" not in m4["thumbs"] and not m4["tag"] and "edited" not in m4["sel"], (saved(), m4))
         t.js("() => { const e = document.getElementById('alignModeSel'); e.value = 'none'; e.dispatchEvent(new Event('change', { bubbles: true })); }")
         check(t, "Align photos: 'None' removes the alignment (photos as they came out)", t.wait(lambda: saved() == "" and (t.session(s) or {}).get("alignMode") == "none", 8), saved())
         time.sleep(1.5)

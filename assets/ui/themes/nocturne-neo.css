@@ -3572,3 +3572,18 @@ html.kbd-focus .export-settings.theater .export-preview:focus-within .edit-view-
 #sessionGallery .stage .stage-view { position: absolute; left: 10px; top: 10px; z-index: 3; height: 30px; box-sizing: border-box; background: rgba(0, 0, 0, .78); opacity: 0; transition: opacity .3s ease; }
 #sessionGallery .stage .stage-view button { height: 28px; }
 #sessionGallery .stage:has(.stage-ctrls.show) .stage-view, #sessionGallery .stage .stage-view:hover, #sessionGallery .stage:focus-within .stage-view { opacity: 1; }
+
+/* Reset photo / Reset all com dois destinos (R2 do dono, 2026-12-16): o botão inteiro faz o reset de sempre; a seta, à
+   direita, é discreta e tem uma área de clique pequena */
+.align-resets > :nth-child(3) { grid-column: 1 / -1; }
+.rs-split { position: relative; display: flex; min-width: 0; }
+.rs-split > .btn { flex: 1; min-width: 0; margin: 0; }
+.rs-split.has-more > .btn { padding-right: 14px; }
+.rs-split .rs-more { position: absolute; right: 2px; top: 50%; width: 14px; height: 16px; margin-top: -8px; padding: 0; display: flex; align-items: center; justify-content: center; background: none; border: 0; color: var(--noct-text-muted); opacity: .7; cursor: pointer; }
+.rs-split .rs-more:hover, .rs-split.open .rs-more { color: var(--noct-primary); opacity: 1; }
+.rs-menu { position: fixed; z-index: 4000; box-sizing: border-box; background: var(--noct-bg, #020c05); border: 1px solid var(--noct-primary); box-shadow: 0 0 18px rgba(0, 255, 90, .25); }
+.rs-menu .rs-item { display: block; width: 100%; padding: 8px 12px; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--noct-border); cursor: pointer; }
+.rs-menu .rs-item:last-child { border-bottom: 0; }
+.rs-menu .rs-item:hover, .rs-menu .rs-item:focus-visible { background: var(--noct-elevated); outline: none; }
+.rs-menu .rs-a { display: block; font: 600 11px var(--noct-font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--noct-primary); }
+.rs-menu .rs-b { display: block; margin-top: 3px; font: 11px/1.4 var(--noct-font-mono); color: var(--noct-text-muted); }
