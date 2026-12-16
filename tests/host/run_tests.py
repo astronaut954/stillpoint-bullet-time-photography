@@ -3951,7 +3951,17 @@ def scenario_rig_update(t, name, photos):
         t.page.mouse.move(ln[0] + ln[2] * 0.70, ln[1]); t.page.mouse.down(); t.page.mouse.move(ln[0] + ln[2] * 0.85, ln[1], steps=5); t.page.mouse.up(); time.sleep(0.4)
         selbar = t.js("() => { const b = document.querySelector('#rigUpdBody .zw-selbar .nm'); return b ? b.textContent : ''; }")
         marks = t.js("() => [document.querySelectorAll('#rigUpdBody .zw-row.top .zw-selbox').length, document.querySelectorAll('#rigUpdBody .zw-change[data-c=add] .zw-selbox').length]")
-        t.js("() => document.querySelectorAll('#rigUpdBody .zw-selbar .zw-pick')[1].click()"); time.sleep(0.4)
+        t1 = t.js("() => { const b = document.querySelector('#rigUpdBody .zw-selbar'); return [b.querySelector('.ct').textContent, b.querySelector('.zw-sw').getAttribute('aria-checked'), b.querySelector('.zw-x').textContent, b.querySelectorAll('.zw-pick').length]; }")
+        dimmed = t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-row.top .zw-lane.ref')].map(l => { const o = [...l.querySelectorAll('i.out')].map(c => +c.dataset.k), n = l.querySelectorAll('i').length; return [o.length, n, Math.min(...o), Math.max(...o), getComputedStyle(l.querySelector('i.out')).opacity, (() => { const k = l.querySelector('i:not(.out):not(.off)'); return k ? getComputedStyle(k).opacity : '1'; })()]; })")
+        check(t, "... with a stretch chosen, Saved profile and After the update dim every camera outside it (the ones inside stay as they are)",
+              len(dimmed) == 2 and all(d[0] < d[1] and d[0] > d[1] - 20 and float(d[4]) < 0.3 and float(d[5]) > 0.5 for d in dimmed), dimmed)
+        filt = t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-change.open .zw-side .zw-filter')].map(b => [b.firstChild.textContent, b.querySelector('.n').textContent, b.classList.contains('on')])")
+        check(t, "... the filters are a column on the left of the list, each with its amount on the right (All first; the stretch is the one on)",
+              len(filt) >= 2 and filt[0][0] == "All" and filt[0][1] == "35" and [f[2] for f in filt].count(True) == 1 and filt[1][2] and filt[1][0].startswith("The stretch"), filt)
+        t.js("() => document.querySelector('#rigUpdBody .zw-selbar .zw-sw').click()"); time.sleep(0.4)
+        t1b = t.js("() => { const b = document.querySelector('#rigUpdBody .zw-selbar'); return [b.querySelector('.ct').textContent, b.querySelector('.zw-sw').getAttribute('aria-checked')]; }")
+        check(t, "... the bar of what is chosen has the count and one switch, like the changes (no pair of buttons): 'All accepted' and on; one click and none of them is accepted",
+              t1[0] == "All accepted" and t1[1] == "true" and t1[2] == "Clear selection" and t1[3] == 0 and t1b[1] == "false" and t1b[0].startswith("0 accepted"), (t1, t1b))
         mixed = st("add"); shown = t.js("() => document.querySelectorAll('#rigUpdBody .zw-cam').length")
         import re as _re
         mm = _re.match(r"(\d+) accepted · (\d+) not", mixed or "")

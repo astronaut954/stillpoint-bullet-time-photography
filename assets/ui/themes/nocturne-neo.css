@@ -3437,3 +3437,21 @@ button.list-pop-row:hover, .list-pop-row.on { background: rgba(var(--noct-primar
 
 /* S2 (dono, 2026-12-15): triângulo cheio, sem caixa, à esquerda do sinal */
 .zw-row.chg .zw-l .cv, .zw-change.open .zw-row.chg .zw-l .cv { border: 0; }
+
+/* Update profile (dono, 2026-12-16): F3 (filtros numa coluna à esquerda da lista), T1 (barra do escolhido com contagem
+   e switch) e as câmeras fora do escolhido apagadas em Saved profile e After the update */
+.zw-det { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 16px; align-items: start; }
+.zw-side { border: 1px solid var(--noct-border-strong); }
+.zw-side .cap { padding: 7px 10px; border-bottom: 1px solid var(--noct-border-strong); font: 700 10px var(--noct-font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--noct-text-dim); }
+.zw-filter { display: flex; justify-content: space-between; gap: 8px; width: 100%; margin: 0; padding: 8px 10px; height: auto; border: 0; border-left: 3px solid transparent; border-radius: 0; background: transparent; color: var(--noct-text); font: 700 10px var(--noct-font-mono); letter-spacing: .1em; text-transform: uppercase; text-align: left; cursor: pointer; }
+.zw-filter:hover { color: var(--noct-primary); }
+.zw-filter.on { border-left-color: var(--noct-primary); color: var(--noct-primary); background: rgba(80, 255, 80, .08); }
+.zw-filter:focus-visible { outline: 2px solid var(--noct-primary); outline-offset: -2px; }
+.zw-main { min-width: 0; }
+.zw-main > .zw-lg { justify-content: flex-end; margin: 0 14px 8px 0; }
+.zw-selbar { display: flex; align-items: center; gap: 14px; padding: 8px 12px; margin-bottom: 8px; }
+.zw-selbar .nm { flex: 1; min-width: 0; }
+.zw-selbar .ct { font: 700 10px var(--noct-font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--noct-text-muted); white-space: nowrap; }
+.zw-selbar .zw-x { margin: 0 0 0 4px; padding: 0 0 0 14px; height: auto; width: auto; border: 0; border-left: 1px solid var(--noct-border-strong); border-radius: 0; background: transparent; color: var(--noct-text-muted); font: 700 10px var(--noct-font-mono); letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; cursor: pointer; }
+.zw-selbar .zw-x:hover { color: var(--noct-primary); }
+.zw-lane.ref i.out { opacity: .22 !important; }

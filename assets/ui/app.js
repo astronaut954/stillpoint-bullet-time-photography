@@ -11564,6 +11564,8 @@
         const c = colorOf(r), cell = el("i", c ? "" : "off"); cell.dataset.k = String(i);
         if (c) { cell.style.background = ""; cell.style.backgroundColor = c; if (opt.hollow && opt.hollow(r)) cell.classList.add("dim"); }
         if (c === G) cell.classList.add("g");
+        // (com câmeras escolhidas, Saved profile e After the update apagam as outras; dono, 2026-12-16)
+        if (opt.ref && selNow && (selNow.serials ? !selSet.has(r.serial) : i < selNow.a || i > selNow.b)) cell.classList.add("out");
         box.appendChild(cell);
       });
       if (opt.ref) box.classList.add("ref");
@@ -11689,41 +11691,36 @@
         box.appendChild(cards);
       } else if (open && !c.fixed) {
         const det = el("div", "zw-det");
-        // "Show": um menu com todas, o trecho escolhido, por modelo e (nos ajustes) as que só mudaram um ajuste
+        // "Show": os filtros: todas, o trecho escolhido, por modelo e (nos ajustes) as que só mudaram um ajuste
         const picks = [["All · " + n, null]];
         if (sel && !sel.label) picks.push([(chosen.length === 1 ? "Camera " + numOf(chosen[0]) : "The stretch " + numOf(slots[sel.a]) + "–" + numOf(slots[sel.b])) + " · " + chosen.length, "keep"]);
         const models = {}; c.list.forEach((r) => { (models[r.model] = models[r.model] || []).push(r); });
         if (Object.keys(models).length > 1) Object.keys(models).sort().slice(0, 4).forEach((m) => picks.push([m.replace(/^Canon EOS /, "") + " · " + models[m].length, models[m]]));
         if (c.diff) { const one = {}; c.list.forEach((r) => { const d = rigUpdDiffOf(r); if (d.length === 1) (one[d[0].name] = one[d[0].name] || []).push(r); }); Object.keys(one).sort((a, b) => one[b].length - one[a].length).slice(0, 3).forEach((k) => picks.push(["Only " + k + " changed · " + one[k].length, one[k]])); }
         const cur = !sel ? 0 : Math.max(0, picks.findIndex((p) => (sel.label ? p[0] === sel.label : p[1] === "keep")));
-        const bar = el("div", "zw-show"); bar.appendChild(el("span", "cap", "Show"));
-        const menuBtn = el("button", "zw-menu-btn", picks[cur][0] + "  ▾"); menuBtn.type = "button"; menuBtn.setAttribute("aria-haspopup", "listbox");
-        const holder = el("span", "zw-menu-hold"); holder.appendChild(menuBtn);
-        menuBtn.addEventListener("click", (e) => {
-          e.stopPropagation();
-          const old = holder.querySelector(".zw-menu"); if (old) { old.remove(); return; }
-          const m = el("div", "zw-menu");
-          picks.forEach(([label, of], i) => { const b = el("button", i === cur ? "on" : "", label); b.type = "button";
-            b.addEventListener("click", (ev) => { ev.stopPropagation(); if (!of) rupd.sel = null; else if (of !== "keep") { const ks = of.map((r) => slotOf[r.serial]); rupd.sel = { c: c.id, a: Math.min(...ks), b: Math.max(...ks), serials: of.map((r) => r.serial), label }; } rigUpdRender(); });
-            m.appendChild(b); });
-          holder.appendChild(m);
-          const away = (ev) => { if (!holder.contains(ev.target)) { m.remove(); document.removeEventListener("pointerdown", away, true); } };
-          document.addEventListener("pointerdown", away, true);
+        // F3 (dono, 2026-12-16): os filtros numa coluna à esquerda da lista, cada um com a quantidade à direita
+        const side = el("div", "zw-side"); side.appendChild(el("div", "cap", "Show"));
+        picks.forEach(([label, of], i) => {
+          const parts = label.split(" · "), count = parts.pop(), b = el("button", "zw-filter" + (i === cur ? " on" : "")); b.type = "button"; b.setAttribute("aria-pressed", String(i === cur));
+          b.append(el("span", "", parts.join(" · ")), el("span", "n", count));
+          b.addEventListener("click", (ev) => { ev.stopPropagation(); if (!of) rupd.sel = null; else if (of !== "keep") { const ks = of.map((r) => slotOf[r.serial]); rupd.sel = { c: c.id, a: Math.min(...ks), b: Math.max(...ks), serials: of.map((r) => r.serial), label }; } rigUpdRender(); });
+          side.appendChild(b);
         });
-        bar.appendChild(holder);
-        const lg = el("span", "zw-lg"); const f1 = el("i"), f2 = el("i", "dim"); f1.style.backgroundColor = c.color; f2.style.backgroundColor = c.color; lg.append(f1, document.createTextNode("accepted"), f2, document.createTextNode("not accepted")); bar.appendChild(lg);
-        det.appendChild(bar);
+        const main = el("div", "zw-main");
+        det.append(side, main);
+        const lg = el("div", "zw-lg"); const f1 = el("i"), f2 = el("i", "dim"); f1.style.backgroundColor = c.color; f2.style.backgroundColor = c.color; lg.append(f1, document.createTextNode("accepted"), f2, document.createTextNode("not accepted")); main.appendChild(lg);
         if (sel) {
-          // A barra do que está escolhido (de volta ao detalhe, como era; dono, 2026-12-15)
-          const selOn = chosen.filter(c.on).length, act = el("div", "zw-selbar");
+          // T1 (dono, 2026-12-16): a barra do que está escolhido usa o mesmo controle das mudanças e das câmeras: a
+          // contagem e um switch (ligado = todas aceitas; um clique aceita todas ou, estando todas aceitas, nenhuma)
+          const selOn = chosen.filter(c.on).length, act = el("div", "zw-selbar"), all = selOn === chosen.length;
           const name = sel.label ? sel.label.replace(/ · \d+$/, "") : chosen.length === 1 ? "Camera " + numOf(chosen[0]) + " · " + chosen[0].name : "Cameras " + numOf(slots[sel.a]) + "–" + numOf(slots[sel.b]);
           act.appendChild(el("span", "nm", name + (chosen.length === 1 && !sel.label ? "" : " · " + plural(chosen.length, "camera", "cameras") + " of this change")));
-          const mk = (label, on, v) => { const b = el("button", "zw-pick" + (on ? " on" : ""), label); b.type = "button"; b.addEventListener("click", (e) => { e.stopPropagation(); change(c.id + " selection", () => chosen.forEach((r) => c.set(r, v))); }); return b; };
-          act.append(mk("Accept", selOn === chosen.length, true), mk("Do not accept", selOn === 0, false));
-          const x = el("button", "zw-x", "×"); x.type = "button"; x.setAttribute("aria-label", "Clear the selection"); x.addEventListener("click", (e) => { e.stopPropagation(); rupd.sel = null; rigUpdRender(); }); act.appendChild(x);
-          det.appendChild(act);
+          act.appendChild(el("span", "ct", chosen.length === 1 ? (all ? "Accepted" : "Not accepted") : all ? "All accepted" : selOn + " accepted · " + (chosen.length - selOn) + " not"));
+          act.appendChild(sw(all, () => change(c.id + " selection", () => chosen.forEach((r) => c.set(r, !all))), "Accept these cameras"));
+          const x = el("button", "zw-x", "Clear selection"); x.type = "button"; x.addEventListener("click", (e) => { e.stopPropagation(); rupd.sel = null; rigUpdRender(); }); act.appendChild(x);
+          main.appendChild(act);
         }
-        if (c.offNote) det.appendChild(el("div", "zw-offnote", c.offNote));
+        if (c.offNote) main.appendChild(el("div", "zw-offnote", c.offNote));
         const camsBox = el("div", "zw-cams");
         chosen.slice(0, 400).forEach((r) => {
           const line = el("div", "zw-cam"), t = el("span", "t"), on = c.on(r);
@@ -11732,7 +11729,7 @@
           line.append(el("span", "nm", numOf(r) + " · " + r.name), t, el("span", "stt" + (on ? " on" : ""), on ? "Accepted" : "Not accepted"), sw(on, () => change(c.id + " camera", () => { c.set(r, !c.on(r)); }), r.name));
           camsBox.appendChild(line);
         });
-        det.appendChild(camsBox);
+        main.appendChild(camsBox);
         box.appendChild(det);
       }
       list.appendChild(box);
