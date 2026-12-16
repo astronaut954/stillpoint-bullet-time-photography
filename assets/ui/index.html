@@ -198,7 +198,7 @@
           <h3 id="rigUpdTitle"></h3>
           <p id="rigUpdSub"></p>
         </div>
-        <div class="cs-steps"><span id="rigUpdStep0" class="cs-step">1 Cameras</span><span class="cs-step-sep">—</span><span id="rigUpdStep1" class="cs-step">2 Settings</span><span class="cs-step-sep">—</span><span id="rigUpdStep2" class="cs-step">3 Alignment</span><span class="cs-step-sep">—</span><span id="rigUpdStep3" class="cs-step">4 Save</span></div>
+        <div id="rigUpdSteps" class="cs-steps"></div>
       </div>
       <div id="rigUpdBody" class="pu-body"></div>
       <div id="rigUpdFoot" class="pu-foot"></div>
@@ -212,8 +212,10 @@
           <p id="orderHelp">Drag the photos into the order the cameras are set up (Shift+click or Cmd/Ctrl+click selects several to move together). The first photo becomes camera 01.</p>
         </div>
         <!-- (aberto pelo Update profile: as etapas, como nas outras etapas da atualização; 2026-12-05) -->
-        <div id="orderSteps" class="cs-steps hidden"><span class="cs-step on">1 Camera positions</span><span class="cs-step-sep">—</span><span class="cs-step">2 Review</span><span class="cs-step-sep">—</span><span class="cs-step">3 Save</span></div>
+        <div id="orderSteps" class="cs-steps hidden"></div>
       </div>
+      <!-- (aberto pelo Update profile: as duas faixas do perfil, como na tela das mudanças; 2026-12-16) -->
+      <div id="orderTop" class="hidden"></div>
       <div id="orderGallery" class="gallery"></div>
       <div class="sheet-actions">
         <button id="orderRetake" class="btn btn-secondary">Take new photos</button>

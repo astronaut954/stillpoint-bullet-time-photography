@@ -3455,3 +3455,13 @@ button.list-pop-row:hover, .list-pop-row.on { background: rgba(var(--noct-primar
 .zw-selbar .zw-x { margin: 0 0 0 4px; padding: 0 0 0 14px; height: auto; width: auto; border: 0; border-left: 1px solid var(--noct-border-strong); border-radius: 0; background: transparent; color: var(--noct-text-muted); font: 700 10px var(--noct-font-mono); letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; cursor: pointer; }
 .zw-selbar .zw-x:hover { color: var(--noct-primary); }
 .zw-lane.ref i.out { opacity: .22 !important; }
+
+/* Update profile em etapas (P2 + etapa 3; dono, 2026-12-16): as etapas são botões; a tela das fotos é a mesma janela */
+button.cs-step { margin: 0; height: auto; border-radius: 0; background: transparent; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+button.cs-step:hover { border-color: var(--noct-primary); color: var(--noct-primary); }
+button.cs-step.on { background: var(--noct-primary); border-color: var(--noct-primary); color: var(--noct-on-primary); cursor: default; }
+button.cs-step:focus-visible { outline: 2px solid var(--noct-primary); outline-offset: 2px; }
+#orderOverlay .sheet.upd { width: min(1100px, 92vw); max-width: none; height: 86vh; max-height: none; position: relative; top: calc(var(--log-h) / 2); }  /* (no mesmo lugar da janela das mudanças, que é centrada na tela inteira) */
+#orderTop { margin: 2px 0 10px; }
+#orderTop.hidden { display: none; }
+#orderTop .zw-lane { pointer-events: none; }

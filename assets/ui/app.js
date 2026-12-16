@@ -5028,11 +5028,19 @@
     history.redo = history.redo.filter((a) => !a.orderWindow);
   }
   // Aberto pelo Update profile: as etapas no canto de cima e os botões Back / Next, como nas outras etapas (2026-12-05)
+  // P2 (dono, 2026-12-16): é a etapa 1 da atualização, na mesma janela: o mesmo título, as etapas no canto, as duas
+  // faixas do perfil em cima, e os botões dizem para onde vão
   function orderFlowUi(on) {
     $("orderSteps").classList.toggle("hidden", !on);
     $("orderLeave").classList.toggle("hidden", !on);
-    ui.orderCancel.textContent = on ? "Back" : "Cancel";
-    ui.orderSave.textContent = on ? "Next" : "Save order";
+    ui.orderCancel.textContent = on ? "Skip · keep the order as connected" : "Cancel";
+    ui.orderSave.textContent = on ? "Next: changes →" : "Save order";
+    const sheet = ui.orderOverlay.querySelector(".sheet"), top = $("orderTop");
+    sheet.classList.toggle("upd", !!on);
+    sheet.querySelector("h3").textContent = on && typeof rupd !== "undefined" ? "Update the rig profile “" + rupd.from + "”" : "Reorder by photo";
+    if (!on) top.innerHTML = "";
+    top.classList.toggle("hidden", !on || !top.childNodes.length);
+    if (on && typeof rigUpdSteps === "function") rigUpdSteps($("orderSteps"), 1);
   }
 
   function orderPhotosDrop() {
@@ -11496,9 +11504,9 @@
   }
   function rigUpdRender() {
     $("rigUpdTitle").textContent = 'Update the rig profile “' + rupd.from + '”';
-    [0, 1, 2, 3].forEach((i) => $("rigUpdStep" + i).classList.toggle("on", i === rupd.step));
-    $("rigUpdStep0").parentElement.style.display = "none";  // (uma tela só: sem a fila de passos)
     const body = $("rigUpdBody");
+    body.dataset.step = String(rupd.step); body.dataset.photo = rupd.byPhoto ? "1" : "";
+    $("rigUpdSteps").style.display = rupd.plan && rupd.step !== 3 ? "" : "none";
     zwTipHide();
     const keepTop = body.querySelector(".zw-list") ? body.querySelector(".zw-list").scrollTop : 0;
     const keepDet = body.querySelector(".zw-cams") ? body.querySelector(".zw-cams").scrollTop : 0;
@@ -11507,7 +11515,9 @@
     body.classList.toggle("pu-body-zw", rupd.step !== 3);
     if (!rupd.plan) { $("rigUpdSub").textContent = "Comparing the cameras connected with the profile…"; rigUpdFoot([["Cancel", "", rigUpdCancel]]); return; }
     if (rupd.step === 3) { $("rigUpdSub").textContent = "Name the new profile and check what is saved."; rigUpdSave(body); return; }
-    $("rigUpdSub").textContent = "The profile as it is saved, the profile after the update, and each change between the two, camera by camera along the rig.";
+    const onAlign = rupd.step === 2;
+    $("rigUpdSub").textContent = onAlign ? "The cameras that come into the profile without an alignment: align them now, or leave it for later."
+      : "The profile as it is saved, the profile after the update, and each change between the two, camera by camera along the rig.";
     const rows = rupd.plan.rows, ch = (r) => rupd.choice[r.serial], slots = rigUpdSlots(), N = slots.length;
     const slotOf = {}; slots.forEach((r, i) => { slotOf[r.serial] = i; });
     const G = "var(--noct-primary)", A = "var(--noct-pending)", R = "var(--noct-danger)";
@@ -11653,21 +11663,24 @@
     [...new Set([1, 50, 100, 150, 200, 250, 300, saved, N].filter((n) => n >= 1 && n <= N))].sort((a, b) => a - b).filter((n, i, arr) => i === 0 || (n - arr[i - 1]) / N > 0.045).forEach((n) => { const t = el("span", "", String(n).padStart(3, "0")); t.style.left = ((n - 0.5) / N * 100) + "%"; ticks.appendChild(t); });
     wrap.appendChild(rowOf(headL("After the update", inAfter), [lane(afterColor, 16, { ref: true }), ticks], "top"));
     // ---- a linha de cima da lista: quantas mudanças, e as posições pelas fotos
-    const hl = el("div", "zw-hint"); hl.appendChild(el("span", "", plural(changes.filter((c) => !c.fixed).length, "change", "changes") + " · turn off what you do not want"));
-    const photo = el("button", "zw-photo", rupd.byPhoto ? "Find the places by photo again…" : "Find the places by photo…"); photo.type = "button";
-    photo.dataset.itip = "Takes one photo with every camera and puts each one where it stands in the rig. It is the only way to find a camera that changed place; without it, the new cameras go to the end of the order.";
-    photo.addEventListener("click", () => (rupd.byPhoto && rupd.photos ? rigUpdToPhotos(rupd.order) : rigUpdPhoto()));  // (com as fotos já tiradas: direto a elas)
-    const hr = el("div", "zw-hint r"); hr.append(el("span", "", "Click a camera or drag a stretch on a line"), photo);
+    // (as etapas, dono 2026-12-16: 1 Camera positions, 2 Changes e, havendo câmeras sem alinhamento, 3 Alignment, que
+    // saiu da lista de mudanças)
+    const alignC = changes.find((c) => c.cards);
+    if (onAlign && !alignC) { rupd.step = 0; rigUpdRender(); return; }
+    rigUpdSteps($("rigUpdSteps"), onAlign ? 3 : 2, !!alignC);
+    const shown = onAlign ? [alignC] : changes.filter((c) => !c.cards);
+    const hl = el("div", "zw-hint"); hl.appendChild(el("span", "", onAlign ? plural(alignC.list.length, "camera", "cameras") + " without alignment" : plural(shown.filter((c) => !c.fixed).length, "change", "changes") + " · turn off what you do not want"));
+    const hr = el("div", "zw-hint r"); if (!onAlign) hr.append(el("span", "", "Click a camera or drag a stretch on a line"));
     wrap.appendChild(rowOf(hl, hr, "hint"));
     // ---- as mudanças
     const list = el("div", "zw-list");
-    changes.forEach((c) => {
-      const n = c.list.length, onN = c.fixed || c.cards ? 0 : c.list.filter(c.on).length, open = rupd.openC === c.id;
+    shown.forEach((c) => {
+      const n = c.list.length, onN = c.fixed || c.cards ? 0 : c.list.filter(c.on).length, open = onAlign || rupd.openC === c.id;
       const box = el("div", "zw-change" + (open ? " open" : "")); box.dataset.c = c.id;
       const sign = el("span", "sg", c.sign), num = el("span", "n", String(n)); sign.style.color = num.style.color = c.color;
       const state = el("span", "st");
       // S2 (dono, 2026-12-15): um triângulo cheio, sem caixa: para a direita fechada, para baixo aberta
-      const chev = el("span", c.fixed ? "cv none" : "cv"); if (!c.fixed) chev.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="' + (open ? "M1 3h10L6 10z" : "M3 1v10l7-5z") + '" fill="currentColor"/></svg>';
+      const chev = el("span", c.fixed || onAlign ? "cv none" : "cv"); if (!c.fixed && !onAlign) chev.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="' + (open ? "M1 3h10L6 10z" : "M3 1v10l7-5z") + '" fill="currentColor"/></svg>';
       const left = [chev, sign, num, el("span", "tx", c.text(n)), state];
       if (c.cards) { state.textContent = rupd.alignNow ? "Align now" : "Align later"; state.classList.add(rupd.alignNow ? "on" : "mix"); }
       else if (!c.fixed) {
@@ -11681,7 +11694,7 @@
       // Uma faixa só por mudança: aceitas na cor cheia, não aceitas na mesma cor escurecida
       const right = lane((r) => (c.list.includes(r) ? c.color : ""), 18, { change: c, hollow: !c.fixed && !c.cards ? (r) => !c.on(r) : null });
       const head = rowOf(left, right, "chg");
-      if (c.fixed) head.querySelector(".zw-l").classList.add("fixed");
+      if (c.fixed || onAlign) head.querySelector(".zw-l").classList.add("fixed");
       else head.querySelector(".zw-l").addEventListener("click", () => { rupd.openC = open ? "" : c.id; rupd.sel = null; rigUpdRender(); });
       box.appendChild(head);
       if (open && c.cards) {
@@ -11746,7 +11759,35 @@
     zwLensMeasure(body, N);
     list.scrollTop = keepTop;
     if (body.querySelector(".zw-cams")) body.querySelector(".zw-cams").scrollTop = keepDet;
-    rigUpdFoot([["Cancel", "", rigUpdCancel], "|", ["Replace “" + rupd.from + "”", "", () => rigUpdDo("overwrite")], ["Save as new profile…", "btn-primary", () => change("name of the new profile", () => { rupd.step = 3; })]]);
+    const saveBtns = [["Replace “" + rupd.from + "”", "", () => rigUpdDo("overwrite")], ["Save as new profile…", "btn-primary", () => change("name of the new profile", () => { rupd.back = rupd.step; rupd.step = 3; })]];
+    if (onAlign) rigUpdFoot([["Cancel", "", rigUpdCancel], ["← Back to the changes", "", () => rigUpdStepGo(2)], "|"].concat(saveBtns));
+    else if (alignC) rigUpdFoot([["Cancel", "", rigUpdCancel], "|", ["Next: alignment →", "btn-primary", () => rigUpdStepGo(3)]]);
+    else rigUpdFoot([["Cancel", "", rigUpdCancel], "|"].concat(saveBtns));
+  }
+  // As etapas no canto do cabeçalho (P2 + a etapa 3; dono, 2026-12-16): um clique leva à etapa. `on`: a etapa de agora.
+  function rigUpdSteps(box, on, hasAlign) {
+    if (hasAlign === undefined) hasAlign = box.dataset.align === "1" || (typeof rigUpdChanges === "function" && rupd.plan && rigUpdChanges().some((c) => c.cards));
+    box.innerHTML = "";
+    [[1, "Camera positions"], [2, "Changes"]].concat(hasAlign ? [[3, "Alignment"]] : []).forEach(([n, label], i) => {
+      if (i) box.appendChild(el("span", "cs-step-sep", "—"));
+      const b = el("button", "cs-step" + (n === on ? " on" : ""), n + " " + label); b.type = "button"; b.dataset.s = String(n);
+      if (n === on) b.setAttribute("aria-current", "step");
+      if (n === 1) b.dataset.itip = "Takes one photo with every camera and puts each one where it stands in the rig. It is the only way to find a camera that changed place; without it, the new cameras go to the end of the order.";
+      b.addEventListener("click", () => { if (n !== on) rigUpdStepGo(n); });
+      box.appendChild(b);
+    });
+  }
+  function rigUpdStepGo(n) {
+    if (!rupd.open || !rupd.plan) return;
+    // Da tela das fotos: seguir para as mudanças (ou o alinhamento) usa a ordem das fotos, como o Next
+    if (order.open && order.keep) { if (n === 1 || order.capturing) return; rupd.after = n === 3 ? 2 : 0; closeOrder(true); return; }
+    if (n === 1) { if (rupd.byPhoto && rupd.photos) rigUpdToPhotos(rupd.order); else rigUpdPhoto(); return; }
+    rupd.step = n === 3 ? 2 : 0; rupd.sel = null; rigUpdRender();
+  }
+  // As duas faixas do perfil, copiadas da tela das mudanças para o topo da tela das fotos (só para ver)
+  function rigUpdTopToOrder() {
+    const top = $("orderTop"); top.innerHTML = "";
+    $("rigUpdBody").querySelectorAll(".zw-row.top").forEach((r) => { const c = r.cloneNode(true); c.style.paddingRight = ""; c.querySelectorAll(".hot, .out").forEach((x) => x.classList.remove("hot", "out")); c.querySelectorAll(".zw-selbox, .zw-under").forEach((x) => x.remove()); top.appendChild(c); });
   }
   // Skip pergunta antes de seguir (decisão do dono, 2026-12-04)
   function rigUpdSkip() {
@@ -11755,6 +11796,7 @@
       [{ label: "Skip anyway", onClick: () => rigUpdPlan() }, { label: "Find by photo", primary: true, onClick: rigUpdPhoto }]);
   }
   function rigUpdPhoto() {
+    rigUpdTopToOrder();
     $("rigUpdOverlay").classList.add("hidden");
     rigUpdOrderDone();
     order.keep = true;
@@ -11773,6 +11815,7 @@
   }
   // Volta ao Reorder by photo do Update profile com as fotos e a ordem de agora (Back do passo 2; ⌘Z)
   function rigUpdToPhotos(names) {
+    rigUpdTopToOrder();
     $("rigUpdOverlay").classList.add("hidden");
     rigUpdOrderDone();
     order.keep = true;
@@ -11803,7 +11846,7 @@
       rigUpdChanges().forEach((c) => { if (!c.fixed && !c.cards) c.list.forEach((r) => { if (!prev[r.serial]) c.set(r, true); }); });
       const c = (k) => plan.rows.filter((r) => r.kind === k).length;
       log("Update profile: " + ["same", "moved", "replaces", "newplace", "gone"].map((k) => UPD_KIND[k][0].toLowerCase() + " " + c(k)).join(", "), "tech");
-      rupd.step = 0; rupd.sel = null;  // (uma tela só)
+      rupd.step = rupd.after || 0; rupd.after = 0; rupd.sel = null;
       rupd.byPhoto = !!photo;
       if (photo) rupd.where = "end";
       rigUpdRender();
@@ -11914,7 +11957,7 @@
     };
     input.addEventListener("input", check);
     input.addEventListener("keydown", (e) => { if (e.key === "Enter" && check()) { e.preventDefault(); rigUpdDo("new"); } });
-    rigUpdFoot([["Cancel", "", rigUpdCancel], ["Back", "", () => { rupd.step = 0; rigUpdRender(); }], "|", ["Replace “" + rupd.from + "”", "", () => rigUpdDo("overwrite")], ["Save as new profile", "btn-primary", () => { if (check()) rigUpdDo("new"); }]]);
+    rigUpdFoot([["Cancel", "", rigUpdCancel], ["Back", "", () => { rupd.step = rupd.back === 2 ? 2 : 0; rigUpdRender(); }], "|", ["Replace “" + rupd.from + "”", "", () => rigUpdDo("overwrite")], ["Save as new profile", "btn-primary", () => { if (check()) rigUpdDo("new"); }]]);
     check();
     if (!rupd.noFocus) setTimeout(() => { input.focus(); input.select(); }, 0);
   }
