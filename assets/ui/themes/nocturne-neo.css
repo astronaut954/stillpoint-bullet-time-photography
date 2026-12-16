@@ -3489,7 +3489,10 @@ button.cs-step:focus-visible { outline: 2px solid var(--noct-primary); outline-o
 #orderTop .zw-view { position: absolute; top: -5px; bottom: -5px; border: 2px solid var(--noct-primary); box-sizing: border-box; pointer-events: none; z-index: 3; min-width: 6px; }
 #orderTop .zw-bracket { top: calc(100% + 11px); }
 #orderTop .zw-lane.pick { cursor: pointer; }
-#orderTop .zw-lane.zooming:has(i.pick) i:not(.pick):not(.hot) { opacity: .28 !important; }
+/* (dono, 2026-12-16) as escolhidas sempre acesas por inteiro, com ou sem a lupa; com a lupa, as outras ficam todas
+   apagadas, também a que está embaixo do mouse (só o contorno a marca) */
+#orderTop .zw-lane i.pick { opacity: 1 !important; }
+#orderTop .zw-lane.zooming:has(i.pick) i:not(.pick) { opacity: .28 !important; }
 
 /* (dono, 2026-12-16) Reorder by photo: Identify e Reshoot à esquerda (a barra de tocar fica à direita); a faixa da
    etapa 1 com a mão aberta e, segurando, fechada */
@@ -3517,7 +3520,7 @@ html.kbd-focus .export-settings.theater .export-preview:focus-within .edit-view-
 .cs-review-ctrls .play-group, .cs-review-ctrls.stage-ctrls .play-group { margin: 0; padding: 0 0 0 10px; height: 28px; gap: 0; border-left: 1px solid var(--noct-border); }
 .cs-review-ctrls .play-group-caption { margin-right: 8px; }
 .cs-review-ctrls .play-group .btn, .cs-review-ctrls .play-group .btn + .btn { border-left: 0; }
-.cs-review-ctrls .cs-review-speedlabel { margin: 0 8px 0 10px; padding-left: 10px; border-left: 1px solid var(--noct-border); line-height: 28px; }
+.cs-review-ctrls .cs-review-speedlabel { margin: 0 8px 0 0; padding-left: 10px; border-left: 1px solid var(--noct-border); line-height: 28px; }  /* (sem folga antes da linha: ficava um vão entre o › e SPEED) */
 .cs-review-ctrls .play-option, .cs-review-ctrls.stage-ctrls .play-option, .cs-review-ctrls .cs-review-rev { margin: 0; padding: 0 10px; height: 28px; border-left: 1px solid var(--noct-border); display: inline-flex; align-items: center; }
 /* Janela estreita: a barra de tocar desce uma linha quando ficaria por cima dos botões da esquerda */
 .cs-review-ctrls.below { top: 48px; }
