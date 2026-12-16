@@ -4801,7 +4801,8 @@
       box.insertBefore(m, box.firstChild);
     }
     const back = button("Back to the stick values", () => {
-      ed.items.forEach((it) => { ed.st.align.byFile[it.file] = Object.assign({}, ed.stick[it.file]); });
+      // (só os ajustes de mover, tamanho e giro: o espelhamento de cada câmera fica)
+      ed.items.forEach((it) => { const fl = alignFlip(ed.st.align.byFile[it.file]), v = Object.assign({}, ed.stick[it.file]); if (fl) v.flip = fl; else delete v.flip; ed.st.align.byFile[it.file] = v; });
       alEditChanged(ed); alRender();
     }, { kind: "btn-link", title: "Drops the adjustments made by hand and goes back to the values worked out from the stick" });
     back.id = "alignBackStick";
@@ -4880,9 +4881,10 @@
     // A forma compacta (K2, com o Stop): entra quando a barra encostaria nas ferramentas da esquerda (dono, 2026-12-16)
     playCompact(bar, [spLabel, slower, speedVal, faster, rev], (d) => { speedIndex = Math.max(0, Math.min(PLAY_SPEEDS.length - 1, speedIndex + d)); renderSpeed(); ed.paint(); alPlayTick(ed); }, rev.querySelector("input"));
     // O Stop está sempre na barra, apagado até começar a tocar: a barra não muda de tamanho (pedido do dono, 2026-11-25)
+    // (a palavra na forma inteira; o ícone só na forma compacta. Correção do dono, 2026-12-16)
     const stop = button("", () => { if (ed.playing) alPlayStop(ed); }, { kind: "btn-secondary btn-small", title: "Stop playing and go back to adjusting, on the photo that is showing" });
-    stop.id = "alignPlayStop"; stop.classList.add("btn-icon"); stop.setAttribute("aria-label", "Stop");
-    stop.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1.5" y="1.5" width="9" height="9" fill="currentColor"/></svg>';  // (o ícone no lugar da palavra)
+    stop.id = "alignPlayStop"; stop.setAttribute("aria-label", "Stop");
+    stop.innerHTML = '<span class="stop-word">Stop</span><svg class="stop-icon" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1.5" y="1.5" width="9" height="9" fill="currentColor"/></svg>';
     stop.disabled = !ed.playing;
     bar.appendChild(stop);
     requestAnimationFrame(() => { const st = bar.closest(".align-stage"), tools = st && st.querySelector(".align-tools"); if (st && tools) keepClear(st, tools, bar); });
@@ -8308,7 +8310,9 @@
     const rigOn = () => !rigStep && !!rigOf(session) && alignModeOf(session, st) === "rig";
     const resetTo = (all) => {
       clearTimeout(saveTimer); clearTimeout(saveSoonTimer);
-      if (rigStep) (all ? items : [item]).forEach((it) => { st.align.byFile[it.file] = rigStep.stickOf(it.file); });
+      // (o espelhamento sai junto, como no reset do Export: os valores da haste não têm espelhamento. Sem isto, a câmera
+      // voltava ao espelhamento do alinhamento guardado antes, e o reset parecia não funcionar; gravação do dono, 2026-12-16)
+      if (rigStep) (all ? items : [item]).forEach((it) => { const v = rigStep.stickOf(it.file); delete v.flip; st.align.byFile[it.file] = v; });
       else if (all) st.align.byFile = {};
       else if (rigOn()) st.align.byFile[item.file] = ALIGN_ID();  // (fica no lugar na lista; o rigApply troca pelo valor do rig)
       else delete st.align.byFile[item.file];

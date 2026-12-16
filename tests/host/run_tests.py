@@ -2254,6 +2254,21 @@ def scenario_align_cameras(t, name, photos):
         check(t, "align, step 3: Ctrl+Z and Ctrl+Shift+Z undo and redo the ratio", r3["seg"] == "As shot- 3:2 4:3 16:9* 1:1" and r4["seg"] == r2["seg"], (r3["seg"], r4["seg"]))
         # Flip também no Align cameras: fica no alinhamento da câmera (decisão do dono, 2026-12-16)
         fl0 = t.js("() => { const r = document.querySelector('#csAlign .flip-row'); return r ? [...r.querySelectorAll('.flip-btn')].map(b => [b.title, b.classList.contains('on')]).concat([[r.querySelector('.flip-all').title]]) : null; }")
+        flon = lambda: t.js("() => [...document.querySelectorAll('#csAlign .flip-btn')].map(b => b.classList.contains('on'))")
+        rbtn = lambda label: (t.js("(l) => [...document.querySelectorAll('#csAlign .align-resets button')].find(b => b.textContent.trim() === l).click()", label), time.sleep(0.7))
+        t.js("() => document.querySelector('#csAlign .flip-btn[data-flip=h]').click()"); time.sleep(0.5)
+        t.js("() => document.querySelector('#csAlign .flip-btn[data-flip=v]').click()"); time.sleep(0.5)
+        both_on = flon(); rbtn("Reset photo"); after_one = flon()
+        t.js("() => document.querySelector('#csAlign .flip-btn[data-flip=h]').click()"); time.sleep(0.5)
+        t.js("() => document.querySelector('#csAlign .flip-all').click()"); time.sleep(0.6)
+        nflip = lambda: t.js("() => document.querySelectorAll('#csAlign .export-strip .frame .frame-flip').length")
+        all_on = nflip(); rbtn("Reset all"); after_all = [flon(), nflip()]
+        check(t, "align, step 3: Reset photo takes the flip of that camera off (both ways at once), and Reset all takes the flip off every camera",
+              both_on == [True, True] and after_one == [False, False] and all_on == 4 and after_all == [[False, False], 0], (both_on, after_one, all_on, after_all))
+        # (o Reset all também tirou o ajuste à mão de que o resto do cenário precisa: volta atrás e tira o espelhamento de todas)
+        t.undo(); time.sleep(0.7)
+        t.js("() => document.querySelector('#csAlign .flip-btn[data-flip=h]').click()"); time.sleep(0.5)
+        t.js("() => document.querySelector('#csAlign .flip-all').click()"); time.sleep(0.6)
         t.js("() => document.querySelector('#csAlign .flip-btn[data-flip=h]').click()"); time.sleep(0.6)
         fl1 = t.js("() => [[...document.querySelectorAll('#csAlign .flip-btn')].map(b => b.classList.contains('on')), document.querySelector('#csAlign .align-where').textContent, [...document.querySelectorAll('#csAlign .align-layer img')].some(l => /scale\\(-1, 1\\)/.test(l.style.transform))]")
         check(t, "align, step 3: Flip is here too (of the camera, with 'Apply to all' for every camera); turning it on mirrors the photo of this camera",
@@ -3766,12 +3781,15 @@ def scenario_align_tools(t, name, photos):
         check(t, "export align: the play bar is over the big photo (‹ ▶ › Speed, Reverse loop, Stop off)", pb.get("inStage") and "Speed" in pb.get("text", "") and "Reverse loop" in pb.get("text", "") and pb.get("ids") == ["alignPlay", "alignPlayStop-"], pb)
         # A barra compacta como os outros painéis; Stop com ícone; forma K2 sem espaço; giro com dois dedos (2026-12-16)
         bar2 = t.js("() => { const b = document.getElementById('alignPlayBar'), s = document.getElementById('alignPlayStop'); return [Math.round(b.getBoundingClientRect().height), !!s.querySelector('svg'), s.textContent.trim(), s.getAttribute('aria-label'), b.classList.contains('compact')]; }")
+        stopsee = lambda: t.js("() => { const s = document.getElementById('alignPlayStop'); return [getComputedStyle(s.querySelector('.stop-word')).display !== 'none', getComputedStyle(s.querySelector('.stop-icon')).display !== 'none']; }")
+        stopw = stopsee()
         vp2 = t.page.viewport_size
         t.page.set_viewport_size({"width": 860, "height": vp2["height"]}); time.sleep(0.9)
+        stopn = stopsee()
         bar3 = t.js("() => { const b = document.getElementById('alignPlayBar'), tl = document.querySelector('.align-stage .align-tools').getBoundingClientRect(), r = b.getBoundingClientRect(); return [b.classList.contains('compact'), getComputedStyle(b.querySelector('.pc-speed')).display !== 'none', getComputedStyle(document.getElementById('alignPlayStop')).display !== 'none', r.left >= tl.right || r.bottom <= tl.top || r.top >= tl.bottom, getComputedStyle(b.querySelector('.play-speed')).display]; }")
         t.page.set_viewport_size(vp2); time.sleep(0.8)
-        check(t, "export align: the play bar is as low as the other play panels (30 px), Stop is an icon, and in a narrow window it turns compact (speed in one button, loop icon, Stop) clear of the tools",
-              bar2[0] == 30 and bar2[1] and bar2[2] == "" and bar2[3] == "Stop" and (not bar3[0] or (bar3[1] and bar3[2] and bar3[4] == "none")) and bar3[3], (bar2, bar3))
+        check(t, "export align: the play bar is as low as the other play panels (30 px), Stop is the word; in a narrow window it turns compact (speed in one button, loop icon, Stop as an icon) clear of the tools",
+              bar2[0] == 30 and bar2[1] and bar2[2] == "Stop" and stopw == [True, False] and (not bar3[0] or stopn == [False, True]) and bar2[3] == "Stop" and (not bar3[0] or (bar3[1] and bar3[2] and bar3[4] == "none")) and bar3[3], (bar2, bar3))
         rotv = lambda: float(t.js("() => document.querySelectorAll('.align-ctl input')[3].value"))
         gest = lambda kind, rot: t.js("(a) => { const e = new Event(a[0], { bubbles: true, cancelable: true }); e.rotation = a[1]; document.querySelector('.align-stage').dispatchEvent(e); }", [kind, rot])
         r0 = rotv(); gest("gesturestart", 0); gest("gesturechange", 1.5); r1 = rotv(); gest("gesturechange", 4); gest("gesturechange", 5.5); gest("gesturechange", 6); gest("gestureend", 6); time.sleep(0.4); r2 = rotv()

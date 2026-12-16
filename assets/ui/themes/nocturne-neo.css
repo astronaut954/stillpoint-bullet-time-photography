@@ -3554,3 +3554,10 @@ html.kbd-focus .export-settings.theater .export-preview:focus-within .edit-view-
 .align-play .pc-speed { padding: 0 12px; border-left: 1px solid var(--noct-border); color: var(--noct-primary); font: 600 12px var(--noct-font-mono); letter-spacing: .04em; text-transform: none; white-space: pre; }
 .align-play .pc-loop { border-left: 1px solid var(--noct-border); }
 .align-play .pc-loop.on, .align-play .pc-loop.on:hover { background: var(--noct-primary); color: var(--noct-on-primary); }
+
+/* Stop da barra de alinhar: a palavra na forma inteira, o ícone só na compacta (dono, 2026-12-16) */
+.align-play #alignPlayStop { padding: 0 12px; }
+.align-play #alignPlayStop .stop-icon { display: none; }
+.align-play.compact #alignPlayStop { width: 30px; padding: 0; }
+.align-play.compact #alignPlayStop .stop-word { display: none; }
+.align-play.compact #alignPlayStop .stop-icon { display: block; }
