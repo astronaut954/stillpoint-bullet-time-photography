@@ -3095,7 +3095,7 @@
   }
 
   // =================== Reordenar por foto ===================
-  const order = { open: false, capturing: false, session: null };
+  const order = { open: false, capturing: false, session: null, one: "" };
   const orderGallery = Gallery(ui.orderGallery, {
     draggable: true,
     // Cada mudança de ordem (arrastar ou setas) é um passo no Desfazer, mesmo antes de "Save";
@@ -4970,6 +4970,15 @@
       }
     });
     moveTo.append(document.createTextNode("Move to"), input, go);
+    // Sobre a foto grande (dono, 2026-12-16): Identify (meio toque no disparador desta câmera) e Reshoot (uma foto nova
+    // só desta câmera; as outras fotos e a ordem ficam)
+    {
+      const idf = button("Identify", () => { const it = orderStageItem(); if (it) window.identify(it.name); }, {}); idf.id = "orderIdentify"; idf.classList.add("btn-small");
+      idf.dataset.itip = "Half-presses the shutter of this camera, so you can see which one it is in the rig.";
+      const rs = button("Reshoot", () => orderReshoot(), {}); rs.id = "orderReshoot"; rs.classList.add("btn-small");
+      rs.dataset.itip = "Takes a new photo with this camera only. The other photos and the order stay as they are.";
+      orderGallery.setStageTools([idf, rs]);
+    }
     orderGallery.setActions([
       moveTo,
       lbl(button("Move earlier", () => orderGallery.moveSelected(-1), { icon: "left" }), "Move earlier"),
@@ -5071,6 +5080,9 @@
     const sheet = ui.orderOverlay.querySelector(".sheet"), top = $("orderTop");
     sheet.classList.toggle("upd", !!on);
     sheet.querySelector("h3").textContent = on && typeof rupd !== "undefined" ? "Update the rig profile “" + rupd.from + "”" : "Reorder by photo";
+    // (na atualização: uma linha só, como o texto das outras etapas; dono, 2026-12-16)
+    $("orderHelp").textContent = on ? "Drag the photos into the order the cameras are set up. The first photo becomes camera 01."
+      : "Drag the photos into the order the cameras are set up (Shift+click or Cmd/Ctrl+click selects several to move together). The first photo becomes camera 01.";
     if (!on) top.innerHTML = "";
     if (!on) top.classList.add("hidden");
     if (on && typeof rigUpdSteps === "function") rigUpdSteps($("orderSteps"), 1);
@@ -5111,14 +5123,46 @@
     orderGallery.message("Take one photo with every camera to see where each one stands in the rig.");
     updateOrderButtons();
   }
+  // A foto que está na foto grande (a última clicada)
+  function orderStageItem() { const li = ui.orderGallery.querySelector(".carousel > .selected"), k = li ? [...li.parentElement.children].indexOf(li) : -1; return k >= 0 ? orderGallery.items[k] : null; }
+  function orderReshoot() {
+    const it = orderStageItem();
+    if (!it || !order.open || order.capturing || order.one || busy || !order.session || typeof window.takeOrderPhotoOf !== "function") return;
+    if (!placedCameras().some((c) => c.name === it.name && c.connected)) { toast(it.name + " is not connected.", 0, { warn: true }); return; }
+    order.one = it.name;
+    updateOrderButtons();
+    window.takeOrderPhotoOf(String(intValue(ui.downloadWait, 1, 10)), it.name, order.session);
+  }
+  // A foto nova de uma câmera chegou (ou não): troca só a dela, no lugar em que está
+  function orderGotOne(e) {
+    const name = order.one; order.one = "";
+    if (!order.open || !name) return;
+    const session = (e.sessions || []).find((x) => x.name === order.session);
+    const photos = session ? session.photos.filter((q) => q.camera === name) : [];
+    const pick = photos.find((q) => /\.jpe?g$/i.test(q.file)) || photos.find((q) => q.previewable) || photos[0];
+    if (!e.ok || e.camera !== name || !pick) { toast("The new photo of " + name + " did not arrive. The one before stays.", 0, { warn: true }); updateOrderButtons(); return; }
+    const k = orderGallery.items.findIndex((i) => i.name === name);
+    if (k >= 0) {
+      const keepScroll = ui.orderGallery.querySelector(".carousel").scrollLeft;
+      const items = orderGallery.items.map((i, j) => (j === k ? Object.assign({}, i, { file: pick.file, previewable: pick.previewable }) : i));
+      if (typeof rupd !== "undefined" && rupd.photos && rupd.photos.items) rupd.photos.items = rupd.photos.items.map((i) => (i.name === name ? Object.assign({}, i, { file: pick.file, previewable: pick.previewable }) : i));
+      orderGallery.setItems(items, k);
+      ui.orderGallery.querySelector(".carousel").scrollLeft = keepScroll;
+      log("New photo of " + name + " in Reorder by photo", "ok");
+    }
+    updateOrderButtons();
+  }
   function updateOrderButtons() {
+    { const it = orderStageItem(), off = !it || order.capturing || !!order.one, rs = $("orderReshoot"), idf = $("orderIdentify");
+      if (rs) { rs.disabled = off; rs.textContent = order.one ? "Shooting…" : "Reshoot"; rs.classList.toggle("hidden", !orderGallery.items.length); }
+      if (idf) { idf.disabled = off; idf.classList.toggle("hidden", !orderGallery.items.length); } }
     const idle = !!order.keep && !order.capturing && !orderGallery.items.length;
     ui.orderRetake.textContent = idle ? "Take the photos" : "Take new photos";
     ui.orderRetake.classList.toggle("btn-primary", idle); ui.orderRetake.classList.toggle("btn-secondary", !idle);
     if (order.open && order.keep && typeof rigUpdPosLane === "function") rigUpdPosLane();
-    ui.orderRetake.disabled = order.capturing;
+    ui.orderRetake.disabled = order.capturing || !!order.one;
     // (na atualização do perfil dá para seguir sem fotos: a ordem fica como está)
-    ui.orderSave.disabled = order.capturing || (orderGallery.items.length < 1 && !order.keep);
+    ui.orderSave.disabled = order.capturing || !!order.one || (orderGallery.items.length < 1 && !order.keep);
     // "New cameras to the end": só acende quando a ordem das fotos saiu da ordem em que a janela abriu
     const base = orderBaseNames(), now = orderGallery.items.map((i) => i.name);
     $("orderReset").disabled = order.capturing || !now.length || base.join("|") === now.join("|");
@@ -10981,7 +11025,7 @@
       if (e.debugFolder) log("Debug data saved", "tech", e.debugFolder);
       log("Match automatically: " + (blocks.length ? plural(blocks.length, "camera", "cameras") + " changed" : "no change"), e.ok ? "ok" : "warn");
     },
-    orderPhotoOne(e) { alGotOne(e); },
+    orderPhotoOne(e) { if (order.one) orderGotOne(e); else alGotOne(e); },
     orderPhotos(e) {
       csCardHide();
       if (csTest.capturing && csTest.cancelling) return;  // cancelado: as fotos não são mostradas
@@ -11618,7 +11662,7 @@
       return f;
     };
     // As câmeras escolhidas agora (um trecho arrastado, uma câmera clicada ou um filtro), ou null
-    const selNow = rupd.sel && byId[rupd.sel.c] && rupd.openC === rupd.sel.c ? rupd.sel : null;
+    const selNow = rupd.sel && byId[rupd.sel.c] && (rupd.openC === rupd.sel.c || (byId[rupd.sel.c].fixed && !rupd.openC)) ? rupd.sel : null;
     const selSet = selNow ? new Set(selNow.serials ? selNow.serials : byId[selNow.c].list.filter((r) => slotOf[r.serial] >= selNow.a && slotOf[r.serial] <= selNow.b).map((r) => r.serial)) : null;
     // O que o perfil gravado tem de uma câmera (a caixa da faixa Saved profile; dono, 2026-12-15)
     const aboutSaved = (r) => {
@@ -11691,7 +11735,8 @@
       });
       box.addEventListener("mouseleave", () => { unhot(); zwTipHide(); if (opt.ref) { zwLens.onPaint = null; zwLensAt(box, 0, false); } });
       box.addEventListener("pointerdown", () => zwTipHide());
-      if (opt.change && !opt.change.fixed && !opt.change.cards) {
+      if (opt.change && !opt.change.cards) {
+        // ("cameras unchanged" também: o trecho fica marcado nela e nas duas de cima, sem lista embaixo; dono, 2026-12-16)
         // Como no mapa do Guided aim: clicar escolhe a câmera embaixo do ponteiro; clicar, segurar e arrastar vai
         // estendendo o trecho, com a lupa acompanhando. Clicar onde a mudança não tem câmera tira a escolha.
         const c = opt.change;
@@ -11710,7 +11755,7 @@
             const has = c.list.some((r) => slotOf[r.serial] >= a && slotOf[r.serial] <= z);
             mark.remove();
             if (!has) { if (rupd.sel) { rupd.sel = null; rigUpdRender(); } return; }
-            rupd.openC = c.id; rupd.sel = { c: c.id, a, b: z, label: "" }; rigUpdRender();
+            rupd.openC = c.fixed ? "" : c.id; rupd.sel = { c: c.id, a, b: z, label: "" }; rigUpdRender();
           };
           draw(); window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
         });
@@ -11873,7 +11918,7 @@
     [[G, "in the profile", count((x) => !x.gone && x.r && x.r.was)], [A, "new", count((x) => !x.gone && !(x.r && x.r.was))], [R, "not connected", count((x) => x.gone)]].forEach(([c, label, n]) => {
       if (!n) return; const k = el("span", "lg"), sq = el("i"); sq.style.backgroundColor = c; k.append(sq, document.createTextNode(n + " " + label)); left.appendChild(k); });
     const lane = el("div", "zw-lane ref"); lane.style.height = "16px";
-    slots.forEach((x, i) => { const c = el("i"); c.dataset.k = String(i); const col = x.gone ? R : x.r && x.r.was ? G : A; c.dataset.kind = x.gone ? "gone" : x.r && x.r.was ? "in" : "new"; c.style.backgroundColor = col; if (col === G) c.classList.add("g"); lane.appendChild(c); });
+    slots.forEach((x, i) => { const c = el("i"); c.dataset.k = String(i); const col = x.gone ? R : x.r && x.r.was ? G : A; c.dataset.kind = x.gone ? "gone" : x.r && x.r.was ? "in" : "new"; c.style.backgroundColor = col; if (col === G) c.classList.add("g"); if (!x.gone && picked.has(x.photo)) c.classList.add("pick"); lane.appendChild(c); });
     // As fotos escolhidas na fileira: uma chave embaixo de cada trecho seguido (dono, 2026-12-16; a faixa não amplia
     // sozinha: só com o mouse)
     let run = null;
@@ -11910,12 +11955,38 @@
     };
     lane.addEventListener("mousemove", (e) => {
       const bb = lane.getBoundingClientRect();
+      lane.classList.add("zooming");  // (com a lupa aberta, as câmeras não escolhidas ficam apagadas; dono, 2026-12-16)
       zwLens.onPaint = () => hover(zwTip.x); zwLensAt(lane, e.clientX - bb.left, true);
       if (e.clientX !== zwTip.x) { zwTip.dir = e.clientX > zwTip.x ? 1 : -1; zwTip.x = e.clientX; }
       hover(e.clientX);
     });
-    lane.addEventListener("mouseleave", () => { lane.querySelectorAll("i.hot").forEach((c) => c.classList.remove("hot")); zwTipHide(); zwLens.onPaint = null; zwLensAt(lane, 0, false); });
+    lane.addEventListener("mouseleave", () => { lane.classList.remove("zooming"); lane.querySelectorAll("i.hot").forEach((c) => c.classList.remove("hot")); zwTipHide(); zwLens.onPaint = null; zwLensAt(lane, 0, false); });
+    // O que a fileira de miniaturas mostra agora: uma caixa na faixa, que acompanha a rolagem; clicar ou arrastar na
+    // faixa leva a fileira até lá, como o mapa do Guided aim (dono, 2026-12-16)
+    const car = ui.orderGallery.querySelector(".carousel"), slotOfPhoto = {}; slots.forEach((x, i) => { if (!x.gone) slotOfPhoto[x.photo] = i; });
+    if (items.length && car) {
+      const view = el("div", "zw-view"); lane.appendChild(view);
+      const pitch = () => (car.children.length > 1 ? car.children[1].offsetLeft - car.children[0].offsetLeft : car.clientWidth) || 1;
+      rigUpdPosLane.view = () => {
+        if (!view.isConnected) return;
+        const w = pitch(), i0 = Math.max(0, Math.min(items.length - 1, Math.floor((car.scrollLeft + 2) / w))), i1 = Math.max(i0, Math.min(items.length - 1, Math.ceil((car.scrollLeft + car.clientWidth - 2) / w) - 1));
+        const a = slotOfPhoto[i0], b = slotOfPhoto[i1];
+        view.style.left = (a / N * 100) + "%"; view.style.width = ((b - a + 1) / N * 100) + "%";
+        view.dataset.a = String(i0); view.dataset.b = String(i1);
+      };
+      rigUpdPosLane.view();
+      if (!car._posView) { car._posView = true; car.addEventListener("scroll", () => { if (rigUpdPosLane.view) rigUpdPosLane.view(); }, { passive: true }); }
+      lane.classList.add("pick");
+      lane.addEventListener("pointerdown", (e) => {
+        if (e.button) return;
+        e.preventDefault();
+        const to = (cx) => { let k = flat(cx); while (k > 0 && slots[k].gone) --k; const ph = slots[k].gone ? 0 : slots[k].photo, w = pitch(); car.scrollLeft = Math.max(0, ph * w - car.clientWidth / 2 + w / 2); };
+        const move = (ev) => to(ev.clientX), up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+        to(e.clientX); window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+      });
+    } else rigUpdPosLane.view = null;
     const row = el("div", "zw-row top pos"); row.append(left, lane); top.appendChild(row);
+    if (rigUpdPosLane.view) rigUpdPosLane.view();
     zwTipHide();
     zwLensMeasure(top, N);
   }

@@ -3474,3 +3474,19 @@ button.cs-step:focus-visible { outline: 2px solid var(--noct-primary); outline-o
 #orderOverlay .sheet.upd .sheet-head h3 { margin: 0 0 4px; }
 #orderOverlay .sheet.upd .sheet-head p { margin: 0; font-size: 13px; color: var(--noct-text-muted); }
 #orderTop .zw-row.pos { padding-bottom: 8px; }
+
+/* Etapa 1 do Update profile igual às outras por fora (dono, 2026-12-16): a mesma linha sob o texto de cima, o mesmo
+   rodapé; na faixa: a caixa do que a fileira mostra, a chave das escolhidas mais abaixo, as não escolhidas apagadas
+   com a lupa aberta */
+#orderOverlay .sheet.upd { padding: 0; gap: 0; }
+#orderOverlay .sheet.upd .sheet-head { padding: 18px 22px 12px; border-bottom: 1px solid var(--noct-border); gap: 16px; }
+#orderOverlay .sheet.upd #orderSteps { padding-top: 4px; }
+#orderOverlay .sheet.upd #orderTop { margin: 16px 22px 12px; }
+#orderOverlay .sheet.upd #orderTop.hidden + .gallery { margin-top: 16px; }
+#orderOverlay .sheet.upd .gallery { margin: 0 22px 12px; }
+#orderOverlay .sheet.upd .sheet-actions { padding: 14px 22px; border-top: 1px solid var(--noct-border); gap: 10px; }
+#orderTop .zw-row.pos { padding-bottom: 20px; }
+#orderTop .zw-view { position: absolute; top: -5px; bottom: -5px; border: 2px solid var(--noct-primary); box-sizing: border-box; pointer-events: none; z-index: 3; min-width: 6px; }
+#orderTop .zw-bracket { top: calc(100% + 11px); }
+#orderTop .zw-lane.pick { cursor: pointer; }
+#orderTop .zw-lane.zooming:has(i.pick) i:not(.pick):not(.hot) { opacity: .28 !important; }

@@ -3940,7 +3940,11 @@ def scenario_rig_update(t, name, photos):
         check(t, "update profile: it opens on step 1 (Camera positions) without firing anything: one line with every camera (in the profile, new, not connected), 'Take the photos', and Next goes on without photos (no Skip button)",
               s1["title"] == "Update the rig profile “Test Rig”" and s1["steps"] == [["1 Camera positions", True], ["2 Changes", False], ["3 Alignment", False]] and s1["kinds"] == {"in": 25, "new": 35, "gone": 2}
               and "62 cameras" in s1["legend"] and s1["take"] == ["Take the photos", True] and not s1["next"] and s1["skip"] == [True, "Next: changes →", "New cameras to the end", True] and s1["frames"] == 0 and s1["upd"], s1)
+        geo1 = t.js("() => { const o = document.getElementById('orderOverlay'), h = o.querySelector('.sheet-head'), f = o.querySelector('.sheet-actions'), b = document.getElementById('orderSave').getBoundingClientRect(), p = document.getElementById('orderHelp'); return [Math.round(h.getBoundingClientRect().bottom), Math.round(f.getBoundingClientRect().top), Math.round(b.top), Math.round(b.height), Math.round(b.right), getComputedStyle(h).borderBottomWidth, Math.round(p.getBoundingClientRect().height / parseFloat(getComputedStyle(p).lineHeight))]; }")
         t.js("() => document.querySelector('#orderSteps .cs-step[data-s=\"3\"]').click()"); time.sleep(0.8)
+        geo3 = t.js("() => { const o = document.getElementById('rigUpdOverlay'), h = o.querySelector('.cs-match-head'), f = document.getElementById('rigUpdFoot'), b = [...f.querySelectorAll('button')].pop().getBoundingClientRect(); return [Math.round(h.getBoundingClientRect().bottom), Math.round(f.getBoundingClientRect().top), Math.round(b.top), Math.round(b.height), Math.round(b.right), getComputedStyle(h).borderBottomWidth]; }")
+        check(t, "... step 1 has the same frame as the other steps: the line under the text on top at the same height, the same footer (top, button height and right edge), and its text fits one line",
+              all(abs(a - b) <= 1 for a, b in zip(geo1[:5], geo3[:5])) and geo1[5] == geo3[5] == "1px" and geo1[6] == 1, (geo1, geo3))
         via3 = [t.js("() => +document.getElementById('rigUpdBody').dataset.step"), t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-cap b')].map(b => b.textContent)")]
         press("← Changes"); time.sleep(0.3); press("← Camera positions"); time.sleep(0.6)
         back1k = t.js("() => { const k = {}; document.querySelectorAll('#orderTop .zw-lane i').forEach(c => { k[c.dataset.kind] = (k[c.dataset.kind] || 0) + 1; }); return [k, !document.getElementById('orderOverlay').classList.contains('hidden')]; }")
@@ -4061,6 +4065,14 @@ def scenario_rig_update(t, name, photos):
         check(t, "... a click on a camera of the line chooses only that camera; a click where the change has no camera takes the choice away (the list is all its cameras again)",
               single[1] == 1 and " · " in single[0] and "cameras" not in single[0] and none == ["", 35] and st("add") == one, (single, none, st("add"), one))
         t.page.mouse.move(5, 5)
+        ls = "#rigUpdBody .zw-change[data-c=same] .zw-lane"
+        s3, s9 = cellxy(ls, 4), cellxy(ls, 10)
+        t.page.mouse.move(s3[0], s3[1]); t.page.mouse.down(); t.page.mouse.move(s9[0], s9[1], steps=4); t.page.mouse.up(); time.sleep(0.5)
+        same = t.js("() => [document.querySelectorAll('#rigUpdBody .zw-change[data-c=same] .zw-selbox').length, document.querySelectorAll('#rigUpdBody .zw-row.top .zw-selbox').length, document.querySelectorAll('#rigUpdBody .zw-det').length, document.querySelectorAll('#rigUpdBody .zw-change.open').length, document.querySelectorAll('#rigUpdBody .zw-row.top .zw-lane.ref i.out').length > 0]")
+        t.page.mouse.move(5, 5)
+        openc("add"); same2 = t.js("() => document.querySelectorAll('#rigUpdBody .zw-change[data-c=same] .zw-selbox').length"); openc("add")
+        check(t, "... 'cameras unchanged' takes a stretch too: marked on its line and on the two at the top, with no list under it; opening another change lets it go",
+              same == [1, 2, 0, 0, True] and same2 == 0, (same, same2))
         gostep(3)
         a3 = [step(), hdr(), [b[0] for b in foot()], chg(), t.js("() => document.querySelectorAll('#rigUpdBody .zw-row.top .zw-lane.ref').length")]
         check(t, "... the alignment is its own step (3 Alignment): only the cameras without alignment, the two lines of the profile on top, and Replace / Save as new profile… are here",
@@ -4135,12 +4147,31 @@ def scenario_rig_update(t, name, photos):
         check(t, "... with the photos, the photo chosen in the row is marked on the line (a bracket under its place, no box), and the button turns into 'Take new photos'", lane1 == [62, 1, True, "Take new photos"], lane1)
         t.js("() => document.querySelectorAll('#orderGallery .carousel .frame')[7].click()"); time.sleep(0.4)
         lane2 = t.js("() => { const l = document.querySelector('#orderTop .zw-lane'), b = l.querySelector('.zw-bracket').getBoundingClientRect(), c = l.children[7].getBoundingClientRect(); return Math.abs(b.left - c.left) < 4; }")
+        vw = lambda: t.js("() => { const v = document.querySelector('#orderTop .zw-view'), l = v.parentElement.getBoundingClientRect(), r = v.getBoundingClientRect(), b = document.querySelector('#orderTop .zw-bracket').getBoundingClientRect(); return [+v.dataset.a, +v.dataset.b, Math.round((r.left - l.left) / l.width * 62), b.top - r.bottom]; }")
+        v0 = vw()
+        t.js("() => { const c = document.querySelector('#orderGallery .carousel'); c.scrollLeft = c.scrollWidth; }"); time.sleep(1.5); v1 = vw()
+        l20 = t.js("() => { const c = document.querySelector('#orderTop .zw-lane').children[20].getBoundingClientRect(); return [c.left + c.width / 2, c.top + c.height / 2]; }")
+        t.page.mouse.click(l20[0], l20[1]); time.sleep(1.5); v2 = vw(); t.page.mouse.move(5, 5); time.sleep(0.4)
+        selstill = t.js("() => [...document.querySelectorAll('#orderGallery .carousel > *')].findIndex(f => f.classList.contains('selected'))")
+        check(t, "... a box on the line shows which cameras the row of thumbnails is showing (with room between it and the bracket of the chosen ones); it follows the scroll, and a click on the line takes the row there without changing the photo chosen",
+              v0[0] == 0 and v0[2] == 0 and v0[3] >= 4 and v1[1] == 59 and v1[0] > v0[0] and v2[0] < 20 <= v2[1] + 2 and v2[0] < v1[0] and selstill == 7, (v0, v1, v2, selstill))
+        t.js("() => { document.querySelector('#orderGallery .carousel').scrollLeft = 0; }"); time.sleep(0.3)
+        tools = t.js("() => [...document.querySelectorAll('#orderGallery .stage-tools button')].map(b => [b.textContent, b.disabled])")
+        f7 = lambda: t.js("() => [...document.querySelectorAll('#orderGallery .carousel .frame')].slice(6, 9).map(f => f.title)")
+        cap7 = lambda: t.js("() => document.querySelector('#orderGallery .stage-caption .caption-file').textContent")
+        before7, capb = f7(), cap7()
+        during = t.js("() => { document.getElementById('orderReshoot').click(); return [document.getElementById('orderReshoot').textContent, document.getElementById('orderSave').disabled, document.getElementById('orderRetake').disabled]; }")
+        t.wait(lambda: t.js("() => document.getElementById('orderReshoot').textContent") == "Reshoot", 40); time.sleep(0.8)
+        after = [cap7(), t.js("() => document.querySelectorAll('#orderGallery .carousel .frame').length"), t.js("() => [...document.querySelectorAll('#orderGallery .carousel > *')].findIndex(f => f.classList.contains('selected'))"), t.js("() => document.getElementById('orderSave').disabled")]
+        check(t, "... over the large photo: Identify and Reshoot; Reshoot takes a new photo with that camera only (the photo changes, the others, the order and the choice stay), and the window waits meanwhile",
+              tools == [["Identify", False], ["Reshoot", False]] and during == ["Shooting…", True, True] and after[0] != capb and after[1:] == [60, 7, False] and f7()[0] == before7[0] and f7()[2] == before7[2], (tools, during, capb, after))
         lc = t.js("() => { const c = document.querySelector('#orderTop .zw-lane').children[30].getBoundingClientRect(); return [c.left + c.width / 2, c.top + c.height / 2, c.width]; }")
         t.page.mouse.move(lc[0] - 8, lc[1]); time.sleep(0.1); t.page.mouse.move(lc[0], lc[1]); time.sleep(0.9)
+        dim1 = t.js("() => { const l = document.querySelector('#orderTop .zw-lane'); return [+getComputedStyle(l.children[7]).opacity, +getComputedStyle(l.children[50]).opacity]; }")
         tip1 = t.js("() => { const b = document.querySelector('.zw-tip'), l = document.querySelector('#orderTop .zw-lane'), c = l.querySelector('i.hot'); return [b ? b.textContent : '', +getComputedStyle(b).opacity > 0.9 && b.getBoundingClientRect().top >= l.getBoundingClientRect().bottom && l.getBoundingClientRect().left >= document.querySelector('.zw-pos-l').getBoundingClientRect().right, c ? c.getBoundingClientRect().width : 0]; }")
         t.page.mouse.move(5, 5); time.sleep(0.4)
-        check(t, "... clicking another photo moves the mark; the mouse on the line opens the lens and a box that only talks about the place of the camera",
-              lane2 and "Place " in tip1[0] and "in this order" in tip1[0] and tip1[1] and tip1[2] > lc[2] * 1.3 and "ISO" not in tip1[0], (lane2, tip1, lc))
+        check(t, "... clicking another photo moves the mark; the mouse on the line opens the lens (the cameras not chosen dim meanwhile) and a box that only talks about the place of the camera",
+              lane2 and "Place " in tip1[0] and "in this order" in tip1[0] and tip1[1] and tip1[2] > lc[2] * 1.3 and "ISO" not in tip1[0] and dim1[0] > 0.55 and dim1[1] < 0.4, (lane2, tip1, lc, dim1))
         t.js("() => document.querySelector('#orderGallery .carousel .frame').click()"); time.sleep(0.3)
         hidden = t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')")
         names = lambda: t.js("() => [...document.querySelectorAll('#orderGallery .carousel .frame')].slice(0, 6).map(f => f.title.split(' \u00b7 ')[1])")
