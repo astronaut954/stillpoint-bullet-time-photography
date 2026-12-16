@@ -3507,5 +3507,17 @@ html.grabbing, html.grabbing * { cursor: grabbing !important; }
 .export-settings.theater .export-preview.th-show .edit-view-theater, .export-settings.theater .export-preview .edit-view-theater:hover,
 html.kbd-focus .export-settings.theater .export-preview:focus-within .edit-view-theater { opacity: 1; }
 
+/* O painel de tocar sobre a foto, em todas as telas (dono, 2026-12-16): da altura dos outros botões que ficam sobre a
+   foto (30 px), sem a moldura de cada botão por dentro: a caixa é o painel, os botões preenchem a altura */
+.cs-review-ctrls { height: 30px; box-sizing: border-box; padding: 0; gap: 0; }
+.cs-review-ctrls .btn { height: 28px; border: 0; background: transparent; }
+.cs-review-ctrls .btn.btn-icon { width: 30px; }
+.cs-review-ctrls .btn:hover:not(:disabled) { color: var(--noct-primary); background: var(--noct-elevated); }
+.cs-review-ctrls .btn + .btn { border-left: 1px solid var(--noct-border); }
+.cs-review-ctrls .play-group, .cs-review-ctrls.stage-ctrls .play-group { margin: 0; padding: 0 0 0 10px; height: 28px; gap: 0; border-left: 1px solid var(--noct-border); }
+.cs-review-ctrls .play-group-caption { margin-right: 8px; }
+.cs-review-ctrls .play-group .btn, .cs-review-ctrls .play-group .btn + .btn { border-left: 0; }
+.cs-review-ctrls .cs-review-speedlabel { margin: 0 8px 0 10px; padding-left: 10px; border-left: 1px solid var(--noct-border); line-height: 28px; }
+.cs-review-ctrls .play-option, .cs-review-ctrls.stage-ctrls .play-option, .cs-review-ctrls .cs-review-rev { margin: 0; padding: 0 10px; height: 28px; border-left: 1px solid var(--noct-border); display: inline-flex; align-items: center; }
 /* Janela estreita: a barra de tocar desce uma linha quando ficaria por cima dos botões da esquerda */
-.cs-review-ctrls.below { top: 62px; }
+.cs-review-ctrls.below { top: 48px; }
