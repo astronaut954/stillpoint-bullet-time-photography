@@ -3165,10 +3165,13 @@
     const rev = el("label", "cs-review-rev log-option"); const revBox = document.createElement("input"); revBox.type = "checkbox";
     revBox.addEventListener("change", () => { reverseLoop.checked = revBox.checked; });
     rev.append(revBox, document.createTextNode(" Reverse loop"));
+    const spLabel = el("span", "cs-review-speedlabel", "Speed");
     ctrls.append(button("", () => { orderPlayStop(); orderGallery.prev(); }, { icon: "left", title: "Previous photo" }), orderPlayBtn,
       button("", () => { orderPlayStop(); orderGallery.next(); }, { icon: "right", title: "Next photo" }),
-      el("span", "cs-review-speedlabel", "Speed"), slower, speed, faster, rev);
+      spLabel, slower, speed, faster, rev);
+    playCompact(ctrls, [spLabel, slower, speed, faster, rev], (d) => setSpeed(d), revBox);
     const stage = ui.orderGallery.querySelector(".stage");
+    { const tools = stage.querySelector(".stage-tools"); if (tools) requestAnimationFrame(() => keepClear(stage, tools, ctrls)); }
     const show = fadeControls(stage, ctrls);
     stage.addEventListener("pointerenter", () => { showSpeed(); revBox.checked = reverseLoop.checked; });
     order.showCtrls = () => { showSpeed(); revBox.checked = reverseLoop.checked; show(4000); };
@@ -5040,6 +5043,9 @@
 
   function showOrderPhotos(list) {
     order.capturing = false;
+    // (na atualização do perfil: as fotos são das câmeras de agora; a comparação com o perfil é refeita, para a faixa
+    // da etapa 1 sair certa se uma câmera entrou ou caiu com a janela aberta. Decisão do dono, 2026-12-16)
+    if (order.keep && typeof rigUpdRefreshPlan === "function") setTimeout(rigUpdRefreshPlan, 0);
     const session = (list || [])[0];
     order.session = session ? session.name : null;
 
@@ -9444,6 +9450,7 @@
             const stepTo = (d) => { pauseF(); setPhoto((((exp.photo || 0) + d) % nPhotos + nPhotos) % nPhotos); };
             ctrls.append(button("", () => stepTo(-1), { icon: "left", title: "Previous photo" }), ctrlPlayF, button("", () => stepTo(1), { icon: "right", title: "Next photo" }), group, loop);
             fadeControls(stage, ctrls);
+            playCompact(ctrls, [group, loop], (d) => changeSpeed(d), loopBox);
             const tl = stage.querySelector(".framing-top"); if (tl) keepClear(stage, tl, ctrls);
           }
           stage.preload();
@@ -10052,15 +10059,42 @@
   // Janela estreita: o que fica em cima à esquerda da foto (Align photos, teatro, Original / Edited) não pode ficar por
   // baixo da barra de tocar; sem espaço, a barra desce uma linha (screenshot do dono, 2026-12-16)
   function keepClear(host, left, ctrls) {
+    const hit = () => { const a = left.getBoundingClientRect(), b = ctrls.getBoundingClientRect(); return a.width && b.width && a.right > b.left - 8 && a.bottom > b.top && a.top < b.bottom; };
     const fit = () => {
       if (!ctrls.isConnected || !left.isConnected) return;
-      ctrls.classList.remove("below");
-      const a = left.getBoundingClientRect(), b = ctrls.getBoundingClientRect();
-      if (a.width && b.width && a.right > b.left - 8 && a.bottom > b.top && a.top < b.bottom) ctrls.classList.add("below");
+      // Sem espaço, o painel passa para a forma compacta (K2, escolha do dono, 2026-12-16); só se nem assim couber é
+      // que ele desce uma linha
+      ctrls.classList.remove("below", "compact");
+      if (hit()) { ctrls.classList.add("compact"); if (ctrls._pcPaint) ctrls._pcPaint(); if (hit()) ctrls.classList.add("below"); }
     };
     if (window.ResizeObserver) new ResizeObserver(fit).observe(host);
     requestAnimationFrame(fit);
     return fit;
+  }
+  // A forma compacta do painel de tocar (K2): a velocidade num botão só, que abre a lista, e o Reverse loop num botão
+  // com ícone, aceso quando ligado. `full`: o que só aparece na forma inteira; `changeBy(d)`: muda a velocidade;
+  // `loopBox`: a caixa do Reverse loop da forma inteira (fonte da verdade)
+  function playCompact(ctrls, full, changeBy, loopBox) {
+    full.forEach((e) => e.classList.add("pc-full"));
+    const sp = el("button", "btn btn-small btn-secondary pc-only pc-speed"); sp.type = "button"; sp.title = "Playback speed"; sp.setAttribute("aria-haspopup", "listbox");
+    const lp = el("button", "btn btn-small btn-secondary btn-icon pc-only pc-loop"); lp.type = "button"; lp.title = "Reverse loop: play back and forth (1, 2, 3, 2, 1...)";
+    lp.innerHTML = '<svg width="16" height="14" viewBox="0 0 16 14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 4h9M10 1l3 3-3 3M12 10H3M6 7l-3 3 3 3"/></svg>';
+    const text = (v) => (v % 1 === 0 ? v.toFixed(1) : String(v)) + "x";
+    const paint = () => { sp.textContent = text(PLAY_SPEEDS[speedIndex]) + " ▾"; lp.classList.toggle("on", !!loopBox.checked); lp.setAttribute("aria-pressed", String(!!loopBox.checked)); };
+    const closeMenu = () => { const m = ctrls.querySelector(".pc-menu"); if (m) m.remove(); document.removeEventListener("pointerdown", away, true); };
+    const away = (e) => { if (!e.target.closest || !e.target.closest(".pc-menu, .pc-speed")) closeMenu(); };
+    sp.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (ctrls.querySelector(".pc-menu")) { closeMenu(); return; }
+      const m = el("div", "pc-menu"); m.setAttribute("role", "listbox");
+      PLAY_SPEEDS.forEach((v, i) => { const b = el("button", i === speedIndex ? "on" : "", text(v)); b.type = "button"; b.addEventListener("click", (ev) => { ev.stopPropagation(); changeBy(i - speedIndex); paint(); closeMenu(); }); m.appendChild(b); });
+      m.style.left = sp.offsetLeft + "px"; ctrls.appendChild(m);
+      document.addEventListener("pointerdown", away, true);
+    });
+    lp.addEventListener("click", (e) => { e.stopPropagation(); loopBox.checked = !loopBox.checked; loopBox.dispatchEvent(new Event("change")); paint(); });
+    loopBox.addEventListener("change", paint);
+    watchSpeed(sp, paint);
+    ctrls.append(sp, lp); ctrls._pcPaint = paint; paint();
   }
   // Speed e Reverse loop: os mesmos de todas as telas (pedido do dono, 2026-12-05)
   Object.defineProperty(editPlay, "speed", { get: () => speedIndex, set: (v) => { speedIndex = v; renderSpeed(); } });
@@ -10269,6 +10303,7 @@
     ctrls.append(button("", () => go(exp.photo - 1), { icon: "left", title: "Previous photo" }), ctrlPlay,
       button("", () => go(exp.photo + 1), { icon: "right", title: "Next photo" }), group, loop);
     const reveal = fadeControls(preview, ctrls);
+    { const g = ctrls.querySelector(".play-group"), l = ctrls.querySelector(".play-option"), lb = l && l.querySelector("input"); if (g && l && lb) playCompact(ctrls, [g, l], (d) => changeSpeed(d), lb); }
     const clearTop = keepClear(preview, viewT, ctrls);
     const applyT = () => {
       outer.classList.toggle("theater", !!exp.editTheater);
@@ -12082,6 +12117,26 @@
     rigUpdOrderDone();
     order.keep = true;
     openOrderKept(rupd.photos, names);
+  }
+  // Refaz só a comparação das câmeras com o perfil (ao tirar as fotos na etapa 1), sem mexer no que já foi decidido
+  function rigUpdRefreshPlan() {
+    if (!rupd.open || !rupd.plan) return;
+    const names = orderGallery.items.length ? orderGallery.items.map((i) => i.name) : cameraOrderNames();
+    rigProfCall("updatePlan", names.join("\n")).then((d) => {
+      let plan = null;
+      try { plan = d && d.blob ? JSON.parse(d.blob) : null; } catch (e) {}
+      if (!plan || !rupd.open) return;
+      rupd.plan = plan;
+      const fresh = new Set();
+      plan.rows.forEach((r) => {
+        if (rupd.choice[r.serial]) return;
+        const conn = r.kind !== "gone"; fresh.add(r.serial);
+        rupd.choice[r.serial] = { in: true, settings: conn ? ((r.kind === "same" || r.kind === "moved") && r.hasSettings && !r.diff) : !!r.hasSettings, align: (r.kind === "same" || r.kind === "gone") && !!r.hasAlign };
+      });
+      if (fresh.size) rigUpdChanges().forEach((c) => { if (!c.fixed && !c.cards) c.list.forEach((r) => { if (fresh.has(r.serial)) c.set(r, true); }); });
+      $("orderTop").dataset.key = "";
+      if (order.open && order.keep) rigUpdPosLane();
+    });
   }
   function rigUpdPlan(photo) {
     const before = rigUpdSnap();
@@ -14403,7 +14458,9 @@
     const rev = el("label", "cs-review-rev log-option"); const revBox = document.createElement("input"); revBox.type = "checkbox"; revBox.checked = reverseLoop.checked;
     revBox.addEventListener("change", () => { reverseLoop.checked = revBox.checked; });
     rev.append(revBox, document.createTextNode(" Reverse loop"));
-    ctrls.append(prev, play, next, el("span", "cs-review-speedlabel", "Speed"), slower, speed, faster, rev);
+    const spLabel = el("span", "cs-review-speedlabel", "Speed");
+    ctrls.append(prev, play, next, spLabel, slower, speed, faster, rev);
+    playCompact(ctrls, [spLabel, slower, speed, faster, rev], (d) => setSpeed(d), revBox);
     // Os controles não arrastam a cortina nem viram a foto (Flip)
     ["pointerdown", "click"].forEach((t) => ctrls.addEventListener(t, (ev) => ev.stopPropagation()));
     const modes = el("div", "cs-review-modes");

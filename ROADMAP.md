@@ -51,6 +51,8 @@ Manter esta lista em dia sempre que algo entrar, sair ou for publicado.
   exclusivamente na parte de configurações (Camera settings), tanto no que a pessoa vê quanto no que ele faz. A ideia é
   reduzir a quantidade de informação na tela juntando as câmeras em grupos, sem tirar o controle individual: dá para
   abrir um grupo e mexer numa câmera só quando for preciso. Continua sem desenho; precisa de protótipos antes.
+- **Janela "The cameras changed since “…” was saved" mais compacta** (pedido do dono, 2026-12-16): deixá-la parecida com
+  a janela "This project already has an alignment" (curta, direta). Ainda sem desenho; precisa de protótipo antes.
 - **Ease in e ease out na sequência, com grupos como keyframes** (pedido do dono, 2026-11-14): efeitos de aceleração e
   desaceleração no vídeo, editados por uma curva (gráfico) ou por linhas simples. Como as fotos podem ser tiradas em
   grupos, os grupos serviriam de keyframes. Ainda sem desenho.

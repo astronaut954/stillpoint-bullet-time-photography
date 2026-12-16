@@ -3521,3 +3521,16 @@ html.kbd-focus .export-settings.theater .export-preview:focus-within .edit-view-
 .cs-review-ctrls .play-option, .cs-review-ctrls.stage-ctrls .play-option, .cs-review-ctrls .cs-review-rev { margin: 0; padding: 0 10px; height: 28px; border-left: 1px solid var(--noct-border); display: inline-flex; align-items: center; }
 /* Janela estreita: a barra de tocar desce uma linha quando ficaria por cima dos botões da esquerda */
 .cs-review-ctrls.below { top: 48px; }
+
+/* A forma compacta do painel de tocar (K2, escolha do dono, 2026-12-16): entra quando falta espaço */
+.pc-only { display: none !important; }
+.cs-review-ctrls.compact .pc-full { display: none !important; }
+.cs-review-ctrls.compact .pc-only { display: inline-flex !important; }
+.cs-review-ctrls .pc-speed { padding: 0 12px; border-left: 1px solid var(--noct-border) !important; color: var(--noct-primary); font: 600 12px var(--noct-font-mono); letter-spacing: .04em; text-transform: none; white-space: pre; }
+.cs-review-ctrls .pc-loop { border-left: 1px solid var(--noct-border) !important; }
+.cs-review-ctrls .pc-loop.on, .cs-review-ctrls .pc-loop.on:hover { background: var(--noct-primary); color: var(--noct-on-primary); }
+.pc-menu { position: absolute; top: calc(100% + 4px); z-index: 6; display: flex; flex-direction: column; min-width: 70px; background: rgba(0, 0, 0, .92); border: 1px solid var(--noct-border-strong); }
+.pc-menu button { margin: 0; padding: 6px 12px; height: auto; border: 0; border-radius: 0; background: transparent; color: var(--noct-text); font: 600 12px var(--noct-font-mono); text-align: left; cursor: pointer; }
+.pc-menu button:hover { color: var(--noct-primary); background: var(--noct-elevated); }
+.pc-menu button.on { color: var(--noct-on-primary); background: var(--noct-primary); }
+.pc-menu { max-height: min(60vh, 420px); overflow-y: auto; }

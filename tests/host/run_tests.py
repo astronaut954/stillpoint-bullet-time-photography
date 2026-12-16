@@ -684,15 +684,25 @@ def scenario_export_edit(t, name, photos):
     check(t, "outside theater mode: only play/pause and theater buttons (no ‹ › Speed)", t.js("() => { const c = document.querySelector('#exportSettings .edit-ctrls'); return !!c && getComputedStyle(c).display === 'none' && !!document.querySelector('#exportSettings .edit-play') && !!document.querySelector('#exportSettings .edit-preview .lent-theater-btn'); }"))
     t.js("() => document.querySelector('#exportSettings .edit-preview .lent-theater-btn').click()")
     time.sleep(0.5)
-    check(t, "theater mode: ‹ ▶ › Speed and Reverse loop appear; the Lightroom box hides", t.js("() => { const o = document.getElementById('exportSettings'); const c = o.querySelector('.edit-ctrls'); return o.classList.contains('theater') && getComputedStyle(c).display === 'flex' && c.querySelectorAll('button').length === 5 && c.textContent.includes('Reverse loop') && getComputedStyle(o.querySelector('.export-rows')).display === 'none'; }"))
+    check(t, "theater mode: ‹ ▶ › Speed and Reverse loop appear; the Lightroom box hides", t.js("() => { const o = document.getElementById('exportSettings'); const c = o.querySelector('.edit-ctrls'); return o.classList.contains('theater') && getComputedStyle(c).display === 'flex' && c.querySelectorAll('button:not(.pc-only)').length === 5 && c.textContent.includes('Reverse loop') && getComputedStyle(o.querySelector('.export-rows')).display === 'none'; }"))
     vp = t.page.viewport_size
     ovl = lambda: t.js("() => { const p = document.querySelector('#exportSettings .edit-preview'), v = p.querySelector('.edit-view-theater'), c = p.querySelector('.edit-ctrls'), tb = p.querySelector('.lent-theater-btn'); const a = v.getBoundingClientRect(), b = c.getBoundingClientRect(), x = tb.getBoundingClientRect(); return { shown: getComputedStyle(v).display !== 'none' && a.width > 0, labels: [...v.querySelectorAll('button')].map(q => q.textContent), bg: getComputedStyle(v).backgroundColor, clear: a.right <= b.left || a.bottom <= b.top || a.top >= b.bottom, clearT: x.right <= b.left || x.bottom <= b.top, afterT: a.left >= x.right, below: c.classList.contains('below') }; }")
-    wide = ovl()
+    pc = lambda: t.js("() => { const c = document.querySelector('#exportSettings .edit-preview .edit-ctrls'), sp = c.querySelector('.pc-speed'), g = c.querySelector('.play-group'); return { compact: c.classList.contains('compact'), speed: sp.textContent, full: getComputedStyle(g).display !== 'none', spShown: getComputedStyle(sp).display !== 'none' }; }")
+    wide = ovl(); wide2 = pc()
     t.page.set_viewport_size({"width": 900, "height": vp["height"]}); time.sleep(0.8)
-    narrow = ovl()
+    narrow = ovl(); narrow2 = pc()
+    t.js("() => document.querySelector('#exportSettings .edit-ctrls .pc-speed').click()"); time.sleep(0.2)
+    t.js("() => [...document.querySelectorAll('#exportSettings .edit-ctrls .pc-menu button')].find(b => b.textContent === '2.0x').click()"); time.sleep(0.3)
+    lb0 = t.js("() => document.querySelector('#exportSettings .edit-ctrls .play-option input').checked")
+    t.js("() => document.querySelector('#exportSettings .edit-ctrls .pc-loop').click()"); time.sleep(0.2)
+    cmp2 = [pc()["speed"].split(" ")[0], t.js("() => document.querySelector('#exportSettings .edit-ctrls .play-speed').textContent"), t.js("() => document.querySelector('#exportSettings .edit-ctrls .play-option input').checked") != lb0]
+    t.js("() => document.querySelector('#exportSettings .edit-ctrls .pc-loop').click()"); time.sleep(0.2)
+    t.js("() => document.querySelector('#exportSettings .edit-ctrls .pc-speed').click()"); time.sleep(0.2)
+    t.js("() => [...document.querySelectorAll('#exportSettings .edit-ctrls .pc-menu button')].find(b => b.textContent === '1.0x').click()"); time.sleep(0.3)
     t.page.set_viewport_size(vp); time.sleep(0.6)
-    check(t, "theater mode in 2 Edit: Original | Edited sits over the photo next to the theater button; in a narrow window the play bar drops a line so that nothing overlaps",
-          wide["shown"] and wide["labels"] == ["Original", "Edited"] and wide["afterT"] and wide["clear"] and not wide["below"] and narrow["clear"] and narrow["clearT"] and ovl()["clear"], (wide, narrow))
+    check(t, "theater mode in 2 Edit: Original | Edited sits over the photo next to the theater button; in a narrow window the play panel turns compact (speed in one button, Reverse loop as an icon) so that nothing overlaps, and goes back when there is room",
+          wide["shown"] and wide["labels"] == ["Original", "Edited"] and wide["afterT"] and wide["clear"] and not wide["below"] and not wide2["compact"] and narrow["clear"] and narrow["clearT"] and narrow2["compact"] and narrow2["speed"].startswith("1.0x") and not narrow2["full"] and ovl()["clear"]
+          and cmp2 == ["2.0x", "2.0x", True] and not pc()["compact"], (wide, narrow, wide2, narrow2, cmp2))
     t.js("() => { const c = document.querySelector('#exportSettings .edit-ctrls'); [...c.querySelectorAll('button')].find(b => b.title === 'Slower').click(); }")
     check(t, "Slower: 0.75x", t.js("() => document.querySelector('#exportSettings .edit-ctrls .play-speed').textContent") == "0.75x")
     t.js("() => document.querySelector('#exportSettings .edit-preview .lent-theater-btn').click()")
@@ -4227,7 +4237,7 @@ def scenario_rig_update(t, name, photos):
         t.js("() => document.activeElement.blur()"); t.undo(); time.sleep(0.5)
         check(t, "... in Reorder by photo, ⌘Z undoes only its own steps (nothing from outside the window)",
               not t.js("() => document.getElementById('orderOverlay').classList.contains('hidden')") and t.js("() => document.getElementById('dialogOverlay').classList.contains('hidden')"))
-        check(t, "... Reorder by photo has the play bar over the large photo (‹ ▶ › Speed − +)", bar[:3] == ["Previous photo", "Play the sequence", "Next photo"] and len(bar) == 5, bar)
+        check(t, "... Reorder by photo has the play bar over the large photo (‹ ▶ › Speed − +)", bar[:5] == ["Previous photo", "Play the sequence", "Next photo", "Slower", "Faster"] and len(bar) == 7, bar)
         flow = t.js("() => [!document.getElementById('orderSteps').classList.contains('hidden'), document.getElementById('orderCancel').classList.contains('hidden') ? '' : 'Cancel 2', document.getElementById('orderSave').textContent]")
         flow2 = t.js("() => { const o = document.getElementById('orderOverlay'), s = o.querySelector('.sheet').getBoundingClientRect(); return [o.querySelector('h3').textContent, [...o.querySelectorAll('#orderSteps .cs-step')].map(b => [b.textContent, b.classList.contains('on')]), o.querySelectorAll('#orderTop .zw-lane').length, Math.abs(s.width - Math.min(1100, innerWidth * 0.92)) < 2 && Math.abs((s.top + s.bottom) / 2 - innerHeight / 2) < 2]; }")
         check(t, "... the photos are step 1 of the same window: same title and size, the steps at the top right (1 on), the line of the rig on top, and the buttons say where they go", flow == [True, "", "Next: changes →"] and flow2 == ["Update the rig profile “Test Rig”", [["1 Camera positions", True], ["2 Changes", False], ["3 Alignment", False]], 1, True], (flow, flow2))
