@@ -53,6 +53,12 @@ Manter esta lista em dia sempre que algo entrar, sair ou for publicado.
   abrir um grupo e mexer numa câmera só quando for preciso. Continua sem desenho; precisa de protótipos antes.
 - **Janela "The cameras changed since “…” was saved" mais compacta** (pedido do dono, 2026-12-16): deixá-la parecida com
   a janela "This project already has an alignment" (curta, direta). Ainda sem desenho; precisa de protótipo antes.
+- **Copiar o alinhamento de um Rig profile para outro** (pedido do dono, 2026-12-16): poder levar o alinhamento
+  das câmeras de um perfil para outro. Ainda sem desenho; precisa de protótipo antes.
+- **Revisitar o menu `ALIGNMENT` do Align photos** (pedido do dono, 2026-12-16): o menu com "Rig · data · edited" e
+  "None" pode não fazer mais sentido como está. Decidir o que ele mostra e para que serve; precisa de protótipo antes.
+- **`RESET ALL` do Align photos e o espelhamento que vem do alinhamento das câmeras** (dono, 2026-12-16): o reset
+  não tira o `FLIP` que veio do Align cameras, e isso confunde. Pensar numa experiência mais clara; protótipo antes.
 - **Ease in e ease out na sequência, com grupos como keyframes** (pedido do dono, 2026-11-14): efeitos de aceleração e
   desaceleração no vídeo, editados por uma curva (gráfico) ou por linhas simples. Como as fotos podem ser tiradas em
   grupos, os grupos serviriam de keyframes. Ainda sem desenho.

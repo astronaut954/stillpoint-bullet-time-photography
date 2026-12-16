@@ -1646,7 +1646,14 @@
       askDropEdited(s, picks.map((k) => sessionGallery.items[k]).filter(Boolean), () => deletePhotosNow(picks, true));
     },
     onFreeReorder: () => saveOrder(currentSession),
-    load: (item, size) => sessionPhoto(item.session, item.file, size),
+    // Original | Aligned (pedido do dono, 2026-12-16): em Aligned as fotos aparecem como o Export as entrega, com o
+    // alinhamento e o recorte da sessão; o que fica fora do canvas não aparece (preto)
+    load: (item, size) => sessionPhoto(item.session, item.file, size).then((url) => {
+      if (!url || !mainView.aligned) return url;
+      const s = sessions.find((x) => x.name === item.session);
+      if (!s || !mainHasFraming(s)) return url;
+      return framedUrl(s, sessionItems(s).filter((i) => i.previewable), settingsFor(s.name), item, url, size);
+    }),
     // Botão direito numa foto (miniatura ou foto grande): apagar
     onContext: (e) => {
       if (editing.on || !currentSession) return;
@@ -1783,6 +1790,39 @@
     speedGroup,
     reverseLoopOption);
   const showStageCtrls = fadeControls(ui.sessionGallery.querySelector(".stage"), stageCtrls);
+  playCompact(stageCtrls, [speedGroup, reverseLoopOption], (d) => changeSpeed(d), reverseLoop);
+  // Original | Aligned sobre a foto grande, em cima à esquerda, na tela normal e na tela cheia (pedido do dono,
+  // 2026-12-16). Aligned é o padrão. Só aparece quando a sessão tem o que aplicar (alinhamento, proporção escolhida ou
+  // proporções misturadas): sem isso as duas vistas seriam iguais.
+  const mainView = { aligned: true, box: null };
+  function mainHasFraming(s) {
+    const st = settingsFor(s.name); cropLoad(s, st); alignLoad(s, st);
+    const r = ratioInfoCached(s.name);
+    return st.crop.ratio !== "asshot" || sessionAligned(s, st) || !!(r && r.mixed);
+  }
+  function mainViewPaint() {
+    const stage = ui.sessionGallery.querySelector(".stage");
+    const s = currentSession && sessions.find((x) => x.name === currentSession.name);
+    if (!mainView.box) {
+      const box = segmented([["original", "Original"], ["aligned", "Aligned"]], "aligned", (v) => {
+        if ((v === "aligned") === mainView.aligned) return;
+        mainView.aligned = v === "aligned";
+        mainViewPaint();
+        const cur = currentSession && sessions.find((x) => x.name === currentSession.name);
+        if (cur) sessionGallery.setItems(sessionItems(cur), sessionGallery.index);
+      });
+      box.id = "sessionAlignView"; box.classList.add("stage-view");
+      box.title = "Original: the photos as they are. Aligned: with the alignment and the crop of the session, as Export delivers them.";
+      ["pointerdown", "click", "dblclick"].forEach((t) => box.addEventListener(t, (e) => e.stopPropagation()));
+      stage.appendChild(box); mainView.box = box;
+      mainView.fit = keepClear(stage, box, stageCtrls, "main");
+    }
+    const on = !!s && mainHasFraming(s);
+    mainView.box.classList.toggle("hidden", !on);
+    mainView.shown = on;
+    [...mainView.box.children].forEach((b, k) => b.classList.toggle("on", (k === 1) === mainView.aligned));
+    requestAnimationFrame(mainView.fit);
+  }
   const viewActions = [
     withShortIcon(button("Reorder", startReorder, { title: "Change the order of the photos in this session" }), "swap"),
     fullTrashBtn,
@@ -2702,8 +2742,11 @@
     sessionHead(session);
     const items = sessionItems(session);
     sessionTitles = items.map((i) => i.title).join("|");
+    mainViewPaint();
     sessionGallery.setItems(items, keepIndex ? sessionGallery.index : 0);
-    measureSessionRatios(session);  // (as marcas de proporção aparecem quando a medida fica pronta)
+    // (as marcas de proporção aparecem quando a medida fica pronta; se a medida revelar proporções misturadas, o
+    // Original | Aligned entra e as fotos são refeitas)
+    { const had = !!mainView.shown; Promise.resolve(measureSessionRatios(session)).then(() => { if (currentSession !== session) return; mainViewPaint(); if (!had && mainView.shown && mainView.aligned) sessionGallery.setItems(sessionItems(session), sessionGallery.index); }); }
     if (resume && isFullscreen() && !editing.on) togglePlay();
   }
 
@@ -3173,7 +3216,7 @@
       spLabel, slower, speed, faster, rev);
     playCompact(ctrls, [spLabel, slower, speed, faster, rev], (d) => setSpeed(d), revBox);
     const stage = ui.orderGallery.querySelector(".stage");
-    { const tools = stage.querySelector(".stage-tools"); if (tools) requestAnimationFrame(() => keepClear(stage, tools, ctrls)); }
+    { const tools = stage.querySelector(".stage-tools"); if (tools) requestAnimationFrame(() => keepClear(stage, tools, ctrls, 'order')); }
     const show = fadeControls(stage, ctrls);
     stage.addEventListener("pointerenter", () => { showSpeed(); revBox.checked = reverseLoop.checked; });
     order.showCtrls = () => { showSpeed(); revBox.checked = reverseLoop.checked; show(4000); };
@@ -4887,7 +4930,7 @@
     stop.innerHTML = '<span class="stop-word">Stop</span><svg class="stop-icon" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1.5" y="1.5" width="9" height="9" fill="currentColor"/></svg>';
     stop.disabled = !ed.playing;
     bar.appendChild(stop);
-    requestAnimationFrame(() => { const st = bar.closest(".align-stage"), tools = st && st.querySelector(".align-tools"); if (st && tools) keepClear(st, tools, bar); });
+    { const go = () => { const st = bar.closest(".align-stage"), tools = st && st.querySelector(".align-tools"); if (st && tools) { keepClear(st, tools, bar, 'align'); return true; } return false; }; if (!go()) requestAnimationFrame(go); }
     ed.paint();
   }
   function alRenderSave() {
@@ -5701,6 +5744,8 @@
     $("exportOverlay").classList.add("hidden");
     exp.project = false;
     photoHurry(currentSession && currentSession.name);
+    // O alinhamento ou o recorte podem ter mudado no Export: a vista Aligned da janela principal é refeita
+    if (currentSession && mainView.aligned) { const cur = sessions.find((x) => x.name === currentSession.name); if (cur) { mainViewPaint(); sessionGallery.setItems(sessionItems(cur), sessionGallery.index); } }
     // As mudanças da janela só valem com ela aberta: saem do desfazer ao fechar
     history.undo = history.undo.filter((a) => !a.exportWin);
     history.redo = history.redo.filter((a) => !a.exportWin);
@@ -9495,7 +9540,7 @@
             ctrls.append(button("", () => stepTo(-1), { icon: "left", title: "Previous photo" }), ctrlPlayF, button("", () => stepTo(1), { icon: "right", title: "Next photo" }), group, loop);
             fadeControls(stage, ctrls);
             playCompact(ctrls, [group, loop], (d) => changeSpeed(d), loopBox);
-            const tl = stage.querySelector(".framing-top"); if (tl) keepClear(stage, tl, ctrls);
+            const tl = stage.querySelector(".framing-top"); if (tl) keepClear(stage, tl, ctrls, 'framing');
           }
           stage.preload();
           if (exp.framingPlaying) playF(); else paintPlay();  // (a tela é refeita a cada mudança: continua tocando)
@@ -10102,7 +10147,10 @@
   const editPlay = { dir: 1, playing: true };
   // Janela estreita: o que fica em cima à esquerda da foto (Align photos, teatro, Original / Edited) não pode ficar por
   // baixo da barra de tocar; sem espaço, a barra desce uma linha (screenshot do dono, 2026-12-16)
-  function keepClear(host, left, ctrls) {
+  // A forma em que o painel ficou é lembrada por tela (`key`): a tela é redesenhada enquanto a janela muda de tamanho, e
+  // sem isso o painel nascia inteiro e só no quadro seguinte virava compacto, piscando (gravação do dono, 2026-12-16)
+  const keepClearLast = {};
+  function keepClear(host, left, ctrls, key) {
     const hit = () => { const a = left.getBoundingClientRect(), b = ctrls.getBoundingClientRect(); return a.width && b.width && a.right > b.left - 8 && a.bottom > b.top && a.top < b.bottom; };
     const fit = () => {
       if (!ctrls.isConnected || !left.isConnected) return;
@@ -10110,8 +10158,12 @@
       // que ele desce uma linha
       ctrls.classList.remove("below", "compact");
       if (hit()) { ctrls.classList.add("compact"); if (ctrls._pcPaint) ctrls._pcPaint(); if (hit()) ctrls.classList.add("below"); }
+      if (key) keepClearLast[key] = [ctrls.classList.contains("compact"), ctrls.classList.contains("below")];
     };
+    const was = key && keepClearLast[key];
+    if (was) { ctrls.classList.toggle("compact", was[0]); ctrls.classList.toggle("below", was[1]); if (was[0] && ctrls._pcPaint) ctrls._pcPaint(); }
     if (window.ResizeObserver) new ResizeObserver(fit).observe(host);
+    if (ctrls.isConnected && left.isConnected) fit();
     requestAnimationFrame(fit);
     return fit;
   }
@@ -10348,7 +10400,7 @@
       button("", () => go(exp.photo + 1), { icon: "right", title: "Next photo" }), group, loop);
     const reveal = fadeControls(preview, ctrls);
     { const g = ctrls.querySelector(".play-group"), l = ctrls.querySelector(".play-option"), lb = l && l.querySelector("input"); if (g && l && lb) playCompact(ctrls, [g, l], (d) => changeSpeed(d), lb); }
-    const clearTop = keepClear(preview, viewT, ctrls);
+    const clearTop = keepClear(preview, viewT, ctrls, 'edit');
     const applyT = () => {
       outer.classList.toggle("theater", !!exp.editTheater);
       outer.classList.toggle("theater-strip", !!exp.editTheater);

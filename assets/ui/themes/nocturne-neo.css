@@ -3561,3 +3561,14 @@ html.kbd-focus .export-settings.theater .export-preview:focus-within .edit-view-
 .align-play.compact #alignPlayStop { width: 30px; padding: 0; }
 .align-play.compact #alignPlayStop .stop-word { display: none; }
 .align-play.compact #alignPlayStop .stop-icon { display: block; }
+
+/* Os botões dos painéis de tocar não animam o tamanho: a medida que decide entre a forma inteira e a compacta era
+   tirada no meio da animação do Stop (palavra / ícone) e a barra ficava trocando de forma a cada passo do
+   redimensionar (gravação do dono, 2026-12-16) */
+.align-play .btn, .cs-review-ctrls .btn { transition: color 150ms var(--noct-ease), background-color 150ms var(--noct-ease); }
+
+/* Original | Aligned sobre a foto grande da sessão (tela normal e tela cheia): em cima à esquerda, aparece e some com
+   os controles de tocar */
+#sessionGallery .stage .stage-view { position: absolute; left: 10px; top: 10px; z-index: 3; height: 30px; box-sizing: border-box; background: rgba(0, 0, 0, .78); opacity: 0; transition: opacity .3s ease; }
+#sessionGallery .stage .stage-view button { height: 28px; }
+#sessionGallery .stage:has(.stage-ctrls.show) .stage-view, #sessionGallery .stage .stage-view:hover, #sessionGallery .stage:focus-within .stage-view { opacity: 1; }

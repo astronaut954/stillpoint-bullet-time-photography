@@ -3790,6 +3790,26 @@ def scenario_align_tools(t, name, photos):
         t.page.set_viewport_size(vp2); time.sleep(0.8)
         check(t, "export align: the play bar is as low as the other play panels (30 px), Stop is the word; in a narrow window it turns compact (speed in one button, loop icon, Stop as an icon) clear of the tools",
               bar2[0] == 30 and bar2[1] and bar2[2] == "Stop" and stopw == [True, False] and (not bar3[0] or stopn == [False, True]) and bar2[3] == "Stop" and (not bar3[0] or (bar3[1] and bar3[2] and bar3[4] == "none")) and bar3[3], (bar2, bar3))
+        # Redimensionando perto do ponto de troca, a forma depende só da largura (gravação do dono, 2026-12-16): antes,
+        # a medida era tirada no meio da animação do Stop e a barra trocava de forma a cada passo
+        isc = lambda: t.js("() => document.getElementById('alignPlayBar').classList.contains('compact')")
+        setw = lambda w, wait: (t.page.set_viewport_size({"width": w, "height": vp2["height"]}), time.sleep(wait))
+        settled = {}
+        for w in range(vp2["width"], 699, -20):
+            setw(w, 0.45); settled[w] = isc()
+        edge = next((w for w in sorted(settled, reverse=True) if settled[w]), None)
+        wrong = []
+        if edge:
+            # de 2 em 2 px, descendo e subindo pela faixa da troca: a forma só pode mudar uma vez em cada sentido
+            seq = []
+            for w in list(range(edge + 40, edge - 21, -2)) + list(range(edge - 20, edge + 41, 2)):
+                t.page.set_viewport_size({"width": w, "height": vp2["height"]})
+                t.page.evaluate("() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
+                seq.append(isc())
+            flips = sum(1 for a, b in zip(seq, seq[1:]) if a != b)
+            if flips != 2: wrong.append("".join("c" if x else "F" for x in seq))
+        t.page.set_viewport_size(vp2); time.sleep(0.8)
+        check(t, "export align: resizing the window back and forth around the point where the play bar turns compact, its form depends only on the width (no flicker)", edge is not None and not wrong and not isc(), (edge, wrong))
         rotv = lambda: float(t.js("() => document.querySelectorAll('.align-ctl input')[3].value"))
         gest = lambda kind, rot: t.js("(a) => { const e = new Event(a[0], { bubbles: true, cancelable: true }); e.rotation = a[1]; document.querySelector('.align-stage').dispatchEvent(e); }", [kind, rot])
         r0 = rotv(); gest("gesturestart", 0); gest("gesturechange", 1.5); r1 = rotv(); gest("gesturechange", 4); gest("gesturechange", 5.5); gest("gesturechange", 6); gest("gestureend", 6); time.sleep(0.4); r2 = rotv()
@@ -3810,6 +3830,17 @@ def scenario_align_tools(t, name, photos):
         t.button("Align photos"); time.sleep(0.8)
         t.wait(lambda: t.js("() => !!document.querySelector('.align-stage .align-tools') && !document.querySelector('.align-stage .align-wait')"), 20)
         check(t, "export align: leaving while it plays stops it (coming back, it is not playing)", t.js("() => !document.querySelector('.align-stage').classList.contains('playing') && document.getElementById('alignPlayStop').disabled"))
+        # Original | Aligned na janela principal (pedido do dono, 2026-12-16)
+        t.button("Done aligning"); time.sleep(0.8)
+        t.close_export(); time.sleep(1.5)
+        mv = lambda: t.js("() => { const b = document.getElementById('sessionAlignView'), im = document.querySelector('#sessionGallery .stage img'); return { shown: !!b && !b.classList.contains('hidden'), labels: b ? [...b.children].map((x) => x.textContent) : [], on: b ? [...b.children].filter((x) => x.classList.contains('on')).map((x) => x.textContent) : [], src: (im.getAttribute('src') || '').slice(0, 60) + '|' + (im.getAttribute('src') || '').length, size: [im.naturalWidth, im.naturalHeight], left: b ? Math.round(b.getBoundingClientRect().left - document.querySelector('#sessionGallery .stage').getBoundingClientRect().left) : -1 }; }")
+        t.wait(lambda: mv()["size"][0] not in (0, 1600), 10); m0 = mv()
+        t.js("() => document.getElementById('sessionAlignView').children[0].click()"); time.sleep(1.5); m1 = mv()
+        thumb1 = t.js("() => getComputedStyle(document.querySelector('#sessionGallery .carousel .frame-img')).backgroundImage.length")
+        t.js("() => document.getElementById('sessionAlignView').children[1].click()"); time.sleep(1.5); m2 = mv()
+        thumb2 = t.js("() => getComputedStyle(document.querySelector('#sessionGallery .carousel .frame-img')).backgroundImage.length")
+        check(t, "main window: Original | Aligned sits over the big photo (top left), Aligned on by default; Original shows the photos as they are, Aligned the aligned and cropped ones, thumbnails too",
+              m0["shown"] and m0["labels"] == ["Original", "Aligned"] and m0["on"] == ["Aligned"] and m0["left"] in (10, 11) and m1["on"] == ["Original"] and m1["src"] != m0["src"] and m2["src"] == m0["src"] and m2["on"] == ["Aligned"] and thumb1 != thumb2, (m0, m1, m2, thumb1, thumb2))
         check(t, "align tools: no page error", len(t.errors) == errors_before, t.errors[errors_before:])
     finally:
         t.js("() => { try { localStorage.removeItem('stillpoint.alignPrefs'); } catch (e) {} }")
