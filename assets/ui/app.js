@@ -3108,7 +3108,7 @@
       recordAction({ label: "Photo order in Reorder by photo", orderWindow: true, undo: () => go(before), redo: () => go(after) });
     },
     load: (item, size) => orderPhoto(item.session, item.file, size),
-    onMark: () => { if (order.open && order.keep && typeof rigUpdPosLane === "function") rigUpdPosLane(); },
+    onMark: () => { if (order.open && order.keep) updateOrderButtons(); },
   });
   // Tocando: clicar ou arrastar uma foto para o play (pedido do dono, 2026-12-05; também na janela principal)
   ui.orderGallery.querySelector(".carousel").addEventListener("pointerdown", () => orderPlayStop(), true);
@@ -5035,7 +5035,9 @@
   function orderFlowUi(on) {
     $("orderSteps").classList.toggle("hidden", !on);
     $("orderLeave").classList.toggle("hidden", !on);
-    ui.orderCancel.textContent = on ? "Skip · keep the order as connected" : "Cancel";
+    // (sem o "Skip": seguir sem mexer na ordem já é pular; dono, 2026-12-16)
+    ui.orderCancel.classList.toggle("hidden", !!on);
+    $("orderReset").classList.toggle("hidden", !on);
     ui.orderSave.textContent = on ? "Next: changes →" : "Save order";
     const sheet = ui.orderOverlay.querySelector(".sheet"), top = $("orderTop");
     sheet.classList.toggle("upd", !!on);
@@ -5086,14 +5088,33 @@
     ui.orderRetake.classList.toggle("btn-primary", idle); ui.orderRetake.classList.toggle("btn-secondary", !idle);
     if (order.open && order.keep && typeof rigUpdPosLane === "function") rigUpdPosLane();
     ui.orderRetake.disabled = order.capturing;
-    ui.orderSave.disabled = order.capturing || orderGallery.items.length < 1;
+    // (na atualização do perfil dá para seguir sem fotos: a ordem fica como está)
+    ui.orderSave.disabled = order.capturing || (orderGallery.items.length < 1 && !order.keep);
+    // "New cameras to the end": só acende quando a ordem das fotos saiu da ordem em que a janela abriu
+    const base = orderBaseNames(), now = orderGallery.items.map((i) => i.name);
+    $("orderReset").disabled = order.capturing || !now.length || base.join("|") === now.join("|");
+    $("orderReset").dataset.itip = "Puts the photos back in the order the window opened with: the cameras of the profile in their places and the new cameras at the end.";
   }
 
   ui.orderBtn.addEventListener("click", openOrder);
   ui.orderRetake.addEventListener("click", takeOrderPhotos);
   ui.orderCancel.addEventListener("click", () => closeOrder(false));
   $("orderLeave").addEventListener("click", () => rigUpdCancel());
-  ui.orderSave.addEventListener("click", () => closeOrder(true));
+  ui.orderSave.addEventListener("click", () => closeOrder(!(order.keep && !orderGallery.items.length)));
+  // A ordem em que a atualização abriu (as câmeras do perfil nos lugares delas e as novas no fim), só com as fotos de agora
+  function orderBaseNames() {
+    const have = new Set(orderGallery.items.map((i) => i.name)), base = (typeof rupd !== "undefined" && rupd.order0) || [];
+    return base.filter((n) => have.has(n)).concat(orderGallery.items.map((i) => i.name).filter((n) => !base.includes(n)));
+  }
+  $("orderReset").addEventListener("click", () => {
+    if (!order.open || !order.keep || order.capturing) return;
+    const before = orderGallery.items.slice(), by = {}; before.forEach((i) => { by[i.name] = i; });
+    const after = orderBaseNames().map((n) => by[n]);
+    orderPlayStop();
+    const go = (list) => { if (!order.open) return false; orderPlayStop(); orderGallery.setOrder(list); updateOrderButtons(); return true; };
+    go(after);
+    recordAction({ label: "New cameras to the end in Reorder by photo", orderWindow: true, undo: () => go(before), redo: () => go(after) });
+  });
 
   // =================== Teclado ===================
   document.addEventListener("keydown", (e) => {
@@ -11342,7 +11363,7 @@
     if (rupd.photos) orderPhotosDrop();
     orderWindowForget();
     rupd.base = history.undo.length;
-    Object.assign(rupd, { open: true, first: true, from: d.current, step: 0, plan: null, choice: {}, filter: "all", name: "", sel: "", where: "end", alignNow: false, openG: {}, byPhoto: false });
+    Object.assign(rupd, { open: true, first: true, order0: null, from: d.current, step: 0, plan: null, choice: {}, filter: "all", name: "", sel: "", where: "end", alignNow: false, openG: {}, byPhoto: false });
     $("rigUpdOverlay").classList.remove("hidden");
     rigUpdRender();
     rigUpdPlan();  // (passo 1 já mostra os grupos: a comparação com o perfil é feita ao abrir)
@@ -11452,7 +11473,7 @@
     if (L.raf) return;
     let last = performance.now();
     const step = (now) => {
-      const dt = Math.min(50, now - last); last = now;
+      const dt = Math.max(0, Math.min(50, now - last)); last = now;  // (o primeiro quadro pode vir com a hora de antes do pedido: nunca anda para trás)
       if (L.mouse > L.goal + 2) L.goal = L.mouse - 2; else if (L.mouse < L.goal - 2) L.goal = L.mouse + 2;  // (folga de 2 px: o tremor da mão não mexe a lupa)
       const wantK = L.want ? 1 : 0, goal = L.goal;
       if (L.k < wantK) L.k = Math.min(1, L.k + dt / 140); else if (L.k > wantK) L.k = Math.max(0, L.k - dt / 140);
@@ -11789,7 +11810,7 @@
       if (i) box.appendChild(el("span", "cs-step-sep", "—"));
       const b = el("button", "cs-step" + (n === on ? " on" : ""), n + " " + label); b.type = "button"; b.dataset.s = String(n);
       if (n === on) b.setAttribute("aria-current", "step");
-      if (n === 1) b.dataset.itip = "Takes one photo with every camera and puts each one where it stands in the rig. It is the only way to find a camera that changed place; without it, the new cameras go to the end of the order.";
+      if (n === 1) b.dataset.itip = "One photo with every camera, for you to drag each one to where it stands in the rig. It is the only way to see a camera that changed place; without it, the new cameras stay at the end of the order.";
       b.addEventListener("click", () => { if (n !== on) rigUpdStepGo(n); });
       box.appendChild(b);
     });
@@ -11831,7 +11852,8 @@
     });
     const about = (x) => {
       const f = document.createDocumentFragment(), head = el("div", "zw-tip-head");
-      head.append(el("b", "", (x.gone ? "—" : num(x.photo + 1)) + " · " + x.name), el("span", "", x.gone ? "not connected" : x.r && x.r.was ? "in the profile" : "new camera")); f.appendChild(head);
+      const kind = el("span", "", x.gone ? "not connected" : x.r && x.r.was ? "in the profile" : "new camera"); kind.style.color = x.gone ? R : x.r && x.r.was ? G : A;
+      head.append(el("b", "", (x.gone ? "—" : num(x.photo + 1)) + " · " + x.name), kind); f.appendChild(head);
       const item = (t) => { const d = el("div", "zw-tip-item none", t); d.style.color = "var(--noct-text)"; f.appendChild(d); };
       if (x.gone) item("Camera " + num(x.r.was) + " of the profile. Not connected: it keeps that place.");
       else {
@@ -11860,10 +11882,17 @@
       if (e.clientX !== zwTip.x) { zwTip.dir = e.clientX > zwTip.x ? 1 : -1; zwTip.x = e.clientX; }
       hover(e.clientX);
     });
-    lane.addEventListener("mouseleave", () => { lane.querySelectorAll("i.hot").forEach((c) => c.classList.remove("hot")); zwTipHide(); zwLens.onPaint = null; zwLensAt(lane, 0, false); });
+    // As fotos escolhidas na fileira deixam a lupa aberta em cima delas (travada); o mouse na faixa leva a lupa com ele
+    // e, ao sair, ela volta para as escolhidas (dono, 2026-12-16)
+    const pickedSlots = slots.map((x, i) => (!x.gone && picked.has(x.photo) ? i : -1)).filter((i) => i >= 0);
+    const lockX = () => (pickedSlots.length ? (pickedSlots[0] + pickedSlots[pickedSlots.length - 1] + 1) / 2 / N * lane.clientWidth : -1);
+    lane.addEventListener("mouseleave", () => { lane.querySelectorAll("i.hot").forEach((c) => c.classList.remove("hot")); zwTipHide(); zwLens.onPaint = null; const x = lockX(); zwLensAt(lane, Math.max(0, x), x >= 0); });
     const row = el("div", "zw-row top pos"); row.append(left, lane); top.appendChild(row);
     zwTipHide();
+    const was = zwLens.cur && zwLens.k > 0 && zwLens.pos >= 0 ? { k: zwLens.k, pos: zwLens.pos } : null;
     zwLensMeasure(top, N);
+    const x = lockX();
+    if (x >= 0) { zwLensAt(lane, x, true); if (was) { zwLens.k = was.k; zwLens.pos = Math.min(lane.clientWidth - 0.01, was.pos); } }
   }
   // Skip pergunta antes de seguir (decisão do dono, 2026-12-04)
   function rigUpdSkip() {
@@ -11903,6 +11932,7 @@
       try { plan = d && d.blob ? JSON.parse(d.blob) : null; } catch (e) {}
       if (!plan) { toast("The cameras could not be compared with the profile.", 0, { warn: true }); return; }
       rupd.plan = plan;
+      if (!rupd.order0) rupd.order0 = rupd.order.slice();  // (a ordem em que a janela abriu: as câmeras novas no fim)
       const prev = rupd.choice || {};
       rupd.choice = {};
       // Sugestões (protótipos de 2026-12-11): as novas entram; as não conectadas ficam (podem estar só desligadas);

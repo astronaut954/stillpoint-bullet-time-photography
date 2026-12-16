@@ -3930,11 +3930,11 @@ def scenario_rig_update(t, name, photos):
         # uma com a chave de aceitar ou recusar e a sua faixa do rig
         t.wait(lambda: t.js("() => !!document.querySelector('#rigUpdBody .zw-change')") and not t.js("() => document.getElementById('orderOverlay').classList.contains('hidden')"), 15); time.sleep(0.4)
         # A janela começa pela etapa 1, sem disparar nada: a faixa do rig, "Take the photos" e pular (dono, 2026-12-16)
-        s1 = t.js("() => { const o = document.getElementById('orderOverlay'), k = {}; o.querySelectorAll('#orderTop .zw-lane i').forEach(c => { k[c.dataset.kind] = (k[c.dataset.kind] || 0) + 1; }); return { title: o.querySelector('h3').textContent, steps: [...o.querySelectorAll('#orderSteps .cs-step')].map(b => [b.textContent, b.classList.contains('on')]), kinds: k, legend: o.querySelector('.zw-pos-l').textContent, take: [document.getElementById('orderRetake').textContent, document.getElementById('orderRetake').classList.contains('btn-primary')], next: document.getElementById('orderSave').disabled, skip: document.getElementById('orderCancel').textContent, frames: o.querySelectorAll('#orderGallery .carousel .frame').length, upd: document.getElementById('rigUpdOverlay').classList.contains('hidden') }; }")
-        check(t, "update profile: it opens on step 1 (Camera positions) without firing anything: one line with every camera (in the profile, new, not connected), 'Take the photos', and the way to skip",
+        s1 = t.js("() => { const o = document.getElementById('orderOverlay'), k = {}; o.querySelectorAll('#orderTop .zw-lane i').forEach(c => { k[c.dataset.kind] = (k[c.dataset.kind] || 0) + 1; }); return { title: o.querySelector('h3').textContent, steps: [...o.querySelectorAll('#orderSteps .cs-step')].map(b => [b.textContent, b.classList.contains('on')]), kinds: k, legend: o.querySelector('.zw-pos-l').textContent, take: [document.getElementById('orderRetake').textContent, document.getElementById('orderRetake').classList.contains('btn-primary')], next: document.getElementById('orderSave').disabled, skip: [document.getElementById('orderCancel').classList.contains('hidden'), document.getElementById('orderSave').textContent, document.getElementById('orderReset').textContent, document.getElementById('orderReset').disabled], frames: o.querySelectorAll('#orderGallery .carousel .frame').length, upd: document.getElementById('rigUpdOverlay').classList.contains('hidden') }; }")
+        check(t, "update profile: it opens on step 1 (Camera positions) without firing anything: one line with every camera (in the profile, new, not connected), 'Take the photos', and Next goes on without photos (no Skip button)",
               s1["title"] == "Update the rig profile “Test Rig”" and s1["steps"] == [["1 Camera positions", True], ["2 Changes", False], ["3 Alignment", False]] and s1["kinds"] == {"in": 25, "new": 35, "gone": 2}
-              and "62 cameras" in s1["legend"] and s1["take"] == ["Take the photos", True] and s1["next"] and s1["skip"] == "Skip · keep the order as connected" and s1["frames"] == 0 and s1["upd"], s1)
-        t.js("() => document.getElementById('orderCancel').click()"); time.sleep(0.6)
+              and "62 cameras" in s1["legend"] and s1["take"] == ["Take the photos", True] and not s1["next"] and s1["skip"] == [True, "Next: changes →", "New cameras to the end", True] and s1["frames"] == 0 and s1["upd"], s1)
+        t.js("() => document.getElementById('orderSave').click()"); time.sleep(0.6)
         chg = lambda: t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-change')].map(c => [c.dataset.c, c.querySelector('.n').textContent, c.querySelector('.st').textContent])")
         st = lambda c: next((x[2] for x in chg() if x[0] == c), None)
         swc = lambda c: (t.js("(c) => document.querySelector('#rigUpdBody .zw-change[data-c=' + c + '] .zw-l .zw-sw').click()", c), time.sleep(0.3))
@@ -4133,10 +4133,23 @@ def scenario_rig_update(t, name, photos):
         hidden = t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')")
         names = lambda: t.js("() => [...document.querySelectorAll('#orderGallery .carousel .frame')].slice(0, 6).map(f => f.title.split(' \u00b7 ')[1])")
         n0 = names()
-        t.js("() => document.querySelector('#orderGallery .carousel .frame').click()"); time.sleep(0.3)
+        time.sleep(0.8)
+        t.js("() => document.querySelectorAll('#orderGallery .carousel .frame')[7].click()"); time.sleep(0.9)
+        lockw = t.js("() => { const l = document.querySelector('#orderTop .zw-lane'); return [l.children[7].getBoundingClientRect().width, l.children[45].getBoundingClientRect().width]; }")
+        t.js("() => document.querySelector('#orderGallery .carousel .frame').click()"); time.sleep(0.8)
+        lockw2 = t.js("() => { const l = document.querySelector('#orderTop .zw-lane'); return [l.children[0].getBoundingClientRect().width, l.children[7].getBoundingClientRect().width, l.children[45].getBoundingClientRect().width]; }")
+        check(t, "... the lens stays open on the photo chosen (with the mouse away from the line), and goes with it to the next one chosen",
+              lockw[0] > lockw[1] * 1.3 and lockw2[0] > lockw2[2] * 1.3 and abs(lockw2[1] - lockw2[2]) < lockw2[2] * 0.6, (lockw, lockw2))
         t.page.fill("#orderMoveTo", "5"); t.page.press("#orderMoveTo", "Enter"); time.sleep(0.8)
         n1 = names()
         flashed = t.js("() => document.querySelectorAll('#orderGallery .carousel .frame.flash-move').length")
+        rs0 = t.js("() => document.getElementById('orderReset').disabled")
+        t.js("() => document.getElementById('orderReset').click()"); time.sleep(0.8)
+        rs1 = [names(), t.js("() => document.getElementById('orderReset').disabled")]
+        t.js("() => document.activeElement && document.activeElement.blur()")
+        t.undo(); time.sleep(0.8)
+        check(t, "... 'New cameras to the end' lights up once the order changed, puts the photos back in the order the window opened with, and ⌘Z brings the change back",
+              rs0 is False and rs1 == [n0, True] and names() == n1, (rs0, rs1, names()))
         check(t, "... Reorder by photo: Move to takes the chosen photo to the position typed (R1), and its border blinks", n1[4] == n0[0] and n1[0] == n0[1] and flashed == 1, (n0, n1, flashed))
         t.js("() => document.activeElement.blur()"); t.undo(); time.sleep(0.8)
         bar = t.js("() => [...document.querySelectorAll('#orderGallery .order-ctrls button')].map(b => b.title)")
@@ -4149,9 +4162,9 @@ def scenario_rig_update(t, name, photos):
         check(t, "... in Reorder by photo, ⌘Z undoes only its own steps (nothing from outside the window)",
               not t.js("() => document.getElementById('orderOverlay').classList.contains('hidden')") and t.js("() => document.getElementById('dialogOverlay').classList.contains('hidden')"))
         check(t, "... Reorder by photo has the play bar over the large photo (‹ ▶ › Speed − +)", bar[:3] == ["Previous photo", "Play the sequence", "Next photo"] and len(bar) == 5, bar)
-        flow = t.js("() => [!document.getElementById('orderSteps').classList.contains('hidden'), document.getElementById('orderCancel').textContent, document.getElementById('orderSave').textContent]")
+        flow = t.js("() => [!document.getElementById('orderSteps').classList.contains('hidden'), document.getElementById('orderCancel').classList.contains('hidden') ? '' : 'Cancel 2', document.getElementById('orderSave').textContent]")
         flow2 = t.js("() => { const o = document.getElementById('orderOverlay'), s = o.querySelector('.sheet').getBoundingClientRect(); return [o.querySelector('h3').textContent, [...o.querySelectorAll('#orderSteps .cs-step')].map(b => [b.textContent, b.classList.contains('on')]), o.querySelectorAll('#orderTop .zw-lane').length, Math.abs(s.width - Math.min(1100, innerWidth * 0.92)) < 2 && Math.abs((s.top + s.bottom) / 2 - innerHeight / 2) < 2]; }")
-        check(t, "... the photos are step 1 of the same window: same title and size, the steps at the top right (1 on), the line of the rig on top, and the buttons say where they go", flow == [True, "Skip · keep the order as connected", "Next: changes →"] and flow2 == ["Update the rig profile “Test Rig”", [["1 Camera positions", True], ["2 Changes", False], ["3 Alignment", False]], 1, True], (flow, flow2))
+        check(t, "... the photos are step 1 of the same window: same title and size, the steps at the top right (1 on), the line of the rig on top, and the buttons say where they go", flow == [True, "", "Next: changes →"] and flow2 == ["Update the rig profile “Test Rig”", [["1 Camera positions", True], ["2 Changes", False], ["3 Alignment", False]], 1, True], (flow, flow2))
         t.redo()
         seen = []
         for _ in range(15):
