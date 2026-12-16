@@ -3430,8 +3430,8 @@ def scenario_align_entry(t, name, photos):
         t.dismiss()
         errors_before = len(t.errors)
         t.wait(lambda: t.js("() => !document.getElementById('alignBtn').disabled"), 20)
-        b = t.js("() => { const a = document.getElementById('alignBtn'), o = document.getElementById('orderBtn'); return [a.getAttribute('aria-label'), a.parentNode === o.parentNode, a.previousElementSibling === o]; }")
-        check(t, "align entry: 'Align cameras' sits in the Cameras panel of the main window, after 'Reorder cameras'", b == ["Align cameras", True, True], b)
+        b = t.js("() => { const a = document.getElementById('alignBtn'), o = document.getElementById('orderBtn'); return [a.getAttribute('aria-label'), a.parentNode === o.parentNode, [...a.parentNode.querySelectorAll('button.panel-icon')].map(x => x.getAttribute('aria-label')).join(' | ')]; }")
+        check(t, "align entry: the three buttons of the Cameras panel of the main window, in the order Reorder cameras, Camera settings, Align cameras", b == ["Align cameras", True, "Reorder cameras | Camera settings | Align cameras"], b)
         ic = t.js("() => ['camSettingsBtn', 'orderBtn', 'alignBtn'].map((id) => { const e = document.getElementById(id), r = e.getBoundingClientRect(); return [e.getAttribute('aria-label'), e.textContent.trim(), !!e.querySelector('svg'), Math.round(r.width), Math.round(r.height), e.title.split(':')[0]]; })")
         check(t, "cameras panel: the three buttons are icons of the same size, with the name in the tooltip and for screen readers",
               ic == [["Camera settings", "", True, 34, 34, "Camera settings"], ["Reorder cameras", "", True, 34, 34, "Reorder cameras"], ["Align cameras", "", True, 34, 34, "Align cameras"]], ic)
