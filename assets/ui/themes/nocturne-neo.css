@@ -3490,3 +3490,19 @@ button.cs-step:focus-visible { outline: 2px solid var(--noct-primary); outline-o
 #orderTop .zw-bracket { top: calc(100% + 11px); }
 #orderTop .zw-lane.pick { cursor: pointer; }
 #orderTop .zw-lane.zooming:has(i.pick) i:not(.pick):not(.hot) { opacity: .28 !important; }
+
+/* (dono, 2026-12-16) Reorder by photo: Identify e Reshoot à esquerda (a barra de tocar fica à direita); a faixa da
+   etapa 1 com a mão aberta e, segurando, fechada */
+#orderGallery .stage-tools { right: auto; left: 10px; top: 10px; }
+#orderGallery .stage-tools .btn { background: rgba(0, 0, 0, .78); }
+#orderTop .zw-lane.pick { cursor: grab; }
+html.grabbing, html.grabbing * { cursor: grabbing !important; }
+/* Export › Framing no teatro: "Align photos" com o mesmo fundo dos outros controles; com o mouse parado (os outros
+   somem) o fundo dele fica transparente */
+.export-settings.theater .framing-stage .framing-align-btn { background: rgba(0, 0, 0, .78); transition: background-color .3s ease; }
+.export-settings.theater .framing-stage:not(.th-show) .framing-align-btn:not(:hover):not(:focus-visible) { background: transparent; }
+/* Export › 2 Edit no teatro: Original / Edited sobre a foto, ao lado do botão do teatro; some e volta com ele */
+.edit-view-theater { display: none; }
+.export-settings.theater .export-preview .edit-view-theater { display: inline-flex; position: absolute; left: 54px; top: 10px; z-index: 3; background: rgba(0, 0, 0, .78); opacity: 0; transition: opacity .3s ease; }
+.export-settings.theater .export-preview.th-show .edit-view-theater, .export-settings.theater .export-preview .edit-view-theater:hover,
+html.kbd-focus .export-settings.theater .export-preview:focus-within .edit-view-theater { opacity: 1; }

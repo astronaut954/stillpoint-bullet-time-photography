@@ -1724,6 +1724,29 @@
     slowerBtn.disabled = speedIndex === 0;
     fasterBtn.disabled = speedIndex === PLAY_SPEEDS.length - 1;
   }
+  // A velocidade vale só enquanto a tela é a mesma: ao entrar noutra tela (outra janela, outra etapa, a tela cheia,
+  // o Align photos) volta a 1x (dono, 2026-12-16). speedWatch: os mostradores de velocidade das outras telas.
+  const speedWatch = [];
+  function watchSpeed(node, paint) { speedWatch.push({ node, paint }); }
+  let speedSigNow = null;
+  function speedSig() {
+    let x = screenSig();
+    try { x += "|a" + (exp.aligning ? 1 : 0); } catch (e) {}
+    try { x += "|al" + (al.open ? al.step : 0); } catch (e) {}
+    try { x += "|o" + (order.open ? 1 : 0); } catch (e) {}
+    return x + "|f" + (document.querySelector(".sessions-panel.fullscreen") ? 1 : 0);
+  }
+  function speedScreenCheck() {
+    const sig = speedSig();
+    if (sig === speedSigNow) return;
+    const first = speedSigNow === null; speedSigNow = sig;
+    if (first || speedIndex === PLAY_SPEEDS.indexOf(1)) return;
+    speedIndex = PLAY_SPEEDS.indexOf(1);
+    changeSpeed(0);
+    for (let i = speedWatch.length - 1; i >= 0; --i) { const w = speedWatch[i]; if (!w.node.isConnected) speedWatch.splice(i, 1); else try { w.paint(); } catch (e) {} }
+    try { if (typeof csMatchRestartPlay === "function") csMatchRestartPlay(); } catch (e) {}
+  }
+  new MutationObserver(() => speedScreenCheck()).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
   function changeSpeed(delta) {
     speedIndex = Math.max(0, Math.min(PLAY_SPEEDS.length - 1, speedIndex + delta));
     renderSpeed();
@@ -3138,6 +3161,7 @@
     const setSpeed = (d) => { speedIndex = Math.max(0, Math.min(PLAY_SPEEDS.length - 1, speedIndex + d)); renderSpeed(); showSpeed(); if (orderPlay.timer) { clearInterval(orderPlay.timer); orderPlay.timer = setInterval(orderPlayTick, playInterval()); } };
     const slower = button("", () => setSpeed(-1), { icon: "minus", title: "Slower" });
     const faster = button("", () => setSpeed(1), { icon: "plus", title: "Faster" });
+    watchSpeed(speed, () => setSpeed(0));
     const rev = el("label", "cs-review-rev log-option"); const revBox = document.createElement("input"); revBox.type = "checkbox";
     revBox.addEventListener("change", () => { reverseLoop.checked = revBox.checked; });
     rev.append(revBox, document.createTextNode(" Reverse loop"));
@@ -4842,6 +4866,7 @@
       speedVal.textContent = PLAY_SPEEDS[speedIndex].toFixed(2).replace(/0$/, "") + "x";
       slower.disabled = speedIndex === 0; faster.disabled = speedIndex === PLAY_SPEEDS.length - 1;
     };
+    watchSpeed(speedVal, () => ed.paint());
     const ctl = el("span", "rig-play-ctl");
     ctl.append(prev, play, next, el("span", "align-auto-label", "Speed"), slower, speedVal, faster, rev);
     bar.appendChild(ctl);
@@ -5071,6 +5096,7 @@
   // P2 (dono, 2026-12-16): é a etapa 1 da atualização, na mesma janela: o mesmo título, as etapas no canto, as duas
   // faixas do perfil em cima, e os botões dizem para onde vão
   function orderFlowUi(on) {
+    Promise.resolve().then(speedScreenCheck);
     $("orderSteps").classList.toggle("hidden", !on);
     $("orderLeave").classList.toggle("hidden", !on);
     // (sem o "Skip": seguir sem mexer na ordem já é pular; dono, 2026-12-16)
@@ -5163,7 +5189,7 @@
     ui.orderRetake.disabled = order.capturing || !!order.one;
     // (na atualização do perfil dá para seguir sem fotos: a ordem fica como está)
     ui.orderSave.disabled = order.capturing || !!order.one || (orderGallery.items.length < 1 && !order.keep);
-    // "New cameras to the end": só acende quando a ordem das fotos saiu da ordem em que a janela abriu
+    // "Reset cameras order": só acende quando a ordem das fotos saiu da ordem em que a janela abriu
     const base = orderBaseNames(), now = orderGallery.items.map((i) => i.name);
     $("orderReset").disabled = order.capturing || !now.length || base.join("|") === now.join("|");
     $("orderReset").dataset.itip = "Puts the photos back in the order the window opened with: the cameras of the profile in their places and the new cameras at the end.";
@@ -5186,7 +5212,7 @@
     orderPlayStop();
     const go = (list) => { if (!order.open) return false; orderPlayStop(); orderGallery.setOrder(list); updateOrderButtons(); return true; };
     go(after);
-    recordAction({ label: "New cameras to the end in Reorder by photo", orderWindow: true, undo: () => go(before), redo: () => go(after) });
+    recordAction({ label: "Reset cameras order in Reorder by photo", orderWindow: true, undo: () => go(before), redo: () => go(after) });
   });
 
   // =================== Teclado ===================
@@ -5774,6 +5800,7 @@
   }
 
   function renderExport() {
+    speedScreenCheck();  // (antes de desenhar: a etapa nova já nasce em 1x)
     // Reaberto sem nenhuma sessão marcada: volta ao passo 1; no passo 2 a sessão aberta é uma das marcadas
     if (exp.step > 1 && exportStepProblem(1)) exp.step = 1;
     if ((exp.step === 2 || exp.step === 3) && !exp.selected.has(exp.active)) { const f = chosenSessions()[0]; if (f) exp.active = f.name; }
@@ -9406,6 +9433,7 @@
             const faster = button("", () => changeSpeed(1), { icon: "plus", title: "Faster" });
             const renderSpeed = () => { const v = PLAY_SPEEDS[editPlay.speed]; speedLabel.textContent = (v % 1 === 0 ? v.toFixed(1) : String(v)) + "x"; slower.disabled = editPlay.speed === 0; faster.disabled = editPlay.speed === PLAY_SPEEDS.length - 1; };
             const changeSpeed = (d) => { editPlay.speed = Math.max(0, Math.min(PLAY_SPEEDS.length - 1, editPlay.speed + d)); renderSpeed(); if (exp.timer) playF(); };
+            watchSpeed(speedLabel, () => changeSpeed(0));
             renderSpeed();
             const group = el("div", "play-group");
             group.append(el("span", "play-group-caption", "Speed"), slower, speedLabel, faster);
@@ -10192,6 +10220,14 @@
     }, { icon: "theaterIn", title: "Theater mode: larger preview, settings hidden", kind: "btn-secondary" });
     tb.classList.add("lent-theater-btn");
     preview.appendChild(tb);
+    // No teatro a barra de cima some: o Original / Edited fica também sobre a foto, ao lado do botão do teatro
+    // (dono, 2026-12-16)
+    { const viewT = segmented([["original", "Original"], ["edited", "Edited"]], showingEdited ? "edited" : "original",
+        (v) => { if ((v === "edited") === showingEdited) return; Promise.resolve(setShowEdited(session, v === "edited")).then(() => rerender()); },
+        () => (hasEd ? "" : "No edited photos in this session yet"));
+      viewT.classList.add("edit-view", "edit-view-theater"); viewT.title = "Which version the previews and the export use";
+      viewT.addEventListener("pointerdown", (e) => e.stopPropagation());
+      preview.appendChild(viewT); }
     theaterFade(preview);
     // No teatro: ‹ ▶ › Speed e Reverse loop sobre a foto, no canto de cima à direita (somem 2 s depois de o mouse parar)
     const ctrls = el("div", "cs-review-ctrls stage-ctrls edit-ctrls");
@@ -10208,6 +10244,7 @@
     };
     const changeSpeed = (d) => { editPlay.speed = Math.max(0, Math.min(PLAY_SPEEDS.length - 1, editPlay.speed + d)); renderSpeed(); if (exp.timer) play(); };
     renderSpeed();
+    watchSpeed(speedLabel, () => changeSpeed(0));
     const group = el("div", "play-group");
     group.append(el("span", "play-group-caption", "Speed"), slower, speedLabel, faster);
     const loop = el("label", "log-option play-option");
@@ -11463,6 +11500,14 @@
       undo: () => { rigUpdSet(before); if (names) { if (rupd.photos) rigUpdToPhotos(names); else rigUpdPhoto(); } return true; },
       redo: () => { if (order.open && order.keep) { order.onDone = null; closeOrder(false); } rigUpdSet(after); return true; } });
   }
+  // Com câmeras escolhidas, um clique em qualquer lugar fora das faixas tira a escolha (dono, 2026-12-16). Não vale
+  // dentro do detalhe da mudança aberta: a barra, os filtros e a lista agem sobre o que está escolhido.
+  $("rigUpdOverlay").addEventListener("click", (e) => {
+    if (rupd.selJust) { rupd.selJust = false; return; }
+    if (!rupd.open || !rupd.sel || rupd.step !== 0) return;
+    if (e.target.closest && e.target.closest(".zw-lane, .zw-det, #rigUpdFoot, #rigUpdSteps")) return;
+    rupd.sel = null; rigUpdRender();
+  });
   function rigUpdFoot(buttons) {
     const f = $("rigUpdFoot");
     f.innerHTML = "";
@@ -11755,7 +11800,7 @@
             const has = c.list.some((r) => slotOf[r.serial] >= a && slotOf[r.serial] <= z);
             mark.remove();
             if (!has) { if (rupd.sel) { rupd.sel = null; rigUpdRender(); } return; }
-            rupd.openC = c.fixed ? "" : c.id; rupd.sel = { c: c.id, a, b: z, label: "" }; rigUpdRender();
+            rupd.openC = c.fixed ? "" : c.id; rupd.sel = { c: c.id, a, b: z, label: "" }; rupd.selJust = true; setTimeout(() => { rupd.selJust = false; }, 500); rigUpdRender();  // (o clique que fecha este arrasto não conta como "clicar fora")
           };
           draw(); window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
         });
@@ -11980,8 +12025,10 @@
       lane.addEventListener("pointerdown", (e) => {
         if (e.button) return;
         e.preventDefault();
-        const to = (cx) => { let k = flat(cx); while (k > 0 && slots[k].gone) --k; const ph = slots[k].gone ? 0 : slots[k].photo, w = pitch(); car.scrollLeft = Math.max(0, ph * w - car.clientWidth / 2 + w / 2); };
-        const move = (ev) => to(ev.clientX), up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+        // (direto, sem a rolagem suave da fileira, e com a mão fechada enquanto segura; dono, 2026-12-16)
+        const to = (cx) => { let k = flat(cx); while (k > 0 && slots[k].gone) --k; const ph = slots[k].gone ? 0 : slots[k].photo, w = pitch(); car.scrollTo({ left: Math.max(0, ph * w - car.clientWidth / 2 + w / 2), behavior: "instant" }); };
+        document.documentElement.classList.add("grabbing");
+        const move = (ev) => to(ev.clientX), up = () => { document.documentElement.classList.remove("grabbing"); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
         to(e.clientX); window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
       });
     } else rigUpdPosLane.view = null;
@@ -14333,6 +14380,7 @@
     const speed = el("span", "cs-review-speed");
     const showSpeed = () => { const v = PLAY_SPEEDS[speedIndex]; speed.textContent = (v % 1 === 0 ? v.toFixed(1) : String(v)) + "x"; slower.disabled = speedIndex === 0; faster.disabled = speedIndex === PLAY_SPEEDS.length - 1; };
     const setSpeed = (d) => { speedIndex = Math.max(0, Math.min(PLAY_SPEEDS.length - 1, speedIndex + d)); renderSpeed(); showSpeed(); csMatchRestartPlay(); };
+    watchSpeed(speed, () => showSpeed());
     const slower = button("", () => setSpeed(-1), { icon: "minus", title: "Slower" });
     const faster = button("", () => setSpeed(1), { icon: "plus", title: "Faster" });
     showSpeed();

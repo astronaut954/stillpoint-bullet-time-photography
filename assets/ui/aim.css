@@ -97,3 +97,7 @@
 
 /* Tab pelo teclado (2026-11-27): o que está com o foco fica marcado, como na janela Live */
 html.kbd-focus :focus { outline: 2px solid var(--noct-primary); outline-offset: 2px; }
+
+/* O mapa: mão aberta por cima, fechada enquanto segura (dono, 2026-12-16) */
+.ga-mini { cursor: grab; }
+html.grabbing, html.grabbing * { cursor: grabbing !important; }

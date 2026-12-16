@@ -3939,7 +3939,7 @@ def scenario_rig_update(t, name, photos):
         s1 = t.js("() => { const o = document.getElementById('orderOverlay'), k = {}; o.querySelectorAll('#orderTop .zw-lane i').forEach(c => { k[c.dataset.kind] = (k[c.dataset.kind] || 0) + 1; }); return { title: o.querySelector('h3').textContent, steps: [...o.querySelectorAll('#orderSteps .cs-step')].map(b => [b.textContent, b.classList.contains('on')]), kinds: k, legend: o.querySelector('.zw-pos-l').textContent, take: [document.getElementById('orderRetake').textContent, document.getElementById('orderRetake').classList.contains('btn-primary')], next: document.getElementById('orderSave').disabled, skip: [document.getElementById('orderCancel').classList.contains('hidden'), document.getElementById('orderSave').textContent, document.getElementById('orderReset').textContent, document.getElementById('orderReset').disabled], frames: o.querySelectorAll('#orderGallery .carousel .frame').length, upd: document.getElementById('rigUpdOverlay').classList.contains('hidden') }; }")
         check(t, "update profile: it opens on step 1 (Camera positions) without firing anything: one line with every camera (in the profile, new, not connected), 'Take the photos', and Next goes on without photos (no Skip button)",
               s1["title"] == "Update the rig profile “Test Rig”" and s1["steps"] == [["1 Camera positions", True], ["2 Changes", False], ["3 Alignment", False]] and s1["kinds"] == {"in": 25, "new": 35, "gone": 2}
-              and "62 cameras" in s1["legend"] and s1["take"] == ["Take the photos", True] and not s1["next"] and s1["skip"] == [True, "Next: changes →", "New cameras to the end", True] and s1["frames"] == 0 and s1["upd"], s1)
+              and "62 cameras" in s1["legend"] and s1["take"] == ["Take the photos", True] and not s1["next"] and s1["skip"] == [True, "Next: changes →", "Reset cameras order", True] and s1["frames"] == 0 and s1["upd"], s1)
         geo1 = t.js("() => { const o = document.getElementById('orderOverlay'), h = o.querySelector('.sheet-head'), f = o.querySelector('.sheet-actions'), b = document.getElementById('orderSave').getBoundingClientRect(), p = document.getElementById('orderHelp'); return [Math.round(h.getBoundingClientRect().bottom), Math.round(f.getBoundingClientRect().top), Math.round(b.top), Math.round(b.height), Math.round(b.right), getComputedStyle(h).borderBottomWidth, Math.round(p.getBoundingClientRect().height / parseFloat(getComputedStyle(p).lineHeight))]; }")
         t.js("() => document.querySelector('#orderSteps .cs-step[data-s=\"3\"]').click()"); time.sleep(0.8)
         geo3 = t.js("() => { const o = document.getElementById('rigUpdOverlay'), h = o.querySelector('.cs-match-head'), f = document.getElementById('rigUpdFoot'), b = [...f.querySelectorAll('button')].pop().getBoundingClientRect(); return [Math.round(h.getBoundingClientRect().bottom), Math.round(f.getBoundingClientRect().top), Math.round(b.top), Math.round(b.height), Math.round(b.right), getComputedStyle(h).borderBottomWidth]; }")
@@ -4070,6 +4070,14 @@ def scenario_rig_update(t, name, photos):
         t.page.mouse.move(s3[0], s3[1]); t.page.mouse.down(); t.page.mouse.move(s9[0], s9[1], steps=4); t.page.mouse.up(); time.sleep(0.5)
         same = t.js("() => [document.querySelectorAll('#rigUpdBody .zw-change[data-c=same] .zw-selbox').length, document.querySelectorAll('#rigUpdBody .zw-row.top .zw-selbox').length, document.querySelectorAll('#rigUpdBody .zw-det').length, document.querySelectorAll('#rigUpdBody .zw-change.open').length, document.querySelectorAll('#rigUpdBody .zw-row.top .zw-lane.ref i.out').length > 0]")
         t.page.mouse.move(5, 5)
+        capxy = t.js("() => { const r = document.querySelector('#rigUpdBody .zw-cap').getBoundingClientRect(); return [r.left + 10, r.top + r.height / 2]; }")
+        time.sleep(0.4); t.page.mouse.click(capxy[0], capxy[1]); time.sleep(0.4)
+        outclr = t.js("() => document.querySelectorAll('#rigUpdBody .zw-selbox').length")
+        s3, s9 = cellxy(ls, 4), cellxy(ls, 10)  # (a lista subiu: a mudança que estava aberta fechou)
+        t.page.mouse.move(s3[0], s3[1]); t.page.mouse.down(); t.page.mouse.move(s9[0], s9[1], steps=4); t.page.mouse.up(); time.sleep(0.5)
+        re3 = t.js("() => document.querySelectorAll('#rigUpdBody .zw-selbox').length")
+        check(t, "... with a stretch chosen, a click anywhere outside the lines lets it go", outclr == 0 and re3 == 3, (outclr, re3))
+        t.page.mouse.move(5, 5)
         openc("add"); same2 = t.js("() => document.querySelectorAll('#rigUpdBody .zw-change[data-c=same] .zw-selbox').length"); openc("add")
         check(t, "... 'cameras unchanged' takes a stretch too: marked on its line and on the two at the top, with no list under it; opening another change lets it go",
               same == [1, 2, 0, 0, True] and same2 == 0, (same, same2))
@@ -4157,6 +4165,10 @@ def scenario_rig_update(t, name, photos):
               v0[0] == 0 and v0[2] == 0 and v0[3] >= 4 and v1[1] == 59 and v1[0] > v0[0] and v2[0] < 20 <= v2[1] + 2 and v2[0] < v1[0] and selstill == 7, (v0, v1, v2, selstill))
         t.js("() => { document.querySelector('#orderGallery .carousel').scrollLeft = 0; }"); time.sleep(0.3)
         tools = t.js("() => [...document.querySelectorAll('#orderGallery .stage-tools button')].map(b => [b.textContent, b.disabled])")
+        side = t.js("() => { const a = document.querySelector('#orderGallery .stage-tools').getBoundingClientRect(), s = document.querySelector('#orderGallery .stage').getBoundingClientRect(), c = document.querySelector('#orderGallery .order-ctrls').getBoundingClientRect(); return [a.left - s.left < 20, c.width === 0 || a.right < c.left]; }")
+        spd = lambda: t.js("() => document.querySelector('#orderGallery .order-ctrls .cs-review-speed').textContent")
+        sp0 = spd(); t.js("() => document.querySelector('#orderGallery .order-ctrls button[title=Faster]').click()"); time.sleep(0.2); sp1 = spd()
+        check(t, "... Identify and Reshoot sit at the top left of the large photo (clear of the play bar)", side == [True, True] and sp0 == "1.0x" and sp1 != "1.0x", (side, sp0, sp1))
         f7 = lambda: t.js("() => [...document.querySelectorAll('#orderGallery .carousel .frame')].slice(6, 9).map(f => f.title)")
         cap7 = lambda: t.js("() => document.querySelector('#orderGallery .stage-caption .caption-file').textContent")
         before7, capb = f7(), cap7()
@@ -4194,7 +4206,7 @@ def scenario_rig_update(t, name, photos):
         rs1 = [names(), t.js("() => document.getElementById('orderReset').disabled")]
         t.js("() => document.activeElement && document.activeElement.blur()")
         t.undo(); time.sleep(0.8)
-        check(t, "... 'New cameras to the end' lights up once the order changed, puts the photos back in the order the window opened with, and ⌘Z brings the change back",
+        check(t, "... 'Reset cameras order' lights up once the order changed, puts the photos back in the order the window opened with, and ⌘Z brings the change back",
               rs0 is False and rs1 == [n0, True] and names() == n1, (rs0, rs1, names()))
         check(t, "... Reorder by photo: Move to takes the chosen photo to the position typed (R1), and its border blinks", n1[4] == n0[0] and n1[0] == n0[1] and flashed == 1, (n0, n1, flashed))
         t.js("() => document.activeElement.blur()"); t.undo(); time.sleep(0.8)
@@ -4236,6 +4248,7 @@ def scenario_rig_update(t, name, photos):
         check(t, "... ⌘⇧Z goes forward again, to the changes", step() == 0 and not orderVisible() and not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), step())
         t.js("() => document.querySelector('#rigUpdSteps .cs-step[data-s=\"1\"]').click()"); time.sleep(0.8)
         kept = t.js("() => [!document.getElementById('orderOverlay').classList.contains('hidden'), !document.getElementById('orderSave').disabled, document.querySelectorAll('#orderGallery .carousel .frame').length]")
+        check(t, "... the play speed changed in the photos went back to 1.0x on the way through the other step", spd() == "1.0x", spd())
         check(t, "... 'Find the places by photo again…' goes straight to Reorder by photo, with the photos taken (one click, no new photos)", kept == [True, True, 60] and names() == n1, (kept, names()))
         t.js("() => document.getElementById('orderSave').click()")
         t.wait(lambda: step() == 0 and not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')") and t.js("() => document.getElementById('rigUpdBody').dataset.photo === '1'"), 20); time.sleep(0.4)

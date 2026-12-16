@@ -433,6 +433,7 @@
     if (e.button !== 0) return;
     e.preventDefault();
     S.drag = true; S.dragWait = true; S.dragSent = "";
+    document.documentElement.classList.add("grabbing");  // (a mão fechada enquanto segura o mapa; dono, 2026-12-16)
     lensAt(e.clientX, true);
     dragTo();
   });
@@ -453,6 +454,7 @@
     if (!S.drag) return;
     dragTo();
     S.drag = false;
+    document.documentElement.classList.remove("grabbing");
     S.tabsCam = S.hereCam;
     setTimeout(() => { if (!S.drag) S.dragWait = false; }, 1500);
     const r = $("gaMini").getBoundingClientRect();
