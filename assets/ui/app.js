@@ -867,6 +867,7 @@
       d.title = v === "PS" ? "Open in Photoshop" : "In Lightroom Classic";
     }
     function markSelected(scroll) {
+      if (opts.onMark) Promise.resolve().then(opts.onMark);  // (quem acompanha a ordem e a escolha de fora: a faixa do Update profile)
       [...el.carousel.children].forEach((li, i) => {
         li.classList.toggle("selected", i === index); li.classList.toggle("multi", multi.size > 1 && multi.has(i));
         // Foto que saiu numa proporção diferente da informada: a seleção fica âmbar tracejada (a etiqueta continua só o número)
@@ -3107,6 +3108,7 @@
       recordAction({ label: "Photo order in Reorder by photo", orderWindow: true, undo: () => go(before), redo: () => go(after) });
     },
     load: (item, size) => orderPhoto(item.session, item.file, size),
+    onMark: () => { if (order.open && order.keep && typeof rigUpdPosLane === "function") rigUpdPosLane(); },
   });
   // Tocando: clicar ou arrastar uma foto para o play (pedido do dono, 2026-12-05; também na janela principal)
   ui.orderGallery.querySelector(".carousel").addEventListener("pointerdown", () => orderPlayStop(), true);
@@ -5039,7 +5041,7 @@
     sheet.classList.toggle("upd", !!on);
     sheet.querySelector("h3").textContent = on && typeof rupd !== "undefined" ? "Update the rig profile “" + rupd.from + "”" : "Reorder by photo";
     if (!on) top.innerHTML = "";
-    top.classList.toggle("hidden", !on || !top.childNodes.length);
+    if (!on) top.classList.add("hidden");
     if (on && typeof rigUpdSteps === "function") rigUpdSteps($("orderSteps"), 1);
   }
 
@@ -5067,7 +5069,22 @@
       missing ? plural(missing, "camera", "cameras") + " did not send a photo" : "Drag a photo, or select it and use Move earlier / Move later");
     updateOrderButtons();
   }
+  // Etapa 1 do Update profile, ainda sem fotos: nada dispara sozinho; a pessoa pede as fotos (dono, 2026-12-16)
+  function openOrderIdle() {
+    order.open = true; order.capturing = false; order.session = null;
+    ui.orderOverlay.classList.remove("hidden");
+    orderFlowUi(true);
+    orderGallery.setItems([]);
+    const n = placedCameras().filter((c) => c.connected).length;
+    orderGallery.setHead(plural(n, "camera", "cameras"), "No photos yet");
+    orderGallery.message("Take one photo with every camera to see where each one stands in the rig.");
+    updateOrderButtons();
+  }
   function updateOrderButtons() {
+    const idle = !!order.keep && !order.capturing && !orderGallery.items.length;
+    ui.orderRetake.textContent = idle ? "Take the photos" : "Take new photos";
+    ui.orderRetake.classList.toggle("btn-primary", idle); ui.orderRetake.classList.toggle("btn-secondary", !idle);
+    if (order.open && order.keep && typeof rigUpdPosLane === "function") rigUpdPosLane();
     ui.orderRetake.disabled = order.capturing;
     ui.orderSave.disabled = order.capturing || orderGallery.items.length < 1;
   }
@@ -11325,7 +11342,7 @@
     if (rupd.photos) orderPhotosDrop();
     orderWindowForget();
     rupd.base = history.undo.length;
-    Object.assign(rupd, { open: true, from: d.current, step: 0, plan: null, choice: {}, filter: "all", name: "", sel: "", where: "end", alignNow: false, openG: {}, byPhoto: false });
+    Object.assign(rupd, { open: true, first: true, from: d.current, step: 0, plan: null, choice: {}, filter: "all", name: "", sel: "", where: "end", alignNow: false, openG: {}, byPhoto: false });
     $("rigUpdOverlay").classList.remove("hidden");
     rigUpdRender();
     rigUpdPlan();  // (passo 1 já mostra os grupos: a comparação com o perfil é feita ao abrir)
@@ -11349,7 +11366,7 @@
     rigUpdClose();
     const after = rigUpdSnap();
     recordAction({ label: "Close Update profile", orderFlow: !!names,
-      undo: () => { rigUpdSet(before); if (names && rupd.photos) rigUpdToPhotos(names); return true; },
+      undo: () => { rigUpdSet(before); if (names) { if (rupd.photos) rigUpdToPhotos(names); else rigUpdPhoto(); } return true; },
       redo: () => { if (order.open && order.keep) { order.onDone = null; closeOrder(false); } rigUpdSet(after); return true; } });
   }
   function rigUpdFoot(buttons) {
@@ -11462,7 +11479,7 @@
     if (x < 8) x = c.right + gap; else if (x + w > W - 8) x = c.left - gap - w;
     x = Math.max(8, Math.min(W - w - 8, x));
     // (nas duas faixas de cima a caixa fica abaixo das duas e dos números, sem cobrir nenhuma)
-    const refs = lane.classList.contains("ref") ? [...document.querySelectorAll("#rigUpdBody .zw-lane.ref")] : [];
+    const refs = lane.classList.contains("ref") && lane.closest("#rigUpdBody") ? [...document.querySelectorAll("#rigUpdBody .zw-lane.ref")] : [];
     // (numa mudança com câmeras escolhidas, abaixo da etiqueta e dos botões presos à faixa)
     const below = refs.length ? Math.max(...refs.map((x) => x.getBoundingClientRect().bottom)) + 24 : (lane.closest(".zw-e1") || lane).getBoundingClientRect().bottom + 10;
     let y = below; if (y + h > H - 8) y = l.top - 10 - h;
@@ -11784,10 +11801,69 @@
     if (n === 1) { if (rupd.byPhoto && rupd.photos) rigUpdToPhotos(rupd.order); else rigUpdPhoto(); return; }
     rupd.step = n === 3 ? 2 : 0; rupd.sel = null; rigUpdRender();
   }
-  // As duas faixas do perfil, copiadas da tela das mudanças para o topo da tela das fotos (só para ver)
-  function rigUpdTopToOrder() {
-    const top = $("orderTop"); top.innerHTML = "";
-    $("rigUpdBody").querySelectorAll(".zw-row.top").forEach((r) => { const c = r.cloneNode(true); c.style.paddingRight = ""; c.querySelectorAll(".hot, .out").forEach((x) => x.classList.remove("hot", "out")); c.querySelectorAll(".zw-selbox, .zw-under").forEach((x) => x.remove()); top.appendChild(c); });
+  // A faixa da etapa 1 (dono, 2026-12-16): todas as câmeras na ordem das fotos: verde = já no perfil e conectada,
+  // amarelo = nova, vermelho = do perfil e não conectada (fica no lugar que tinha). Com a lupa das outras faixas; a caixa
+  // de cada câmera só fala do lugar dela; as fotos escolhidas na fileira ficam marcadas aqui.
+  function rigUpdPosLane() {
+    const top = $("orderTop");
+    if (!rupd.open || !rupd.plan) { top.innerHTML = ""; top.classList.add("hidden"); return; }
+    const G = "var(--noct-primary)", A = "var(--noct-pending)", R = "var(--noct-danger)";
+    const rows = rupd.plan.rows, byName = {}; rows.forEach((r) => { if (r.kind !== "gone") byName[r.name] = r; });
+    const items = orderGallery.items, names = items.length ? items.map((i) => i.name) : (rupd.order || []).filter((nm) => byName[nm]);
+    const slots = names.map((nm, i) => ({ name: nm, r: byName[nm], photo: i }));
+    rows.filter((r) => r.kind === "gone").sort((a, b) => a.was - b.was).forEach((r) => slots.splice(Math.min(slots.length, Math.max(0, r.was - 1)), 0, { name: r.name, r, gone: true }));
+    const N = slots.length, picked = new Set(items.length ? orderGallery.selection : []);
+    const key = slots.map((x) => (x.gone ? "-" : x.r && x.r.was ? "g" : "n") + x.name).join("|") + "#" + [...picked].join(",");
+    if (top.dataset.key === key && top.firstChild) return;
+    top.dataset.key = key; top.innerHTML = ""; top.classList.remove("hidden");
+    const count = (f) => slots.filter(f).length, num = (n) => String(n).padStart(N > 99 ? 3 : 2, "0");
+    const left = el("div", "zw-pos-l"); left.appendChild(el("span", "cap", "Rig · " + plural(N, "camera", "cameras")));
+    [[G, "in the profile", count((x) => !x.gone && x.r && x.r.was)], [A, "new", count((x) => !x.gone && !(x.r && x.r.was))], [R, "not connected", count((x) => x.gone)]].forEach(([c, label, n]) => {
+      if (!n) return; const k = el("span", "lg"), sq = el("i"); sq.style.backgroundColor = c; k.append(sq, document.createTextNode(n + " " + label)); left.appendChild(k); });
+    const lane = el("div", "zw-lane ref"); lane.style.height = "16px";
+    slots.forEach((x, i) => { const c = el("i"); c.dataset.k = String(i); const col = x.gone ? R : x.r && x.r.was ? G : A; c.dataset.kind = x.gone ? "gone" : x.r && x.r.was ? "in" : "new"; c.style.backgroundColor = col; if (col === G) c.classList.add("g"); lane.appendChild(c); });
+    // As fotos escolhidas na fileira: uma caixa em volta de cada trecho seguido, como o trecho escolhido nas mudanças
+    let run = null;
+    slots.forEach((x, i) => {
+      const on = !x.gone && picked.has(x.photo);
+      if (on && !run) run = { a: i, b: i }; else if (on) run.b = i;
+      if ((!on || i === N - 1) && run) { const m = el("div", "zw-selbox"); m.style.left = (run.a / N * 100) + "%"; m.style.width = ((run.b - run.a + 1) / N * 100) + "%"; lane.appendChild(m); run = null; }
+    });
+    const about = (x) => {
+      const f = document.createDocumentFragment(), head = el("div", "zw-tip-head");
+      head.append(el("b", "", (x.gone ? "—" : num(x.photo + 1)) + " · " + x.name), el("span", "", x.gone ? "not connected" : x.r && x.r.was ? "in the profile" : "new camera")); f.appendChild(head);
+      const item = (t) => { const d = el("div", "zw-tip-item none", t); d.style.color = "var(--noct-text)"; f.appendChild(d); };
+      if (x.gone) item("Camera " + num(x.r.was) + " of the profile. Not connected: it keeps that place.");
+      else {
+        item("Place " + num(x.photo + 1) + " of " + names.length + " in this order.");
+        if (x.r && x.r.was) item(x.r.was === x.photo + 1 ? "The same place it has in the profile." : "In the profile it is camera " + num(x.r.was) + ".");
+        else item("Not in the profile yet.");
+      }
+      return f;
+    };
+    const flat = (cx) => { const bb = lane.getBoundingClientRect(); return Math.max(0, Math.min(N - 1, Math.floor((cx - bb.left) / bb.width * N))); };
+    const at = (cx) => {
+      const k0 = flat(cx); if (zwLens.cur !== lane || !(zwLens.k > 0)) return k0;
+      let best = k0, dist = 1e9;
+      for (let i = Math.max(0, k0 - 16); i <= Math.min(N - 1, k0 + 16); ++i) { const r = lane.children[i].getBoundingClientRect(), d = cx < r.left ? r.left - cx : cx > r.right ? cx - r.right : 0; if (d < dist) { dist = d; best = i; if (!d) break; } }
+      return best;
+    };
+    const hover = (cx) => {
+      const k = at(cx); if (k === zwTip.k && zwTip.lane === lane) return;
+      zwTip.k = k; zwTip.lane = lane;
+      lane.querySelectorAll("i.hot").forEach((c) => c.classList.remove("hot"));
+      const cell = lane.children[k]; cell.classList.add("hot"); zwTipShow(about(slots[k]), cell, lane);
+    };
+    lane.addEventListener("mousemove", (e) => {
+      const bb = lane.getBoundingClientRect();
+      zwLens.onPaint = () => hover(zwTip.x); zwLensAt(lane, e.clientX - bb.left, true);
+      if (e.clientX !== zwTip.x) { zwTip.dir = e.clientX > zwTip.x ? 1 : -1; zwTip.x = e.clientX; }
+      hover(e.clientX);
+    });
+    lane.addEventListener("mouseleave", () => { lane.querySelectorAll("i.hot").forEach((c) => c.classList.remove("hot")); zwTipHide(); zwLens.onPaint = null; zwLensAt(lane, 0, false); });
+    const row = el("div", "zw-row top pos"); row.append(left, lane); top.appendChild(row);
+    zwTipHide();
+    zwLensMeasure(top, N);
   }
   // Skip pergunta antes de seguir (decisão do dono, 2026-12-04)
   function rigUpdSkip() {
@@ -11796,11 +11872,10 @@
       [{ label: "Skip anyway", onClick: () => rigUpdPlan() }, { label: "Find by photo", primary: true, onClick: rigUpdPhoto }]);
   }
   function rigUpdPhoto() {
-    rigUpdTopToOrder();
     $("rigUpdOverlay").classList.add("hidden");
     rigUpdOrderDone();
     order.keep = true;
-    if (rupd.photos) openOrderKept(rupd.photos); else openOrder();
+    if (rupd.photos) openOrderKept(rupd.photos); else openOrderIdle();
   }
   // O que acontece quando o Reorder by photo do Update profile fecha: Next vai para o passo 2; Back volta ao passo 1
   function rigUpdOrderDone() {
@@ -11815,7 +11890,6 @@
   }
   // Volta ao Reorder by photo do Update profile com as fotos e a ordem de agora (Back do passo 2; ⌘Z)
   function rigUpdToPhotos(names) {
-    rigUpdTopToOrder();
     $("rigUpdOverlay").classList.add("hidden");
     rigUpdOrderDone();
     order.keep = true;
@@ -11850,6 +11924,8 @@
       rupd.byPhoto = !!photo;
       if (photo) rupd.where = "end";
       rigUpdRender();
+      // (a janela começa pela etapa 1, as posições; nada dispara sozinho: a pessoa pede as fotos ou pula. Dono, 2026-12-16)
+      if (rupd.first) { rupd.first = false; if (!photo) { rigUpdPhoto(); return; } }
       const after = rigUpdSnap();
       if (!photo) return;
       if (!rupd.photos) { rigUpdRecord("Update profile: camera positions", before, after); return; }

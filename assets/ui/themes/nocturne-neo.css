@@ -3464,4 +3464,8 @@ button.cs-step:focus-visible { outline: 2px solid var(--noct-primary); outline-o
 #orderOverlay .sheet.upd { width: min(1100px, 92vw); max-width: none; height: 86vh; max-height: none; position: relative; top: calc(var(--log-h) / 2); }  /* (no mesmo lugar da janela das mudanças, que é centrada na tela inteira) */
 #orderTop { margin: 2px 0 10px; }
 #orderTop.hidden { display: none; }
-#orderTop .zw-lane { pointer-events: none; }
+#orderTop .zw-row.pos { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 22px; align-items: center; }
+.zw-pos-l { display: flex; align-items: center; gap: 16px; font: 700 10px var(--noct-font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--noct-text-dim); white-space: nowrap; }
+.zw-pos-l .cap { color: var(--noct-text); }
+.zw-pos-l .lg { display: inline-flex; align-items: center; gap: 6px; }
+.zw-pos-l .lg i { width: 9px; height: 9px; }
