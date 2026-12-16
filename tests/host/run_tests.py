@@ -634,6 +634,10 @@ def scenario_crop_before_lightroom(t, name, photos):
 
 
 def scenario_export_edit(t, name, photos):
+    t.open_session(name); time.sleep(1.2)
+    mp = t.js("() => { const b = document.getElementById('sessionAlignView'); return b ? { shown: !b.classList.contains('hidden'), dis: [...b.children].map((x) => x.disabled), on: [...b.children].filter((x) => x.classList.contains('on')).map((x) => x.textContent), tip: b.children[1].title } : {}; }")
+    if True:
+        check(t, "main window: in a session with no alignment, Aligned is disabled and Original is the one lit", mp.get("shown") and mp.get("dis") == [False, True] and mp["on"] == ["Original"] and "no alignment" in mp["tip"], mp)
     line("\n== 10. The editing lives in Export › 2 Edit; the main window only shows")
     s = t.shoot()
     if not s:
@@ -3841,6 +3845,15 @@ def scenario_align_tools(t, name, photos):
         thumb2 = t.js("() => getComputedStyle(document.querySelector('#sessionGallery .carousel .frame-img')).backgroundImage.length")
         check(t, "main window: Original | Aligned sits over the big photo (top left), Aligned on by default; Original shows the photos as they are, Aligned the aligned and cropped ones, thumbnails too",
               m0["shown"] and m0["labels"] == ["Original", "Aligned"] and m0["on"] == ["Aligned"] and m0["left"] in (10, 11) and m1["on"] == ["Original"] and m1["src"] != m0["src"] and m2["src"] == m0["src"] and m2["on"] == ["Aligned"] and thumb1 != thumb2, (m0, m1, m2, thumb1, thumb2))
+        # Sessão sem alinhamento: o Aligned fica desativado e o Original aceso (dono, 2026-12-16)
+        t.js("() => { const st = [...document.querySelectorAll('#sessionGallery .stage-view button')]; window.__mv = (s) => ({ shown: !document.getElementById('sessionAlignView').classList.contains('hidden'), dis: [...document.getElementById('sessionAlignView').children].map((b) => b.disabled), on: [...document.getElementById('sessionAlignView').children].filter((b) => b.classList.contains('on')).map((b) => b.textContent) }); }")
+        others = [x["name"] for x in t.sessions() if x["name"] != name]
+        if others:
+            t.open_session(others[0]); time.sleep(1.5)
+            mp = t.js("() => window.__mv()")
+            check(t, "main window: in a session with nothing to apply, Aligned is disabled and Original is the one lit; with something, Aligned is lit",
+                  mp["shown"] and ((mp["dis"] == [False, True] and mp["on"] == ["Original"]) or (mp["dis"] == [False, False] and mp["on"] == ["Aligned"])), mp)
+            t.open_session(name); time.sleep(1.0)
         check(t, "align tools: no page error", len(t.errors) == errors_before, t.errors[errors_before:])
     finally:
         t.js("() => { try { localStorage.removeItem('stillpoint.alignPrefs'); } catch (e) {} }")

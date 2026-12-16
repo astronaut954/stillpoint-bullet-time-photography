@@ -1792,13 +1792,12 @@
   const showStageCtrls = fadeControls(ui.sessionGallery.querySelector(".stage"), stageCtrls);
   playCompact(stageCtrls, [speedGroup, reverseLoopOption], (d) => changeSpeed(d), reverseLoop);
   // Original | Aligned sobre a foto grande, em cima à esquerda, na tela normal e na tela cheia (pedido do dono,
-  // 2026-12-16). Aligned é o padrão. Só aparece quando a sessão tem o que aplicar (alinhamento, proporção escolhida ou
-  // proporções misturadas): sem isso as duas vistas seriam iguais.
+  // 2026-12-16). Aligned é o padrão. Quando a sessão não tem o que aplicar (alinhamento ou proporção
+  // escolhida), o Aligned fica desativado e o Original aceso.
   const mainView = { aligned: true, box: null };
   function mainHasFraming(s) {
     const st = settingsFor(s.name); cropLoad(s, st); alignLoad(s, st);
-    const r = ratioInfoCached(s.name);
-    return st.crop.ratio !== "asshot" || sessionAligned(s, st) || !!(r && r.mixed);
+    return st.crop.ratio !== "asshot" || sessionAligned(s, st);
   }
   function mainViewPaint() {
     const stage = ui.sessionGallery.querySelector(".stage");
@@ -1818,9 +1817,12 @@
       mainView.fit = keepClear(stage, box, stageCtrls, "main");
     }
     const on = !!s && mainHasFraming(s);
-    mainView.box.classList.toggle("hidden", !on);
+    // Sem nada para aplicar, o Aligned fica apagado e o Original aceso (correção do dono, 2026-12-16)
+    mainView.box.classList.toggle("hidden", !s);
     mainView.shown = on;
-    [...mainView.box.children].forEach((b, k) => b.classList.toggle("on", (k === 1) === mainView.aligned));
+    const al = mainView.box.children[1];
+    al.disabled = !on; al.title = on ? "" : "This session has no alignment";
+    [...mainView.box.children].forEach((b, k) => b.classList.toggle("on", (k === 1) === (mainView.aligned && on)));
     requestAnimationFrame(mainView.fit);
   }
   const viewActions = [

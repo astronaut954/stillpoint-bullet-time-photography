@@ -53,6 +53,9 @@ Manter esta lista em dia sempre que algo entrar, sair ou for publicado.
   abrir um grupo e mexer numa câmera só quando for preciso. Continua sem desenho; precisa de protótipos antes.
 - **Janela "The cameras changed since “…” was saved" mais compacta** (pedido do dono, 2026-12-16): deixá-la parecida com
   a janela "This project already has an alignment" (curta, direta). Ainda sem desenho; precisa de protótipo antes.
+- **Alinhamento de fotos pela janela principal** (ideia do dono, 2026-12-16; ainda a decidir junto com o agente se
+  faz sentido): poder ligar e desligar o alinhamento de uma sessão direto na tela principal e criar ou editar um
+  alinhamento só dela ali, sem passar pelo Export. Não implementar antes dessa conversa; depois, protótipo.
 - **Copiar o alinhamento de um Rig profile para outro** (pedido do dono, 2026-12-16): poder levar o alinhamento
   das câmeras de um perfil para outro. Ainda sem desenho; precisa de protótipo antes.
 - **Revisitar o menu `ALIGNMENT` do Align photos** (pedido do dono, 2026-12-16): o menu com "Rig · data · edited" e
