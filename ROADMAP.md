@@ -63,8 +63,14 @@ Manter esta lista em dia sempre que algo entrar, sair ou for publicado.
   das câmeras de um perfil para outro. Ainda sem desenho; precisa de protótipo antes.
 - **Revisitar o menu `ALIGNMENT` do Align photos** (pedido do dono, 2026-12-16): o menu com "Rig · data · edited" e
   "None" pode não fazer mais sentido como está. Decidir o que ele mostra e para que serve; precisa de protótipo antes.
-- **`RESET ALL` do Align photos e o espelhamento que vem do alinhamento das câmeras** (dono, 2026-12-16): o reset
-  não tira o `FLIP` que veio do Align cameras, e isso confunde. Pensar numa experiência mais clara; protótipo antes.
+- **`RESET PHOTO` e `RESET ALL` do Align photos** (dono, 2026-12-16): feito o R2 (seta pequena com os dois destinos,
+  rig ou as shot; commit `2a81c2a`). **Levar em conta na revisão do menu `ALIGNMENT` acima** (pedido do dono,
+  2026-12-16): os dois resets e o menu fazem coisas que se cruzam (o "as shot" de todas é o `None` do menu) e têm
+  de ser redesenhados juntos.
+- **Tirar o `AS SHOT` das proporções** (pedido do dono, 2026-12-16): toda sessão passa a ter uma proporção escolhida
+  (3:2, 4:3, 16:9 ou 1:1); a opção `AS SHOT` deixa de existir. Mexe no Export (Framing e Align photos), nas sessões
+  já guardadas em "as shot", nos avisos de `MIXED RATIOS` e no `ORIGINAL | ALIGNED` da janela principal. Decidir a
+  proporção de partida e o que acontece com as sessões antigas; protótipo antes.
 - **Ease in e ease out na sequência, com grupos como keyframes** (pedido do dono, 2026-11-14): efeitos de aceleração e
   desaceleração no vídeo, editados por uma curva (gráfico) ou por linhas simples. Como as fotos podem ser tiradas em
   grupos, os grupos serviriam de keyframes. Ainda sem desenho.
