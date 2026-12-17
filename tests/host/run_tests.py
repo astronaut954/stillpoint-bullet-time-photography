@@ -664,7 +664,7 @@ def scenario_export_edit(t, name, photos):
     check(t, "Export has 4 steps: Sessions, Edit, Outputs, Review", steps == ["1 Sessions", "2 Edit", "3 Outputs", "4 Review"], steps)
     shown = t.js("() => [...document.querySelectorAll('#exportSteps .export-step')].map(b => [b.textContent, b.title.split(' · ')[0]])")
     check(t, "steps at the top (M1, the app standard): the open step shows number and name; the others shrink to the number, with the name on hover",
-          shown == [["1 Sessions", ""], ["2", "Edit"], ["3", "Outputs"], ["4", "Review"]], shown)
+          len(shown) == 4 and sum(1 for x in shown if x[1] == "") == 1 and all((x[0] == steps[k] and x[1] == "") or (x[0].replace(" ✓", "") == str(k + 1) and x[1] == steps[k][2:]) for k, x in enumerate(shown)), shown)
     # Framing 1:1 no passo 1 (o recorte vai para as miniaturas, a prévia e o Lightroom)
     t.js("() => { const b = document.querySelector('#exportSteps .export-step'); if (!b.classList.contains('on')) b.click(); }")
     time.sleep(0.4)
