@@ -67,6 +67,10 @@ Manter esta lista em dia sempre que algo entrar, sair ou for publicado.
   rig ou as shot; commit `2a81c2a`). **Levar em conta na revisão do menu `ALIGNMENT` acima** (pedido do dono,
   2026-12-16): os dois resets e o menu fazem coisas que se cruzam (o "as shot" de todas é o `None` do menu) e têm
   de ser redesenhados juntos.
+- **Alinhamento das câmeras: escolher entre automático e 100% manual** (pedido do dono, 2026-12-17): ao alinhar (no
+  Align cameras e na etapa `3 Alignment` do Update profile), a pessoa escolhe entre o automático, pelas marcas, que
+  depois pode ser refinado à mão, ou o totalmente manual, sem a procura das marcas. Hoje só existe o automático com
+  ajuste à mão no fim. Faz parte das correções do alinhamento; protótipo antes.
 - **Alinhar sem as marcas impressas, por uma pessoa ou objetos da cena** (reforço do dono, 2026-12-17): já previsto
   como "parte 7, From this scene" (ver adiante, levantamento de 2026-11-28). Vale para as duas telas de alinhamento:
   o Align cameras e a etapa 3 (`3 Alignment`) do Update profile. Protótipo antes.
