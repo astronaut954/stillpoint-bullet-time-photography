@@ -67,6 +67,9 @@ Manter esta lista em dia sempre que algo entrar, sair ou for publicado.
   rig ou as shot; commit `2a81c2a`). **Levar em conta na revisão do menu `ALIGNMENT` acima** (pedido do dono,
   2026-12-16): os dois resets e o menu fazem coisas que se cruzam (o "as shot" de todas é o `None` do menu) e têm
   de ser redesenhados juntos.
+- **Alinhar sem as marcas impressas, por uma pessoa ou objetos da cena** (reforço do dono, 2026-12-17): já previsto
+  como "parte 7, From this scene" (ver adiante, levantamento de 2026-11-28). Vale para as duas telas de alinhamento:
+  o Align cameras e a etapa 3 (`3 Alignment`) do Update profile. Protótipo antes.
 - **Tirar o `AS SHOT` das proporções** (pedido do dono, 2026-12-16): toda sessão passa a ter uma proporção escolhida
   (3:2, 4:3, 16:9 ou 1:1); a opção `AS SHOT` deixa de existir. Mexe no Export (Framing e Align photos), nas sessões
   já guardadas em "as shot", nos avisos de `MIXED RATIOS` e no `ORIGINAL | ALIGNED` da janela principal. Decidir a
