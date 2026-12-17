@@ -3596,3 +3596,11 @@ html.kbd-focus .export-settings.theater .export-preview:focus-within .edit-view-
 .cs-step .cs-sub-prog { display: inline-flex; gap: 3px; margin-left: 10px; vertical-align: middle; }
 .cs-step .cs-sub-prog i { display: inline-block; width: 12px; height: 3px; background: currentColor; opacity: .3; }
 .cs-step .cs-sub-prog i.on { opacity: 1; }
+
+/* Janela de aviso com três botões compridos: mais larga, os botões numa linha só, Cancel à esquerda (pedido do dono,
+   2026-12-17, no "Skip the alignment?") */
+.dialog.dialog-wide { width: min(680px, 92%); max-width: none; }
+.dialog.dialog-wide .dialog-actions { flex-wrap: nowrap; }
+.dialog.dialog-wide .dialog-actions .btn { white-space: nowrap; }
+/* Etapas encolhidas para o número (M1): largura mínima para o número não ficar apertado */
+.cs-step, .export-step { min-width: 12px; text-align: center; }

@@ -67,6 +67,10 @@ Manter esta lista em dia sempre que algo entrar, sair ou for publicado.
   rig ou as shot; commit `2a81c2a`). **Levar em conta na revisão do menu `ALIGNMENT` acima** (pedido do dono,
   2026-12-16): os dois resets e o menu fazem coisas que se cruzam (o "as shot" de todas é o `None` do menu) e têm
   de ser redesenhados juntos.
+- **Etapas do Export com as telas de dentro** (dono, 2026-12-17; a definir depois): o padrão das etapas (M1: a etapa
+  aberta com nome, tela de agora e traços; as outras só com o número) já vale em todas as janelas, mas no Export a
+  etapa aberta ainda não diz a tela de dentro (ex.: `1 SESSIONS › FRAMING` / `ALIGN PHOTOS`; as saídas da etapa 3).
+  O dono quer reformular partes do Export antes de definir quais são essas telas.
 - **Alinhamento das câmeras: escolher entre automático e 100% manual** (pedido do dono, 2026-12-17): ao alinhar (no
   Align cameras e na etapa `3 Alignment` do Update profile), a pessoa escolhe entre o automático, pelas marcas, que
   depois pode ser refinado à mão, ou o totalmente manual, sem a procura das marcas. Hoje só existe o automático com

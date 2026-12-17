@@ -599,7 +599,16 @@
     if (redo) doRedo(); else doUndo();
   }, true);
 
-  function dialog(title, text, actions, extra) {
+  // Padrão das etapas no alto das janelas (M1, escolha do dono, 2026-12-17): a etapa aberta mostra o número e o nome
+  // (e, quando tem telas dentro, a tela de agora e os traços); as outras encolhem para o número, com o nome ao apontar.
+  // Vale para todas as janelas com etapas: Update profile, Export sessions, Align cameras e Match automatically.
+  function stepPaint(b, n, name, on, done) {
+    b.dataset.full = n + " " + name;
+    b.textContent = on ? n + " " + name : n + (done ? " ✓" : "");
+    b.title = on ? "" : name;
+    b.setAttribute("aria-label", n + " " + name + (done ? ", done" : ""));
+  }
+  function dialog(title, text, actions, extra, opts) {
     ui.dialogTitle.textContent = title;
     ui.dialogText.textContent = text;
     ui.dialogActions.innerHTML = "";
@@ -608,6 +617,7 @@
     if (oldExtra) oldExtra.remove();
     if (extra) { extra.classList.add("dialog-extra"); ui.dialogText.after(extra); }
     ui.dialogText.parentElement.classList.toggle("rig-dialog", !!(extra && extra.classList.contains("rig-diff")));  // (o aviso do rig é mais largo)
+    ui.dialogText.parentElement.classList.toggle("dialog-wide", !!(opts && opts.wide));  // (três botões compridos numa linha só)
     actions.forEach((a) => {
       const b = document.createElement("button");
       b.className = "btn " + (a.danger ? "btn-danger" : a.primary ? "btn-primary" : a.link ? "btn-link" : "btn-secondary") + (a.left ? " btn-left" : "");
@@ -3508,7 +3518,7 @@
     $("csAlignTitle").textContent = title;
     $("csAlignSub").textContent = sub;
     if (al.host === "upd") { $("rigUpdSub").textContent = sub; rigUpdAlignHead(step); }
-    ["1 Prepare", "2 Mark and aim", "3 Save"].forEach((t, k) => { const s = $("csAlignStep" + (k + 1)); s.textContent = t; s.classList.toggle("on", k + 1 === step); });
+    ["Prepare", "Mark and aim", "Save"].forEach((t, k) => { const s = $("csAlignStep" + (k + 1)); stepPaint(s, k + 1, t, k + 1 === step, false); s.classList.toggle("on", k + 1 === step); });
   }
   function alFoot(note, buttons) {
     // Dentro do Update profile (etapa 3), os botões vão para o rodapé daquela janela, com os nomes de lá
@@ -5879,13 +5889,14 @@
     EXPORT_STEPS.forEach(([n, name], i) => {
       if (i) box.appendChild(el("span", "export-step-sep", "—"));
       const done = n < exp.step;
-      const b = el("button", "export-step" + (n === exp.step ? " on" : done ? " done" : ""), n + " " + name + (done ? " ✓" : ""));
+      const b = el("button", "export-step" + (n === exp.step ? " on" : done ? " done" : ""));
+      stepPaint(b, n, name, n === exp.step, done);
       b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", n === exp.step ? "true" : "false");
       // Caminho B (decisão do dono, 2026-11-04): os passos de trás voltam com um clique; os da frente são só
       // indicação (avança-se pelo botão verde do rodapé, que confere o passo aberto)
       const ahead = n > exp.step;
       b.disabled = ahead;
-      if (ahead) { b.classList.add("ahead"); b.title = "Continue with the green button below"; }
+      if (ahead) { b.classList.add("ahead"); b.title = name + " · continue with the green button below"; }
       b.addEventListener("click", () => { if (n < exp.step) goExportStep(n); });
       box.appendChild(b);
     });
@@ -12147,9 +12158,10 @@
     box.innerHTML = "";
     [[1, "Camera positions"], [2, "Changes"]].concat(hasAlign ? [[3, "Alignment"]] : []).forEach(([n, label], i) => {
       if (i) box.appendChild(el("span", "cs-step-sep", "—"));
-      const b = el("button", "cs-step" + (n === on ? " on" : ""), n + " " + label); b.type = "button"; b.dataset.s = String(n);
+      const b = el("button", "cs-step" + (n === on ? " on" : "")); b.type = "button"; b.dataset.s = String(n);
+      stepPaint(b, n, label, n === on, false);
       if (n === on) b.setAttribute("aria-current", "step");
-      if (n === 1) b.dataset.itip = "One photo with every camera, for you to drag each one to where it stands in the rig. It is the only way to see a camera that changed place; without it, the new cameras stay at the end of the order.";
+      if (n === 1) { b.title = ""; b.dataset.itip = (n === on ? "" : "Camera positions. ") + "One photo with every camera, for you to drag each one to where it stands in the rig. It is the only way to see a camera that changed place; without it, the new cameras stay at the end of the order."; }
       b.addEventListener("click", () => { if (n !== on) rigUpdStepGo(n); });
       box.appendChild(b);
     });
@@ -12247,9 +12259,9 @@
     const n = rupd.plan ? rigUpdChanges().filter((c) => c.cards).reduce((k, c) => k + c.list.length, 0) : 0;
     dialog("Skip the alignment?",
       (n === 1 ? "The camera without alignment stays without it: its photos come" : "The cameras without alignment stay without it: their photos come") + " out as shot, and the ALIGN AGAIN bar keeps reminding you. What was done in this step is not kept.",
-      [{ label: "Cancel", cancel: true },
+      [{ label: "Cancel", cancel: true, left: true },
        { label: "Replace “" + rupd.from + "”", onClick: () => { rupd.alignPayload = null; rigUpdDo("overwrite"); } },
-       { label: "Save as new profile…", primary: true, onClick: () => { rupd.alignPayload = null; rigUpdToName(); } }]);
+       { label: "Save as new profile…", primary: true, onClick: () => { rupd.alignPayload = null; rigUpdToName(); } }], null, { wide: true });
   }
   function rigUpdStepGo(n) {
     if (!rupd.open || !rupd.plan) return;
@@ -14413,7 +14425,7 @@
   }
   function csMatchSetStep(n) {
     matchWin.step = n;
-    [1, 2, 3].forEach((k) => $("csStep" + k).classList.toggle("on", k === n));
+    [1, 2, 3].forEach((k) => { const b = $("csStep" + k); if (!b.dataset.name) b.dataset.name = b.textContent.replace(/^\d+\s*/, ""); stepPaint(b, k, b.dataset.name, k === n, false); b.classList.toggle("on", k === n); });
     $("csMatchBack").classList.toggle("hidden", n !== 3);
     if (n !== 3) $("csMatchRefine").classList.add("hidden");
     $("csMatchKeep").classList.toggle("hidden", n !== 3);
