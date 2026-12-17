@@ -4021,9 +4021,17 @@ def scenario_rig_update(t, name, photos):
     foot = lambda: t.js("() => [...document.querySelectorAll('#rigUpdFoot button')].map(b => [b.textContent, b.disabled])")
     # (espera o botão aparecer: com a máquina de testes lenta, ele chegava depois da tentativa)
     # (Replace / Save as new profile… ficam na última etapa: havendo a etapa do alinhamento, passa por ela)
-    press = lambda label: (t.js("(l) => { const bs = [...document.querySelectorAll('#rigUpdFoot button')]; if (!bs.some(b => b.textContent === l)) { const n = bs.find(b => b.textContent === 'Alignment →'); if (n) n.click(); } }", label), time.sleep(0.3),
-                           t.wait(lambda: t.js("(l) => [...document.querySelectorAll('#rigUpdFoot button')].some(b => b.textContent === l)", label), 8, 0.1),
-                           t.js("(l) => [...document.querySelectorAll('#rigUpdFoot button')].find(b => b.textContent === l).click()", label))
+    def press(label):
+        # (com a etapa 3 do alinhamento, gravar sem alinhar é: Alignment → Skip alignment → o botão na janela de aviso)
+        has = lambda l: t.js("(l) => [...document.querySelectorAll('#rigUpdFoot button')].some(b => b.textContent === l)", l)
+        hit = lambda l: t.js("(l) => [...document.querySelectorAll('#rigUpdFoot button')].find(b => b.textContent === l).click()", l)
+        if not has(label) and has("Alignment →"): hit("Alignment →"); time.sleep(0.5)
+        if not has(label) and has("Skip alignment"):
+            hit("Skip alignment"); time.sleep(0.4)
+            t.dialog_click(label); time.sleep(0.3)
+            return
+        t.wait(lambda: has(label), 8, 0.1)
+        hit(label)
     gostep = lambda n: (t.js("(n) => document.querySelector('#rigUpdSteps .cs-step[data-s=\"' + n + '\"]').click()", n), time.sleep(0.4))
     hdr = lambda: t.js("() => [...document.querySelectorAll('#rigUpdSteps .cs-step')].map(b => [b.textContent, b.classList.contains('on')])")
     step = lambda: t.js("() => +document.getElementById('rigUpdBody').dataset.step")  # (0 = as mudanças, 2 = o alinhamento, 3 = o nome)
@@ -4037,6 +4045,8 @@ def scenario_rig_update(t, name, photos):
         api("delete", n)
     t.env["STILLPOINT_FAKE_CAMERAS"] = "60"
     t.env["STILLPOINT_FAKE_RIG_DEMO"] = "2"
+    _photos_was = t.env.get("STILLPOINT_FAKE_PHOTOS")
+    t.env["STILLPOINT_FAKE_PHOTOS"] = "pole"  # (a cena da haste: a etapa 3 alinha de verdade)
     try:
         t.restart_app()
         t.wait(lambda: (t.dialog_title() or "").startswith("The cameras changed"), 60)
@@ -4079,9 +4089,12 @@ def scenario_rig_update(t, name, photos):
         t.js("() => document.querySelector('#orderSteps .cs-step[data-s=\"3\"]').click()"); time.sleep(0.6); dclick("Go on without photos")
         check(t, "... going on from step 1 without the photos asks first (Cancel stays; 'Take the photos' and 'Go on without photos' are there)",
               ask1 == ["Go on without the photos?", ["Cancel", "Go on without photos", "Take the photos"]] and stay, (ask1, stay))
+        # (a comparação é com a etapa 2: na 3, o texto do alinhamento ocupa duas linhas e o alto da janela cresce)
+        gostep(2)
         geo3 = t.js("() => { const o = document.getElementById('rigUpdOverlay'), h = o.querySelector('.cs-match-head'), f = document.getElementById('rigUpdFoot'), b = [...f.querySelectorAll('button')].pop().getBoundingClientRect(); return [Math.round(h.getBoundingClientRect().bottom), Math.round(f.getBoundingClientRect().top), Math.round(b.top), Math.round(b.height), Math.round(b.right), getComputedStyle(h).borderBottomWidth]; }")
         check(t, "... step 1 has the same frame as the other steps: the line under the text on top at the same height, the same footer (top, button height and right edge), and its text fits one line",
               all(abs(a - b) <= 1 for a, b in zip(geo1[:5], geo3[:5])) and geo1[5] == geo3[5] == "1px" and geo1[6] == 1, (geo1, geo3))
+        gostep(3)
         via3 = [t.js("() => +document.getElementById('rigUpdBody').dataset.step"), t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-cap b')].map(b => b.textContent)")]
         press("← Changes"); time.sleep(0.3); press("← Camera positions"); time.sleep(0.6)
         back1k = t.js("() => { const k = {}; document.querySelectorAll('#orderTop .zw-lane i').forEach(c => { k[c.dataset.kind] = (k[c.dataset.kind] || 0) + 1; }); return [k, !document.getElementById('orderOverlay').classList.contains('hidden')]; }")
@@ -4219,16 +4232,21 @@ def scenario_rig_update(t, name, photos):
         check(t, "... 'cameras unchanged' takes a stretch too: marked on its line and on the two at the top, with no list under it; opening another change lets it go",
               same == [1, 2, 0, 0, True] and same2 == 0, (same, same2))
         gostep(3)
-        a3 = [step(), hdr(), [b[0] for b in foot()], chg(), t.js("() => document.querySelectorAll('#rigUpdBody .zw-row.top .zw-lane.ref').length")]
-        check(t, "... the alignment is its own step (3 Alignment): only the cameras without alignment, the two lines of the profile on top, and Replace / Save as new profile… are here",
-              a3[0] == 2 and a3[1] == [["1 Camera positions", False], ["2 Changes", False], ["3 Alignment", True]] and a3[2] == ["Cancel", "← Changes", "Replace “Test Rig”", "Save as new profile…"]
-              and len(a3[3]) == 1 and a3[3][0][0] == "align" and a3[3][0][2] == "Align later" and a3[4] == 2, a3)
-        cards = t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-card')].map(c => [c.querySelector('b').textContent, c.classList.contains('on')])")
-        t.js("() => document.querySelector('#rigUpdBody .zw-card').click()"); time.sleep(0.3)
-        now_on = st("align"); t.undo(); time.sleep(0.3)
-        check(t, "... the alignment step has the two cards (Align cameras now / Later, Later by suggestion); choosing Now shows in the state, and ⌘Z undoes it",
-              cards == [["Align cameras now", False], ["Later", True]] and now_on == "Align now" and st("align") == "Align later", (cards, now_on, st("align")))
+        alv = lambda: t.js("""() => { const m = document.getElementById('csAlignMain'), b = document.querySelector('#rigUpdSteps .cs-step[data-s="3"]');
+            return { inUpd: m.parentElement.classList.contains('pu-sheet'), shown: m.offsetParent !== null, body: getComputedStyle(document.getElementById('rigUpdBody')).display,
+              objs: m.querySelectorAll('.al-obj').length, items: m.querySelectorAll('.ma-item').length, sub: b ? b.dataset.sub || '' : '', prog: b ? [...b.querySelectorAll('.cs-sub-prog i')].map((i) => i.classList.contains('on') ? 1 : 0).join('') : '',
+              cs: document.getElementById('camSettingsOverlay').classList.contains('hidden'), text: document.getElementById('rigUpdSub').textContent }; }""")
+        a3 = [step(), hdr(), [b[0] for b in foot()], alv()]
+        check(t, "... 3 Alignment holds the Align cameras screens inside the window (H1: the step button says '3 Alignment › Prepare' with three dashes); Prepare has Cancel, ← Changes, Skip alignment, Use the photos of step 1 and Fire; Camera settings stays closed",
+              a3[0] == 2 and a3[1][:2] == [["1 Camera positions", False], ["2 Changes", False]] and a3[1][2] == ["3 Alignment›Prepare", True] and a3[2] == ["Cancel", "← Changes", "Skip alignment", "Use the photos of step 1", "Fire"]
+              and a3[3]["inUpd"] and a3[3]["shown"] and a3[3]["body"] == "none" and a3[3]["objs"] == 3 and a3[3]["sub"] == "Prepare" and a3[3]["prog"] == "100" and a3[3]["cs"] and a3[3]["text"].startswith("Line the cameras up"), a3)
+        t.js("() => [...document.querySelectorAll('#rigUpdFoot button')].find(b => b.textContent === 'Skip alignment').click()"); time.sleep(0.4)
+        skip = [t.dialog_title(), t.js("() => [...document.querySelectorAll('#dialogActions button')].map(b => b.textContent)")]
+        t.dialog_click("Cancel"); time.sleep(0.3)
+        check(t, "... Skip alignment asks first, with Replace and Save as new profile… right there", skip == ["Skip the alignment?", ["Cancel", "Replace “Test Rig”", "Save as new profile…"]] and step() == 2, skip)
         gostep(2)
+        back2 = alv()
+        check(t, "... back on 2 Changes the alignment screen is out of the way and the changes are back", not back2["shown"] and back2["body"] != "none", back2)
         # volta à sugestão das novas e tira as duas não conectadas, para conferir o que é gravado
         if st("add") != "Accepted": swc("add")
         if st("add") != "Accepted": swc("add")
@@ -4399,9 +4417,50 @@ def scenario_rig_update(t, name, photos):
         t.undo(); time.sleep(3)
         d = api("list")
         check(t, "... ⌘Z brings 'Test Rig' back as it was (and opens the window at step 3)", next(p for p in d["profiles"] if p["name"] == "Test Rig")["cameras"] == 27 and step() == 2, [(p["name"], p["cameras"]) for p in d["profiles"]])
-        t.page.keyboard.press("Escape"); time.sleep(0.3); t.dialog_click("Leave"); time.sleep(0.3)
+        # O alinhamento inteiro dentro da etapa 3 (dono, 2026-12-17): fotos da etapa 1, marcas, Review, e o
+        # alinhamento gravado junto com o perfil no Replace
+        hitf = lambda l: t.js("(l) => [...document.querySelectorAll('#rigUpdFoot button')].find(b => b.textContent === l).click()", l)
+        use_on = t.js("() => { const b = [...document.querySelectorAll('#rigUpdFoot button')].find(x => x.textContent === 'Use the photos of step 1'); return !!b && !b.disabled; }")
+        hitf("Use the photos of step 1" if use_on else "Fire")
+        t.wait(lambda: alv()["items"] >= 60, 120)
+        t.wait(lambda: t.js("() => { const p = document.querySelector('#csAlignMain .ma-row .al-zoom'); return !!p && p.style.backgroundImage.length > 10; }"), 30); time.sleep(2)
+        m2 = [alv(), [b[0] for b in foot()], foot()[-1][1]]
+        check(t, "... Use the photos of step 1 goes to Mark and aim with the photos already taken (no new shot): ← Prepare, Skip alignment, Fire again and Review → (off until the marks are found)",
+              use_on and m2[0]["sub"] == "Mark and aim" and m2[0]["prog"] == "110" and m2[1] == ["Cancel", "← Prepare", "Skip alignment", "Fire again", "Review →"] and m2[2] is True, (use_on, m2))
+        order_dir = os.path.join(t.data, "Order photos")
+        sess = sorted(x for x in os.listdir(order_dir) if not x.startswith("."))[-1]
+        selc = t.js("() => document.querySelector('#csAlignMain .ma-item.sel').dataset.camera")
+        fn = [x for x in os.listdir(os.path.join(order_dir, sess)) if "_" + selc + "_IMG_" in x][0]
+        centers = _mark_centers(os.path.join(order_dir, sess, fn))
+        box = _box_ready(t, "#csAlignMain .ma-row > .al-photo")
+        for k in range(3):
+            t.page.mouse.click(box["x"] + centers[k][0] * box["width"], box["y"] + centers[k][1] * box["height"]); time.sleep(0.4)
+        rev_on = t.wait(lambda: foot()[-1] == ["Review →", False], 120)
+        t.page.mouse.move(5, 5); hitf("Review →")
+        t.wait(lambda: alv()["sub"] == "Review" and t.js("() => !!document.querySelector('#alignNewSessions .segmented')"), 30); time.sleep(3)
+        m3 = [alv(), [b[0] for b in foot()]]
+        hitf("Replace “Test Rig”"); time.sleep(0.8)
+        warn = [t.js("() => { const ts = [...document.querySelectorAll('.toast')].pop(); return !!ts && /Choose an aspect ratio/.test(ts.textContent); }"), not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')")]
+        check(t, "... Review is the last screen: ← Mark and aim, Replace and Save as new profile… (no Save alignment); with the cameras in different shapes, Replace asks for the aspect ratio first and saves nothing",
+              rev_on and m3[0]["sub"] == "Review" and m3[0]["prog"] == "111" and m3[1] == ["Cancel", "← Mark and aim", "Replace “Test Rig”", "Save as new profile…"] and warn == [True, True], (rev_on, m3, warn))
+        t.js("() => document.querySelectorAll('.toast').forEach((e) => e.remove())")
+        rig_ratio(t, "3:2"); time.sleep(0.5)
+        at0 = next((x.get("savedAt") for x in api("list").get("parts", []) if x["key"] == "alignment"), None)
+        hitf("Replace “Test Rig”")
+        closed = t.wait(lambda: t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), 15)
+        time.sleep(4)
+        d = api("list")
+        part = next((x for x in d.get("parts", []) if x["key"] == "alignment"), {})
+        logs = t.js("() => [...document.querySelectorAll('.log-list li')].map((l) => l.textContent)")
+        home = t.js("() => [document.getElementById('csAlignMain').parentElement.id, document.getElementById('camSettingsOverlay').classList.contains('hidden')]")
+        info = t.js("() => window.alignInfo()")
+        check(t, "... Replace saves the profile and, with it, the alignment made in this step (in the Project and in the Alignment part of the profile); the alignment screen goes back to its own window",
+              closed and d["current"] == "Test Rig" and next(p for p in d["profiles"] if p["name"] == "Test Rig")["cameras"] == 60 and part.get("status") == "saved" and part.get("savedAt") != at0
+              and any("Cameras aligned (60 cameras)" in x and "the rig profile" in x for x in logs) and home == ["csAlign", True] and not d.get("unsaved"), (closed, d["current"], part, at0, home, d.get("unsaved"), d.get("unsavedWhy"), info, logs[:4]))
     finally:
         t.env.pop("STILLPOINT_FAKE_RIG_DEMO", None)
+        if _photos_was is None: t.env.pop("STILLPOINT_FAKE_PHOTOS", None)
+        else: t.env["STILLPOINT_FAKE_PHOTOS"] = _photos_was
         t.env["STILLPOINT_FAKE_CAMERAS"] = "4"
         t.js("() => document.getElementById('rigUpdOverlay').classList.add('hidden')")
         for n in ("Test Rig", "Test Rig 2"):

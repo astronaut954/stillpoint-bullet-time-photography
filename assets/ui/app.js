@@ -3447,12 +3447,8 @@
     sheet.classList.toggle("aligning", on);
     $("csAlign").classList.toggle("hidden", !on);
   }
-  function alOpen() {
-    if (busy || csTest.capturing) return;
-    // A janela do alinhamento mora dentro da do Camera settings: abre-a só agora (antes ela aparecia por trás da
-    // janela de aviso; retorno do dono, 2026-11-25)
-    if ($("camSettingsOverlay").classList.contains("hidden")) $("camSettingsBtn").click();
-    csSetZoom(false);
+  // O começo de um alinhamento: tudo zerado, no 1 Prepare (o Align cameras e a etapa 3 do Update profile)
+  function alReset() {
     Object.assign(al, { edit: null, known: {}, liveSig: "", undo: null, step: 1, firing: false, session: "", photos: [], data: {}, sel: "", clicks: null, ref: "", solved: {}, busy: false, msg: "" });
     // Câmeras do rig que não estão conectadas (decisão do dono, 2026-11-23: avisar, sem bloquear): as que tiraram
     // foto nesta janela e sumiram num "Fire again". As do alinhamento guardado que não estão ligadas NÃO entram: no
@@ -3462,6 +3458,16 @@
     // projeto. Sem resposta guardada vale "even" (é o que as instruções pedem).
     if (!al.marks) al.marks = "even";
     Promise.resolve(typeof window.alignMarks === "function" ? window.alignMarks("") : "").then((v) => { if (v === "even" || v === "uneven") { al.marks = v; if (al.open && al.step === 1) alRender(); } }).catch(() => {});
+  }
+  function alOpen() {
+    if (busy || csTest.capturing) return;
+    // A janela do alinhamento mora dentro da do Camera settings: abre-a só agora (antes ela aparecia por trás da
+    // janela de aviso; retorno do dono, 2026-11-25)
+    if ($("camSettingsOverlay").classList.contains("hidden")) $("camSettingsBtn").click();
+    csSetZoom(false);
+    if ($("csAlignMain").parentElement !== $("csAlign")) rigUpdAlignDetach();  // (ficou na janela do Update profile)
+    al.host = "";
+    alReset();
     alShow(true);
     alRender();
   }
@@ -3494,17 +3500,31 @@
     // passo que não faz nada, sem avisar)
     history.undo = history.undo.filter((a) => !a.alignWin);
     history.redo = history.redo.filter((a) => !a.alignWin);
+    if (al.host === "upd") { al.open = false; al.host = ""; rigUpdAlignDetach(); return; }  // (etapa 3 do Update profile)
     alShow(false);
     if (al.fromMain) { al.fromMain = false; closeCamSettingsNow(); }  // veio da janela principal: volta para ela
   }
   function alHead(title, sub, step) {
     $("csAlignTitle").textContent = title;
     $("csAlignSub").textContent = sub;
+    if (al.host === "upd") { $("rigUpdSub").textContent = sub; rigUpdAlignHead(step); }
     ["1 Prepare", "2 Mark and aim", "3 Save"].forEach((t, k) => { const s = $("csAlignStep" + (k + 1)); s.textContent = t; s.classList.toggle("on", k + 1 === step); });
   }
   function alFoot(note, buttons) {
-    const f = $("csAlignFoot");
+    // Dentro do Update profile (etapa 3), os botões vão para o rodapé daquela janela, com os nomes de lá
+    const inUpd = al.host === "upd", f = inUpd ? $("rigUpdFoot") : $("csAlignFoot");
+    const parts = inUpd ? rigUpdAlignFoot(buttons) : { left: [], right: buttons };
     f.innerHTML = "";
+    const put = ([label, kind, fn, opts]) => {
+      const b = document.createElement("button");
+      b.className = "btn " + kind;
+      b.textContent = label;
+      if (opts && opts.disabled) b.disabled = true;
+      if (opts && opts.title) b.title = opts.title;
+      b.addEventListener("click", fn);
+      f.appendChild(b);
+    };
+    parts.left.forEach(put);
     const n = document.createElement("span");
     n.className = "ts-note";
     n.id = "csAlignNote";
@@ -3513,15 +3533,7 @@
     const sp = document.createElement("span");
     sp.className = "spacer";
     f.appendChild(sp);
-    buttons.forEach(([label, kind, fn, opts]) => {
-      const b = document.createElement("button");
-      b.className = "btn " + kind;
-      b.textContent = label;
-      if (opts && opts.disabled) b.disabled = true;
-      if (opts && opts.title) b.title = opts.title;
-      b.addEventListener("click", fn);
-      f.appendChild(b);
-    });
+    parts.right.forEach(put);
   }
   const alConnected = () => placedCameras().filter((c) => c.connected);
   // ----- Câmeras que caem com a janela aberta (formas D2, E2 e T2; escolha do dono em 2026-11-25) -----
@@ -3616,6 +3628,8 @@
   // ----- Disparo (Fire, Fire again): as fotos do Test shot de sempre (não são guardadas) -----
   function alFire() {
     if (busy || csTest.capturing || !alConnected().length) return;
+    // (etapa 3 do Update profile: fotos novas apagam as da etapa 1, que deixam de servir lá e aqui)
+    if (al.host === "upd") rupd.photos = null;
     al.firing = true;
     al.msg = "Taking a photo with each camera";
     alRender();
@@ -4966,7 +4980,8 @@
     alFootWarn();
     if (ed.ready) alEditFootNote(ed);
   }
-  function alSave() {
+  // O que o Save grava (null se ainda falta algo: sem câmera resolvida, ou sem proporção escolhida, com o aviso)
+  function alSavePrep() {
     const ed = al.edit && al.edit.ready && !al.edit.failed && al.edit.sig === alEditSig() ? al.edit : null;
     let hand = 0;
     // O ajuste feito na mão volta a ser a receita da câmera: tamanho sem o fator comum, giro, e o deslocamento
@@ -4984,7 +4999,7 @@
       const flip = ed ? alignFlip(ed.st.align.byFile[p.file]) : alSavedFlip(p.camera);
       return Object.assign({ camera: p.camera, order: p.order, width: d.w, height: d.h, marks: d.marks, dx: n.dx, dy: n.dy, rot: n.rot, scale: n.scale }, flip ? { flip } : {});
     });
-    if (!cameras.length) return;
+    if (!cameras.length) return null;
     const left = alGoneAll().map((g) => "Camera " + alNum(g));
     // Sem proporção: o Save avisa (aviso âmbar), a coluna rola até a Aspect ratio e a borda dela pisca duas vezes
     // (pedido do dono, 2026-12-09; antes o botão ficava desligado)
@@ -4998,16 +5013,21 @@
         row.classList.remove("al-ratio-flash"); void row.offsetWidth; row.classList.add("al-ratio-flash");
         setTimeout(() => row.classList.remove("al-ratio-flash"), 1600);
       }
-      return;
+      return null;
     }
     const ratio = ed ? ed.st.crop.ratio : "asshot", orient = ed ? ed.st.crop.orient || "" : "";
     const shape = ratio === "asshot" ? "as shot" : orient === "v" ? RATIO_TURNED[ratio] || ratio : ratio;
-    Promise.resolve(window.alignSave(JSON.stringify({ cameras, ratio, orient, res: ed && ed.st.crop.res === "low" ? "low" : "" }))).then((info) => {
+    const text = "Cameras aligned (" + plural(cameras.length, "camera", "cameras") + (hand ? ", " + hand + " adjusted by hand" : "") + "). The alignment is saved with the project. New sessions: " + shape + "." + (left.length ? " Not connected, left without alignment: " + left.join(", ") + "." : "");
+    return { json: JSON.stringify({ cameras, ratio, orient, res: ed && ed.st.crop.res === "low" ? "low" : "" }), text, warn: left.length > 0 };
+  }
+  function alSave() {
+    const w = alSavePrep();
+    if (!w) return;
+    Promise.resolve(window.alignSave(w.json)).then((info) => {
       al.saved = info || null;
       alRenderEntry();
       alClose();
-      const out = left;
-      log("Cameras aligned (" + plural(cameras.length, "camera", "cameras") + (hand ? ", " + hand + " adjusted by hand" : "") + "). The alignment is saved with the project. New sessions: " + shape + "." + (out.length ? " Not connected, left without alignment: " + out.join(", ") + "." : ""), out.length ? "warn" : undefined);
+      log(w.text, w.warn ? "warn" : undefined);
     });
   }
   // R1 (decisão do dono, 2026-12-05): "Move to" leva a foto escolhida a uma posição digitada; sem espaço na linha,
@@ -5141,6 +5161,8 @@
     const keep = order.keep && !order.capturing && orderGallery.items.some((i) => i.file);
     order.keep = false;
     if (keep) rupd.photos = { session: order.session, items: orderGallery.items.slice() };
+    // (fotos novas na etapa 1 apagam as que o alinhamento da etapa 3 estava usando: ele recomeça)
+    if (keep && rupd.alOn && al.session && al.session !== order.session) { rupd.alOn = false; rupd.alignPayload = null; }
     order.open = false;
     order.capturing = false;
     orderPlayStop();
@@ -11673,6 +11695,7 @@
     rigUpdPlan();  // (passo 1 já mostra os grupos: a comparação com o perfil é feita ao abrir)
   }
   function rigUpdClose(saved) {
+    rigUpdAlignEnd();
     rupd.open = false; $("rigUpdOverlay").classList.add("hidden"); zwTipHide();
     const ask = rupd.deferAsk; rupd.deferAsk = null;
     if (ask && !saved) setTimeout(() => { if (!rupd.open) rigAsk(ask); }, 200);
@@ -11858,6 +11881,9 @@
     body.dataset.step = String(rupd.step); body.dataset.photo = rupd.byPhoto ? "1" : "";
     $("rigUpdSteps").style.display = rupd.plan && rupd.step !== 3 ? "" : "none";
     zwTipHide();
+    // Etapa 3: as telas do Align cameras, dentro desta janela (decisões do dono, 2026-12-17)
+    if (rupd.plan && rupd.step === 2) { rigUpdSteps($("rigUpdSteps"), 3, true); rigUpdAlignShow(); return; }
+    rigUpdAlignHide();
     const keepTop = body.querySelector(".zw-list") ? body.querySelector(".zw-list").scrollTop : 0;
     const keepDet = body.querySelector(".zw-cams") ? body.querySelector(".zw-cams").scrollTop : 0;
     body.innerHTML = "";
@@ -12033,7 +12059,7 @@
       // S2 (dono, 2026-12-15): um triângulo cheio, sem caixa: para a direita fechada, para baixo aberta
       const chev = el("span", c.fixed || onAlign ? "cv none" : "cv"); if (!c.fixed && !onAlign) chev.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="' + (open ? "M1 3h10L6 10z" : "M3 1v10l7-5z") + '" fill="currentColor"/></svg>';
       const left = [chev, sign, num, el("span", "tx", c.text(n)), state];
-      if (c.cards) { state.textContent = rupd.alignNow ? "Align now" : "Align later"; state.classList.add(rupd.alignNow ? "on" : "mix"); }
+      if (c.cards) { state.textContent = "In 3 Alignment"; state.classList.add("mix"); }
       else if (!c.fixed) {
         const mixed = onN > 0 && onN < n;
         state.textContent = mixed ? onN + " accepted · " + (n - onN) + " not" : onN ? "Accepted" : "Not accepted";
@@ -12127,6 +12153,103 @@
       b.addEventListener("click", () => { if (n !== on) rigUpdStepGo(n); });
       box.appendChild(b);
     });
+  }
+  // ----- Etapa 3 (Alignment): as telas do Align cameras dentro do Update profile (dono, 2026-12-17) -----
+  // As mesmas telas, mudadas de janela (não copiadas): o conteúdo (#csAlignMain) e a faixa de câmeras desligadas vêm
+  // para cá, o título e o rodapé são os desta janela. No botão da etapa aparece a tela atual (forma H1): "3 Alignment ›
+  // Prepare" e três traços. O alinhamento só é gravado junto com o perfil (Replace / Save as new profile…): primeiro o
+  // perfil, depois o alinhamento no Project, depois a parte Alignment do perfil. Entram todas as câmeras conectadas.
+  const RUPD_AL = ["Prepare", "Mark and aim", "Review"];
+  function rigUpdAlignSheet() { return $("rigUpdOverlay").querySelector(".sheet"); }
+  function rigUpdAlignShow() {
+    const sheet = rigUpdAlignSheet(), body = $("rigUpdBody");
+    if ($("csAlignMain").parentElement !== sheet) { sheet.insertBefore($("csAlignOff"), body); sheet.insertBefore($("csAlignMain"), body); }
+    sheet.classList.add("pu-aligning");
+    const sig = (rupd.order || cameraOrderNames()).join("|");
+    if (!rupd.alOn || rupd.alSig !== sig) { alReset(); rupd.alOn = true; rupd.alSig = sig; rupd.alignPayload = null; }
+    al.host = "upd"; al.open = true; al.fromMain = false;
+    alRender();
+  }
+  // Fora da etapa 3 (as outras etapas, a tela do nome): a tela some, o trabalho feito fica para a volta
+  function rigUpdAlignHide() {
+    const sheet = rigUpdAlignSheet();
+    if (!sheet.classList.contains("pu-aligning")) return;
+    sheet.classList.remove("pu-aligning");
+    if (al.host === "upd" && al.open) { if (al.firing && csTest.capturing && !csTest.cancelling) csTakeTest(); al.firing = false; gaClose(); alEditOff(); al.open = false; }
+  }
+  function rigUpdAlignDetach() {
+    const home = $("csAlign"), foot = $("csAlignFoot");
+    home.insertBefore($("csAlignOff"), foot); home.insertBefore($("csAlignMain"), foot);
+    $("csAlignMain").innerHTML = "";
+    rigUpdAlignSheet().classList.remove("pu-aligning");
+  }
+  // A janela fecha (gravou, saiu): o alinhamento em andamento acaba
+  function rigUpdAlignEnd() {
+    if (!rupd.alOn) { if ($("csAlignMain").parentElement !== $("csAlign")) rigUpdAlignDetach(); return; }
+    rupd.alOn = false; rupd.alSig = "";
+    al.host = "upd"; al.open = true;
+    alClose();
+  }
+  function rigUpdAlignHead(step) {
+    const b = $("rigUpdSteps").querySelector('.cs-step[data-s="3"]');
+    if (!b) return;
+    b.innerHTML = "";
+    b.append("3 Alignment", el("span", "cs-sub-sep", "›"), RUPD_AL[step - 1]);
+    const pr = el("span", "cs-sub-prog");
+    RUPD_AL.forEach((n, k) => pr.appendChild(el("i", k < step ? "on" : "")));
+    b.appendChild(pr);
+    b.dataset.sub = RUPD_AL[step - 1];
+    b.setAttribute("aria-label", "3 Alignment, " + RUPD_AL[step - 1] + ", screen " + step + " of 3");
+  }
+  const rigUpdAlignPhotos = () => { const ph = rupd.photos; return ph && ph.session && ph.items && ph.items.some((i) => i.file) ? ph : null; };
+  function rigUpdAlignUse() {
+    const ph = rigUpdAlignPhotos();
+    if (!ph || al.firing || busy) return;
+    al.firing = true;
+    alGotPhotos([{ name: ph.session, photos: ph.items.filter((i) => i.file).map((i) => ({ camera: i.name, file: i.file, previewable: i.previewable !== false })) }]);
+  }
+  function rigUpdAlignFoot(buttons) {
+    const by = (re) => buttons.find((b) => re.test(b[0])) || ["", "btn-secondary", () => {}, { disabled: true }];
+    if (al.step === 1 && al.firing) return { left: [], right: buttons };  // (só o Cancel das fotos)
+    const cancel = ["Cancel", "btn-secondary", rigUpdCancel];
+    const skip = ["Skip alignment", "btn-secondary", rigUpdAlignSkip, { title: "Save the profile without aligning now. The cameras without alignment stay without it." }];
+    if (al.step === 1) {
+      const has = !!rigUpdAlignPhotos();
+      return { left: [cancel, ["← Changes", "btn-secondary", () => rigUpdStepGo(2)]],
+        right: [skip, ["Use the photos of step 1", "btn-secondary", rigUpdAlignUse, { disabled: !has || busy, title: has ? "For when the stick with the three marks was already in the scene in the photos of 1 Camera positions" : "There are no photos from 1 Camera positions" }], by(/^Fire$/)] };
+    }
+    const back = by(/Back/);
+    if (al.step === 2) {
+      const rev = by(/^Review/);
+      return { left: [cancel, ["← Prepare", back[1], back[2]]], right: [skip, by(/^Fire again/), ["Review →", rev[1], rev[2], rev[3]]] };
+    }
+    const save = by(/^Save/), off = !!(save[3] && save[3].disabled);
+    return { left: [cancel, ["← Mark and aim", back[1], back[2]]],
+      right: [["Replace “" + rupd.from + "”", "btn-secondary", () => rigUpdAlignFinish("overwrite"), { disabled: off }], ["Save as new profile…", "btn-primary", () => rigUpdAlignFinish("new"), { disabled: off }]] };
+  }
+  // Review › Replace / Save as new profile…: o alinhamento fica pronto para ser gravado junto com o perfil
+  function rigUpdAlignFinish(mode) {
+    const w = alSavePrep();
+    if (!w) return;
+    rupd.alignPayload = w;
+    if (mode === "overwrite") rigUpdDo("overwrite");
+    else rigUpdToName();
+  }
+  // Da etapa 3 para a tela do nome (um passo do ⌘Z, como era o "Save as new profile…" da etapa 3 de antes)
+  function rigUpdToName() {
+    const before = rigUpdSnap();
+    rupd.back = 2; rupd.step = 3;
+    rigUpdRender();
+    rigUpdRecord("Update profile: name of the new profile", before, rigUpdSnap());
+  }
+  // Skip alignment (o antigo "Later"): pergunta e segue para gravar o perfil sem alinhar
+  function rigUpdAlignSkip() {
+    const n = rupd.plan ? rigUpdChanges().filter((c) => c.cards).reduce((k, c) => k + c.list.length, 0) : 0;
+    dialog("Skip the alignment?",
+      (n === 1 ? "The camera without alignment stays without it: its photos come" : "The cameras without alignment stay without it: their photos come") + " out as shot, and the ALIGN AGAIN bar keeps reminding you. What was done in this step is not kept.",
+      [{ label: "Cancel", cancel: true },
+       { label: "Replace “" + rupd.from + "”", onClick: () => { rupd.alignPayload = null; rigUpdDo("overwrite"); } },
+       { label: "Save as new profile…", primary: true, onClick: () => { rupd.alignPayload = null; rigUpdToName(); } }]);
   }
   function rigUpdStepGo(n) {
     if (!rupd.open || !rupd.plan) return;
@@ -12436,7 +12559,8 @@
     Promise.all([rigProfBlob("snapshot"), rigProfBlob("export", from)]).then(([snap, before]) =>
       rigProfCall("updateSave", name, mode, (rupd.order || cameraOrderNames()).join("\n"), ...picks).then((d) => {
         if (!d || d.error) return;
-        const atSave = rigUpdSnap(), alignNow = !!rupd.alignNow;
+        const atSave = rigUpdSnap(), alignNow = false, alignW = rupd.alignPayload || null;
+        rupd.alignPayload = null;
         // Ajustes não aceitos: o perfil fica com os dele e o programa os devolve às câmeras (decisão do dono,
         // 2026-12-12, a conferir na prática). Um pedido por câmera e por ajuste, na fila das câmeras.
         const putBack = [];
@@ -12449,6 +12573,12 @@
         }
         if (alignNow) setTimeout(() => { try { alOpen(); } catch (e) {} }, 600);  // ("Align cameras now" do passo 3)
         rigProf.quietUntil = Date.now() + 10000;
+        // O alinhamento feito na etapa 3: gravado no Project e, em seguida, na parte Alignment do perfil
+        const alignDone = !alignW ? Promise.resolve() : Promise.resolve(window.alignSave(alignW.json)).then((info) => {
+          al.saved = info || null; alRenderEntry();
+          return rigProfCall("save", "alignment");
+        }).then(() => { log(alignW.text.replace("saved with the project", "saved with the project and the rig profile"), alignW.warn ? "warn" : undefined); }).catch(() => {});
+        alignDone.then(() => {
         rigProfApplied();
         log((mode === "overwrite" ? 'Rig profile "' + name + '" updated' : 'Rig profile "' + name + '" saved') + " with the cameras connected (" + plural(n.cameras, "camera", "cameras") + ")", "ok",
           "From “" + from + "”: " + n.order + " kept their order, " + n.settings + " kept or copied settings" + (atSave.plan && atSave.plan.profileAlign ? ", " + n.noAlign + " without alignment" : "") + ", " + n.leave + " left the profile.");
@@ -12458,6 +12588,7 @@
           undo: () => { rigProf.quietUntil = Date.now() + 10000;
             return (mode === "overwrite" ? rigProfCall("import", from, before) : rigProfCall("delete", name)).then(() => rigProfCall("restore", snap, from)).then(rigProfApplied).then(() => rigUpdSet(atSave)); },
           redo: () => { rigProf.quietUntil = Date.now() + 10000; rigUpdSet(Object.assign({}, atSave, { open: false })); return rigProfCall("import", name, after).then(() => rigProfCall("load", name)).then(rigProfApplied); } }));
+        });
       }));
   }
   // O menu: aberto, é refeito no lugar a cada mudança (não fecha ao sobrescrever, retirar, trocar de perfil ou renomear:

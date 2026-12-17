@@ -3587,3 +3587,12 @@ html.kbd-focus .export-settings.theater .export-preview:focus-within .edit-view-
 .rs-menu .rs-item:hover, .rs-menu .rs-item:focus-visible { background: var(--noct-elevated); outline: none; }
 .rs-menu .rs-a { display: block; font: 600 11px var(--noct-font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--noct-primary); }
 .rs-menu .rs-b { display: block; margin-top: 3px; font: 11px/1.4 var(--noct-font-mono); color: var(--noct-text-muted); }
+
+/* Update profile › 3 Alignment: as telas do Align cameras dentro da janela (dono, 2026-12-17). O conteúdo do
+   alinhamento toma o lugar do corpo; no botão da etapa, a tela atual e três traços (forma H1) */
+.pu-sheet.pu-aligning #rigUpdBody { display: none; }
+.pu-sheet:not(.pu-aligning) > #csAlignMain, .pu-sheet:not(.pu-aligning) > #csAlignOff { display: none; }
+.cs-step .cs-sub-sep { margin: 0 7px; opacity: .55; }
+.cs-step .cs-sub-prog { display: inline-flex; gap: 3px; margin-left: 10px; vertical-align: middle; }
+.cs-step .cs-sub-prog i { display: inline-block; width: 12px; height: 3px; background: currentColor; opacity: .3; }
+.cs-step .cs-sub-prog i.on { opacity: 1; }
