@@ -3627,3 +3627,18 @@ html.kbd-focus .export-settings.theater .export-preview:focus-within .edit-view-
 .al-mode-actions .ts-note { margin-right: auto; }
 .al-mode-actions .ts-note.warn { color: var(--noct-pending); }
 #rigUpdOverlay ~ #alModeOverlay .al-mode-actions .btn:first-child { margin-right: 0; }
+
+/* 2026-12-18: Mark and aim com "Fire this camera" ao lado do Guided aim */
+.ma-head h4 { margin-right: auto !important; }
+/* A janela de escolha do Align cameras enquanto as fotos chegam: só o andamento, sem as caixas por trás */
+.al-mode-wait { position: relative; height: 230px; }
+.al-mode-wait .al-wait { background: transparent; }
+/* Automatic | Manual: o mouse em cima só acende a borda; o escolhido é o que fica cheio (antes os dois eram iguais) */
+.al-mode-card:not(.on) { background: transparent; box-shadow: none; }
+.al-mode-card:not(.on):hover, .al-mode-card:not(.on):focus-visible { border-color: var(--noct-border-strong); background: transparent; box-shadow: none; }
+.al-mode-card:not(.on) b, .al-mode-card:not(.on) > svg { color: var(--noct-text-muted); }
+.al-mode-card:not(.on):hover b, .al-mode-card:not(.on):hover > svg { color: var(--noct-text); }
+/* As etapas do alto das janelas são só indicação (regra do dono, 2026-12-18): sem mão nem realce ao passar o mouse */
+button.cs-step, .export-step { cursor: default; }
+button.cs-step:not(.on):hover { border-color: var(--noct-border); color: var(--noct-text-dim); }
+.export-step:not(.on):not(:disabled):hover { color: var(--noct-text-muted); border-color: var(--noct-border-strong); }

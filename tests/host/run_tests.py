@@ -670,7 +670,7 @@ def scenario_export_edit(t, name, photos):
     check(t, "steps at the top (M1, the app standard): the open step shows number and name; the others shrink to the number, with the name on hover",
           len(shown) == 4 and sum(1 for x in shown if x[1] == "") == 1 and all((x[0] == steps[k] and x[1] == "") or (x[0].replace(" ✓", "") == str(k + 1) and x[1] == steps[k][2:]) for k, x in enumerate(shown)), shown)
     # Framing 1:1 no passo 1 (o recorte vai para as miniaturas, a prévia e o Lightroom)
-    t.js("() => { const b = document.querySelector('#exportSteps .export-step'); if (!b.classList.contains('on')) b.click(); }")
+    t.js("() => { for (let i = 0; i < 4 && !document.querySelector('#exportSteps .export-step').classList.contains('on'); i += 1) document.getElementById('exportBack').click(); }")
     time.sleep(0.4)
     t.page.click('#exportList li.export-item[data-name="%s"] .folder-date' % s)
     time.sleep(0.4)
@@ -787,7 +787,7 @@ def scenario_export_trash(t, name, photos):
     t.page.click("#saveBtn")
     t.wait(lambda: t.export_open(), 5)
     time.sleep(0.5)
-    t.js("() => { const b = document.querySelector('#exportSteps .export-step'); if (!b.classList.contains('on')) b.click(); }")
+    t.js("() => { for (let i = 0; i < 4 && !document.querySelector('#exportSteps .export-step').classList.contains('on'); i += 1) document.getElementById('exportBack').click(); }")
     time.sleep(0.4)
     t.js("() => document.getElementById('exportUnselectAll').click()")
     t.js("(n) => document.querySelector('#exportList li.export-item[data-name=\"' + n + '\"] .export-check input').click()", s)
@@ -819,7 +819,7 @@ def scenario_export_trash(t, name, photos):
     check(t, "the turned photo goes to Lightroom with its own crop and the angle (5 degrees)", len(turned) == 7 and abs(turned[4] - 5) < 0.01, [list(turned), (t.session(s) or {}).get("align"), sorted(t.lr.crops)[-4:], ph[0]])
     other = t.lr.crops.get(ph[1]) or ()
     check(t, "... and the others with the crop of the common area, no angle", len(other) == 7 and other[4] == 0 and other[:4] != (0.0, 0.0, 1.0, 1.0), list(other))
-    step1 = lambda: (t.js("() => document.querySelector('#exportSteps .export-step').click()"), time.sleep(0.7))
+    step1 = lambda: (t.js("() => { for (let i = 0; i < 4 && !document.querySelector('#exportSteps .export-step').classList.contains('on'); i += 1) document.getElementById('exportBack').click(); }"), time.sleep(0.7))
     lock = lambda: t.js("""() => ({ note: (document.querySelector('#exportSettings .lock-note') || {}).textContent || '',
         seg: [...document.querySelectorAll('#exportSettings .segmented button')].some(b => /^(1:1|16:9|As shot)$/.test(b.textContent.trim()) && !b.disabled),
         align: [...document.querySelectorAll('#exportSettings .framing-align-btn')].map(b => b.disabled),
@@ -904,7 +904,7 @@ def scenario_lightroom_crop(t, name, photos):
     t.page.click("#saveBtn")
     t.wait(lambda: t.export_open(), 5)
     time.sleep(0.5)
-    t.js("() => { const b = document.querySelector('#exportSteps .export-step'); if (!b.classList.contains('on')) b.click(); }")
+    t.js("() => { for (let i = 0; i < 4 && !document.querySelector('#exportSteps .export-step').classList.contains('on'); i += 1) document.getElementById('exportBack').click(); }")
     time.sleep(0.4)
     t.js("() => document.getElementById('exportUnselectAll').click()")
     t.js("(n) => document.querySelector('#exportList li.export-item[data-name=\"' + n + '\"] .export-check input').click()", s)
@@ -997,7 +997,7 @@ def scenario_undo_own_item(t, name, photos):
     t.page.click("#saveBtn")
     t.wait(lambda: t.export_open(), 5)
     time.sleep(0.5)
-    t.js("() => { const b = document.querySelector('#exportSteps .export-step'); if (!b.classList.contains('on')) b.click(); }")
+    t.js("() => { for (let i = 0; i < 4 && !document.querySelector('#exportSteps .export-step').classList.contains('on'); i += 1) document.getElementById('exportBack').click(); }")
     time.sleep(0.4)
     t.js("() => document.getElementById('exportUnselectAll').click()")
     t.js("(n) => document.querySelector('#exportList li.export-item[data-name=\"' + n + '\"] .export-check input').click()", s)
@@ -1075,7 +1075,7 @@ def scenario_align_undo(t, name, photos):
     t.page.click("#saveBtn")
     t.wait(lambda: t.export_open(), 5)
     time.sleep(0.6)
-    t.js("() => { const b = document.querySelector('#exportSteps .export-step'); if (!b.classList.contains('on')) b.click(); }")
+    t.js("() => { for (let i = 0; i < 4 && !document.querySelector('#exportSteps .export-step').classList.contains('on'); i += 1) document.getElementById('exportBack').click(); }")
     time.sleep(0.4)
     t.page.click('#exportList li.export-item[data-name="%s"] .folder-date' % s)
     time.sleep(0.6)
@@ -1150,7 +1150,7 @@ def scenario_flip(t, name, photos):
     t.page.click("#saveBtn")
     t.wait(lambda: t.export_open(), 5)
     time.sleep(0.6)
-    t.js("() => { const b = document.querySelector('#exportSteps .export-step'); if (!b.classList.contains('on')) b.click(); }")
+    t.js("() => { for (let i = 0; i < 4 && !document.querySelector('#exportSteps .export-step').classList.contains('on'); i += 1) document.getElementById('exportBack').click(); }")
     time.sleep(0.4)
     t.js("() => document.getElementById('exportUnselectAll').click()")
     t.js("(n) => document.querySelector('#exportList li.export-item[data-name=\"' + n + '\"] .export-check input').click()", s)
@@ -1280,7 +1280,7 @@ def scenario_orientation(t, name, photos):
     t.page.click("#saveBtn")
     t.wait(lambda: t.export_open(), 5)
     time.sleep(0.5)
-    t.js("() => { const b = document.querySelector('#exportSteps .export-step'); if (!b.classList.contains('on')) b.click(); }")
+    t.js("() => { for (let i = 0; i < 4 && !document.querySelector('#exportSteps .export-step').classList.contains('on'); i += 1) document.getElementById('exportBack').click(); }")
     time.sleep(0.4)
     t.js("() => document.getElementById('exportUnselectAll').click()")
     t.js("(n) => document.querySelector('#exportList li.export-item[data-name=\"' + n + '\"] .export-check input').click()", s)
@@ -1339,7 +1339,7 @@ def scenario_orientation(t, name, photos):
     check(t, "the edited photo comes back standing and is used (Edited 1, not refused)",
           t.wait(lambda: (t.session(s) or {}).get("edited") == 1, 12) and not any(p.get("refused") for p in (t.session(s) or {}).get("photos", [])),
           [(t.session(s) or {}).get("edited"), [p.get("refused") for p in (t.session(s) or {}).get("photos", [])]])
-    t.js("() => document.querySelector('#exportSteps .export-step').click()")
+    t.js("() => { for (let i = 0; i < 4 && !document.querySelector('#exportSteps .export-step').classList.contains('on'); i += 1) document.getElementById('exportBack').click(); }")
     time.sleep(0.8)
     check(t, "with an edited photo the orientation is locked too", orient() == ["off disabled", "on disabled"], orient())
     t.close_export()
@@ -1760,7 +1760,7 @@ def scenario_photoshop(t, name, photos):
     t.page.click("#saveBtn")
     t.wait(lambda: t.export_open(), 5)
     time.sleep(0.5)
-    t.js("() => { const b = document.querySelector('#exportSteps .export-step'); if (!b.classList.contains('on')) b.click(); }")
+    t.js("() => { for (let i = 0; i < 4 && !document.querySelector('#exportSteps .export-step').classList.contains('on'); i += 1) document.getElementById('exportBack').click(); }")
     time.sleep(0.4)
     t.page.click('#exportList li.export-item[data-name="%s"] .folder-date' % s2)
     time.sleep(0.4)
@@ -1783,7 +1783,7 @@ def scenario_photoshop(t, name, photos):
     t.page.click("#saveBtn")
     t.wait(lambda: t.export_open(), 5)
     time.sleep(0.6)
-    t.js("() => { const b = document.querySelector('#exportSteps .export-step'); if (!b.classList.contains('on')) b.click(); }")
+    t.js("() => { for (let i = 0; i < 4 && !document.querySelector('#exportSteps .export-step').classList.contains('on'); i += 1) document.getElementById('exportBack').click(); }")
     time.sleep(0.5)
     t.page.click('#exportList li.export-item[data-name="%s"] .folder-date' % s2)
     time.sleep(0.5)
@@ -1926,7 +1926,7 @@ def scenario_align_cameras(t, name, photos):
               and t.js("() => getComputedStyle(document.getElementById('csBody')).display === 'none' && getComputedStyle(document.querySelector('.cs-head')).display === 'none'"))
         t.button("← Back"); time.sleep(0.6)
         check(t, "align: ← Back from Mark and aim returns to the choice window", t.js("() => !document.getElementById('alModeOverlay').classList.contains('hidden') && document.getElementById('camSettingsOverlay').classList.contains('hidden')"))
-        t.button("Fire")
+        t.button("Fire again")
         check(t, "align: with no Prepare screen the automatic way has two steps, in the app standard (M1): '1 Mark and aim', '2'",
               t.wait(lambda: t.js("() => [1, 2, 3].map((k) => { const e = document.getElementById('csAlignStep' + k); return e.classList.contains('hidden') ? '-' : e.textContent; })") == ["1 Mark and aim", "2", "-"], 40))
         check(t, "align: after Fire, step 2 Mark and aim with one row per camera",
@@ -2062,7 +2062,7 @@ def scenario_align_cameras(t, name, photos):
         check(t, "align: the clicks go to the center of the marks (within 4 px)", err < 4, err)
         t.button("Review alignment")
         t.wait(lambda: t.js("() => !!document.querySelector('#csAlignMain .align-stage') && !document.querySelector('#csAlignMain .align-wait') && /Keeps/.test(document.getElementById('alignKeeps').textContent)"), 15)
-        s3 = lambda: t.js("() => { const f = [...document.querySelectorAll('#csAlignMain .align-num')].map((i) => i.value); return { on: document.getElementById('csAlignStep2').classList.contains('on'), thumbs: document.querySelectorAll('#csAlignMain .export-strip li.frame:not(.gone)').length, where: (document.querySelector('#csAlignMain .align-where') || {}).textContent || '', fields: f, tools: !!document.getElementById('alignTools'), flip: !!document.querySelector('#csAlignMain .flip-row'), ratio: /Aspect ratio/.test(document.getElementById('csAlignMain').textContent), note: document.getElementById('csAlignNote').textContent, back: document.getElementById('alignBackStick').disabled, play: (document.getElementById('alignPlay') || {}).title || '', bar: (() => { const b = document.getElementById('alignPlayBar'), s = document.querySelector('#csAlignMain .align-stage').getBoundingClientRect(), r = b.getBoundingClientRect(); return [b.parentNode.classList.contains('align-stage'), Math.round(s.right - r.right), Math.round(r.top - s.top), b.textContent.includes('Speed') && b.textContent.includes('Reverse loop')]; })(), topRow: document.querySelector('#csAlignMain .rig-top').textContent, sub: document.getElementById('csAlignSub').textContent }; }")
+        s3 = lambda: t.js("() => { const f = [...document.querySelectorAll('#csAlignMain .align-num')].map((i) => i.value); return { on: document.getElementById('csAlignStep2').classList.contains('on'), thumbs: document.querySelectorAll('#csAlignMain .export-strip li.frame:not(.gone)').length, where: (document.querySelector('#csAlignMain .align-where') || {}).textContent || '', fields: f, tools: !!document.getElementById('alignTools'), flip: !!document.querySelector('#csAlignMain .flip-row'), ratio: /Aspect ratio/.test(document.getElementById('csAlignMain').textContent), note: document.getElementById('csAlignNote').textContent + '|' + document.getElementById('csAlignNote').dataset.hand, back: document.getElementById('alignBackStick').disabled, play: (document.getElementById('alignPlay') || {}).title || '', bar: (() => { const b = document.getElementById('alignPlayBar'), s = document.querySelector('#csAlignMain .align-stage').getBoundingClientRect(), r = b.getBoundingClientRect(); return [b.parentNode.classList.contains('align-stage'), Math.round(s.right - r.right), Math.round(r.top - s.top), b.textContent.includes('Speed') && b.textContent.includes('Reverse loop')]; })(), topRow: document.querySelector('#csAlignMain .rig-top').textContent, sub: document.getElementById('csAlignSub').textContent }; }")
         # (a barra de tocar fica escondida em cima e aparece com o mouse perto da borda de cima da foto grande)
         sb0 = t.page.locator("#csAlignMain .align-stage").bounding_box()
         t.page.mouse.move(sb0["x"] + sb0["width"] / 2, sb0["y"] + sb0["height"] / 2); time.sleep(0.8)
@@ -2074,7 +2074,7 @@ def scenario_align_cameras(t, name, photos):
         check(t, "align: step 3 is the Align photos editor on the four photos (big photo, tools, Move/Size/Rotate, thumbnails), opening with the values from the stick",
               d3["on"] and d3["thumbs"] == 4 and d3["where"].startswith("Camera 01 of 04") and len(d3["fields"]) == 4 and d3["tools"] and "Adjust any photo by hand and play the sequence" in d3["sub"], d3)
         check(t, "align: step 3 has Flip (kept with the alignment of each camera), the Aspect ratio of the new sessions, 'Play the sequence' and 'Back to the stick values' (off: nothing adjusted)",
-              d3["flip"] and d3["ratio"] and d3["play"].startswith("Play the sequence") and d3["back"] and d3["note"] == "Values from the stick · 0 photos adjusted by hand", d3)
+              d3["flip"] and d3["ratio"] and d3["play"].startswith("Play the sequence") and d3["back"] and d3["note"] == "|0", d3)
         check(t, "align: step 3 has the play controls over the big photo, at the top right (‹ ▶ › Speed, Reverse loop), and the top row keeps only the camera, Keeps and Back to the stick values",
               d3["bar"][0] and 0 <= d3["bar"][1] <= 14 and 0 <= d3["bar"][2] <= 14 and d3["bar"][3] and "Play" not in d3["topRow"] and "Speed" not in d3["topRow"] and "Back to the stick values" in d3["topRow"], (d3["bar"], d3["topRow"]))
         keeps = t.js("() => { const e = document.getElementById('alignKeeps'); return e ? [e.className, e.textContent] : null; }")
@@ -2202,7 +2202,7 @@ def scenario_align_cameras(t, name, photos):
         time.sleep(0.5)
         d4 = s3()
         check(t, "align, step 3: adjusting a photo by hand changes its value, the footer counts it and 'Back to the stick values' lights up",
-              abs(float(d4["fields"][3]) - float(f0[3]) - 0.3) < 0.011 and d4["note"] == "Values from the stick · 1 photo adjusted by hand" and not d4["back"], (f0, d4))
+              abs(float(d4["fields"][3]) - float(f0[3]) - 0.3) < 0.011 and d4["note"] == "|1" and not d4["back"], (f0, d4))
         t.shot("align-step3-adjusted")
         t.page.keyboard.press("ArrowRight"); time.sleep(0.5)
         t.page.keyboard.press("Control+z"); time.sleep(0.6)
@@ -2210,7 +2210,7 @@ def scenario_align_cameras(t, name, photos):
         check(t, "align, step 3: Ctrl+Z takes the last adjustment back and returns to the photo where it was made (as in Export)", d5["where"].startswith("Camera 01 of 04") and abs(float(d5["fields"][3]) - float(f0[3]) - 0.25) < 0.011, (d5["where"], d5["fields"]))
         t.js("() => document.getElementById('alignBackStick').click()"); time.sleep(0.6)
         d6 = s3()
-        check(t, "align, step 3: 'Back to the stick values' drops the adjustments", d6["fields"] == f0 and d6["note"] == "Values from the stick · 0 photos adjusted by hand" and d6["back"], d6)
+        check(t, "align, step 3: 'Back to the stick values' drops the adjustments", d6["fields"] == f0 and d6["note"] == "|0" and d6["back"], d6)
         # De novo, e fica: o que for salvo tem de ser a receita da haste com este giro a mais só na câmera 01
         for _ in range(4):
             t.page.mouse.click(rb[0], rb[1]); time.sleep(0.12)
@@ -2268,7 +2268,7 @@ def scenario_align_cameras(t, name, photos):
         rig_ratio(t, "3:2")
         r2 = rig_state(t)
         check(t, "align, step 3: choosing a ratio changes the canvas and Keeps, and Save alignment lights up", "(16:9)" in r1["canvas"] and "(3:2)" in r2["canvas"] and r1["keeps"] != r2["keeps"] and r2["seg"] == "As shot- 3:2* 4:3 16:9 1:1" and r2["save"] == "Save alignment" and "cropped to 3:2" in r2["mixed"], (r1, r2))
-        check(t, "align, step 3: the adjustment made by hand survives the change of ratio (same rotation, still counted)", abs(float(s3()["fields"][3]) - ed2[3]) < 0.011 and s3()["note"] == "Values from the stick · 1 photo adjusted by hand", (s3()["fields"], ed2, s3()["note"]))
+        check(t, "align, step 3: the adjustment made by hand survives the change of ratio (same rotation, still counted)", abs(float(s3()["fields"][3]) - ed2[3]) < 0.011 and s3()["note"] == "|1", (s3()["fields"], ed2, s3()["note"]))
         t.page.keyboard.press("Control+z"); time.sleep(1.0)
         r3 = rig_state(t)
         t.page.keyboard.press("Control+Shift+z"); time.sleep(1.0)
@@ -2390,7 +2390,7 @@ def scenario_align_cameras(t, name, photos):
         t.page.click("#saveBtn")
         t.wait(lambda: t.export_open(), 5)
         time.sleep(0.6)
-        t.js("() => { const b = document.querySelector('#exportSteps .export-step'); if (!b.classList.contains('on')) b.click(); }")
+        t.js("() => { for (let i = 0; i < 4 && !document.querySelector('#exportSteps .export-step').classList.contains('on'); i += 1) document.getElementById('exportBack').click(); }")
         time.sleep(0.4)
         t.page.click('#exportList li.export-item[data-name="%s"] .folder-date' % s)
         time.sleep(0.6)
@@ -2901,7 +2901,7 @@ def scenario_guided_aim(t, name, photos):
               len(tabs()) == 4 and tabs()[names.index(first)] == num(first) + " · CHANGE*" and sum(x.endswith("*") for x in tabs()) == 1
               and A("() => { const b = document.querySelector('#gaProg button.here'); return b.classList.contains('needs') && getComputedStyle(b).borderRadius === '0px'; }"), tabs())
         check(t, "guided aim: Live aim on, Previous camera, Next camera and the note about one camera at a time",
-              A("() => [...document.querySelectorAll('.ga-side button:not(.hidden)')].map(b => b.textContent).join('|')") == "● Live aim on"
+              A("() => [...document.querySelectorAll('.ga-side button:not(.hidden)')].map(b => b.textContent).join('|')") == "● Live aim on|Fire this camera"
               and A("() => [...document.querySelectorAll('#gaUnder button')].map(b => b.textContent).join('|')") == "← Previous camera|Next camera →"
               and A("() => { const u = document.getElementById('gaUnder').getBoundingClientRect(), p = document.getElementById('gaPhoto').getBoundingClientRect(); return u.top >= p.bottom && Math.abs(u.width - p.width) < 2; }")
               and "one camera at a time" in A("() => document.querySelector('.ga-note').textContent"))
@@ -2930,7 +2930,7 @@ def scenario_guided_aim(t, name, photos):
         aim.click("#gaLive")
         ok = t.wait(lambda: A("() => document.getElementById('gaLive').textContent === 'Live aim off' && document.getElementById('gaLiveTag').classList.contains('hidden') && /^Camera \\d of 4$/.test(document.getElementById('gaInfo').textContent)"), 5)
         fire = A("() => { const f = document.getElementById('gaFire'); return [f.classList.contains('hidden'), f.textContent, f.disabled]; }")
-        check(t, "guided aim: with Live aim off, 'Fire again' shows in the window", fire == [False, "Fire again", False], fire)
+        check(t, "guided aim: 'Fire this camera' is in the window (with Live aim on or off)", fire == [False, "Fire this camera", False], fire)
         check(t, "guided aim: clicking 'Live aim on' turns it off (no LIVE tag, the last photo)", ok, A("() => [document.getElementById('gaLive').textContent, document.getElementById('gaInfo').textContent]"))
         cur = A("() => document.getElementById('gaName').textContent")
         time.sleep(2.0)
@@ -2944,8 +2944,8 @@ def scenario_guided_aim(t, name, photos):
         act0 = t.js("() => document.querySelectorAll('.log-list li').length")
         aim.evaluate("() => { window.__aimFlash = 0; new MutationObserver(() => { if (!document.getElementById('gaFlash').classList.contains('hidden')) window.__aimFlash++; }).observe(document.getElementById('gaFlash'), { attributes: true }); }")
         aim.click("#gaFire")
-        took = t.wait(lambda: A("() => document.getElementById('gaFire').textContent") != "Fire again", 5)
-        back = t.wait(lambda: A("() => document.getElementById('gaFire').textContent") == "Fire again" and t.js("() => !document.getElementById('csAlignWait')") and A("() => document.querySelectorAll('#gaInst .inst').length") >= 1, 40)
+        took = t.wait(lambda: A("() => document.getElementById('gaFire').textContent") != "Fire this camera", 5)
+        back = t.wait(lambda: A("() => document.getElementById('gaFire').textContent") == "Fire this camera" and t.js("() => !document.getElementById('csAlignWait')") and A("() => document.querySelectorAll('#gaInst .inst').length") >= 1, 40)
         time.sleep(0.5)
         f1 = files()
         same_others = len(f0) == 1 and list(f0) == list(f1) and all(x in list(f1.values())[0] for x in list(f0.values())[0] if ("_" + fire_cam + "_IMG_") not in x[0])
@@ -3570,19 +3570,24 @@ def scenario_align_entry(t, name, photos):
         time.sleep(1.5)
         mn = t.js("""() => ({ title: document.getElementById('csAlignTitle').textContent, steps: getComputedStyle(document.getElementById('csAlignStep1').parentElement).display, aim: document.querySelectorAll('#csAlignMain .ma-item').length,
             fields: [...document.querySelectorAll('#csAlignMain .align-ctl input')].slice(0, 4).map((i) => parseFloat(i.value)), foot: [...document.querySelectorAll('#csAlignFoot button')].map((b) => b.textContent),
-            note: document.getElementById('csAlignNote').textContent, back: (document.getElementById('alignBackStick') || {}).textContent, dlg: document.getElementById('alModeOverlay').classList.contains('hidden') })""")
+            note: document.getElementById('csAlignNote').textContent + '|' + document.getElementById('csAlignNote').dataset.hand, back: (document.getElementById('alignBackStick') || {}).textContent, dlg: document.getElementById('alModeOverlay').classList.contains('hidden') })""")
         check(t, "align, manual: choosing Manual and Fire opens the adjusting screen directly (no marks, no Mark and aim, no steps at the top), every photo with no correction",
               picked == ["auto", "manual*"] and opened and mn["title"] == "Align cameras · manual" and mn["steps"] == "none" and mn["aim"] == 0 and mn["fields"] == [0, 0, 100, 0]
-              and mn["foot"] == ["← Back", "Cancel", "Save alignment"] and mn["note"].startswith("Manual · 0 photos") and mn["back"] == "Clear all adjustments" and mn["dlg"], (picked, opened, mn))
+              and mn["foot"] == ["← Back", "Cancel", "Save alignment"] and mn["note"] == "|0" and mn["back"] == "Clear all adjustments" and mn["dlg"], (picked, opened, mn))
+        mixed = t.js("() => !!document.querySelector('#alignNewSessions .al-ratio-row') && document.querySelector('#csAlignMain .align-stage').classList.contains('ratio-open')")
+        warned = t.js("() => (document.querySelector('.toast-text') || {}).textContent || ''")
+        check(t, "align, manual with cameras of different shapes: the screen opens with the Mixed ratios warning, which says to choose an aspect ratio in New sessions first",
+              not mixed or warned.startswith("Mixed ratios: the cameras shot in different shapes."), (mixed, warned))
         # ajusta a primeira foto e salva
         # (com as câmeras em formas diferentes, primeiro a proporção das sessões novas: sem ela os ajustes não valem)
         if t.js("() => !!document.querySelector('#alignNewSessions .al-ratio-row')"): rig_ratio(t, "3:2")
         time.sleep(0.6)
+        t.js("() => [...document.querySelectorAll('#csAlignMain .align-ctl')].find((r) => /Move X/i.test(r.textContent)).scrollIntoView({ block: 'center' })"); time.sleep(0.4)
         rb = t.js("() => { const b = [...document.querySelectorAll('#csAlignMain .align-ctl')].find((r) => /Move X/i.test(r.textContent)).querySelectorAll('button')[1].getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }")
         for _ in range(6):
             t.page.mouse.click(rb[0], rb[1]); time.sleep(0.12)
         time.sleep(0.8)
-        hand = t.js("() => document.getElementById('csAlignNote').textContent")
+        hand = t.js("() => document.getElementById('csAlignNote').textContent + '|' + document.getElementById('csAlignNote').dataset.hand")
         if t.js("() => !!document.querySelector('#alignNewSessions .al-ratio-row')"): rig_ratio(t, "3:2")
         time.sleep(0.4)
         t.js("() => [...document.querySelectorAll('#csAlignFoot button')].find((b) => b.textContent === 'Save alignment').click()")
@@ -3591,15 +3596,49 @@ def scenario_align_entry(t, name, photos):
         info = t.js("() => window.alignInfo()")
         cams = (info or {}).get("cameras", [])
         moved = [c for c in cams if abs(c.get("dx", 0)) > 1e-6]
-        check(t, "align, manual: Save alignment keeps what was done by hand (one camera moved, the others as shot, no marks in the file), and the next time the choice window opens on Manual",
-              hand.startswith("Manual · 1 photo") and closed and len(cams) == 3 and len(moved) == 1 and all(abs(c.get("rot", 0)) < 1e-9 and abs(c.get("scale", 1) - 1) < 1e-9 and "marks" not in c for c in cams), (hand, closed, cams))
+        check(t, "align, manual: Save alignment keeps what was done by hand (one camera moved, the others as shot, no marks in the file); the footer carries no sentence about it",
+              hand == "|1" and closed and len(cams) == 3 and len(moved) == 1 and all(abs(c.get("rot", 0)) < 1e-9 and abs(c.get("scale", 1) - 1) < 1e-9 and "marks" not in c for c in cams), (hand, closed, cams))
         t.js("() => document.getElementById('alignBtn').click()"); time.sleep(0.8)
         t.js("() => { const o = document.getElementById('dialogOverlay'); if (!o.classList.contains('hidden')) [...o.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Align cameras').click(); }")
         time.sleep(0.6)
         again = t.js("() => [...document.querySelectorAll('.al-mode-card')].map((c) => c.dataset.mode + (c.classList.contains('on') ? '*' : ''))")
-        t.js("() => document.querySelector('.al-mode-card[data-mode=auto]').click()"); time.sleep(0.3)
         t.page.keyboard.press("Escape"); time.sleep(0.5)
-        check(t, "align, manual: the choice is remembered (Manual lit the next time), and Esc closes the choice window", again == ["auto", "manual*"] and t.js("() => document.getElementById('alModeOverlay').classList.contains('hidden')"), again)
+        check(t, "align, manual: the choice is not remembered (Automatic is lit every time the window opens), and Esc closes the choice window", again == ["auto*", "manual"] and t.js("() => document.getElementById('alModeOverlay').classList.contains('hidden')"), again)
+        # 2026-12-18: enquanto as fotos chegam, a janela de escolha mostra só o andamento; de volta a ela com fotos,
+        # Fire again e Continue; Fire this camera no Mark and aim; atalhos W, E e G na tela de ajuste
+        align_open(t)
+        hov = t.js("""() => { const c = document.querySelector('.al-mode-card[data-mode=manual]'), o = document.querySelector('.al-mode-card[data-mode=auto]');
+            return [getComputedStyle(c).backgroundColor !== getComputedStyle(o).backgroundColor, [...document.querySelectorAll('.al-mode-actions button')].map(b => b.textContent).join('|')]; }""")
+        wt = t.js("() => { [...document.querySelectorAll('.al-mode-actions button')].find(b => b.textContent === 'Fire').click(); const o = document.getElementById('alModeOverlay'); return [!o.classList.contains('hidden'), o.querySelectorAll('.al-mode-card').length, !!o.querySelector('.al-mode-wait .al-wait'), [...o.querySelectorAll('.al-mode-actions button')].map(b => b.textContent).join('|')]; }")
+        check(t, "align, choice window: the box that is not chosen looks different from the chosen one; while the photos arrive the window shows only the progress (no boxes behind it) and Cancel",
+              hov == [True, "Cancel|Fire"] and wt == [True, 0, True, "Cancel"], (hov, wt))
+        t.wait(lambda: t.js("() => document.querySelectorAll('#csAlignMain .ma-item').length === 3"), 60); time.sleep(0.8)
+        one = t.js("() => { const b = document.getElementById('csAlignFireOne'); return b ? [b.textContent, b.disabled] : null; }")
+        files0 = t.js("() => [...document.querySelectorAll('#csAlignMain .ma-item')].map(i => i.querySelector('img') ? i.querySelector('img').src : '')")
+        t.js("() => document.getElementById('csAlignFireOne').click()")
+        took = t.wait(lambda: t.js("() => { const b = document.getElementById('csAlignFireOne'); return !!b && b.textContent === 'Taking the photo…'; }"), 5, 0.05)
+        again1 = t.wait(lambda: t.js("() => { const b = document.getElementById('csAlignFireOne'); return !!b && b.textContent === 'Fire this camera' && !b.disabled; }"), 30)
+        check(t, "align, Mark and aim: 'Fire this camera' takes a new photo with the chosen camera only and comes back ready", one == ["Fire this camera", False] and took and again1, (one, took, again1))
+        t.js("() => [...document.querySelectorAll('#csAlignFoot button')].find(b => b.textContent === '← Back').click()"); time.sleep(0.6)
+        ch2 = t.js("() => [[...document.querySelectorAll('.al-mode-actions button')].map(b => b.textContent).join('|'), [...document.querySelectorAll('.al-mode-card')].map((c) => c.dataset.mode + (c.classList.contains('on') ? '*' : '')).join('|')]")
+        t.js("() => document.querySelector('.al-mode-card[data-mode=manual]').click()"); time.sleep(0.3)
+        t.button("Continue")
+        man2 = t.wait(lambda: t.js("() => !!document.querySelector('#csAlignMain .align-ctl input') && document.getElementById('csAlignTitle').textContent === 'Align cameras · manual' && document.querySelectorAll('#csAlignMain .export-strip > li').length === 3"), 30)
+        time.sleep(1.2)
+        f2 = t.js("() => [...document.querySelectorAll('#csAlignMain .align-ctl input')].slice(0, 4).map((i) => parseFloat(i.value))")
+        check(t, "align, back on the choice window with photos taken: Cancel, Fire again and Continue; Continue on Manual opens the adjusting screen with the same photos, every one with no correction",
+              ch2 == ["Cancel|Fire again|Continue", "auto*|manual"] and man2 and f2 == [0, 0, 100, 0], (ch2, man2, f2))
+        st = lambda: t.js("() => { const s = document.querySelector('#csAlignMain .align-stage'); return [!s.querySelector('.align-cross').classList.contains('hidden'), !s.classList.contains('clean'), document.querySelector('.align-all-btn').classList.contains('on')]; }")
+        k0 = st(); t.page.mouse.move(700, 400)
+        seq = []
+        for key in ("w", "e", "g"):
+            t.page.keyboard.press(key); time.sleep(0.25); seq.append(st())
+        for key in ("w", "e", "g"):
+            t.page.keyboard.press(key); time.sleep(0.25)
+        check(t, "align, adjusting screen: W turns the Center cross on and off, E the handles and what is outside the canvas, G the edit of all photos",
+              seq == [[not k0[0], k0[1], k0[2]], [not k0[0], not k0[1], k0[2]], [not k0[0], not k0[1], not k0[2]]] and st() == k0, (k0, seq, st()))
+        t.js("() => [...document.querySelectorAll('#csAlignFoot button')].find(b => b.textContent === 'Cancel').click()"); time.sleep(0.5)
+        t.js("() => { const o = document.getElementById('dialogOverlay'); if (!o.classList.contains('hidden')) { const b = [...o.querySelectorAll('button')].pop(); b.click(); } }"); time.sleep(0.5)
         check(t, "align entry: no page error", len(t.errors) == errors_before, t.errors[errors_before:])
     finally:
         t.env.pop("STILLPOINT_FAKE_PHOTOS", None)
@@ -4090,7 +4129,18 @@ def scenario_rig_update(t, name, photos):
             return
         t.wait(lambda: has(label), 8, 0.1)
         hit(label)
-    gostep = lambda n: (t.js("(n) => document.querySelector('#rigUpdSteps .cs-step[data-s=\"' + n + '\"]').click()", n), time.sleep(0.4))
+    def gostep(n):
+        # (2026-12-18: as etapas do alto são só indicação; anda-se pelos botões do rodapé, uma tela de cada vez)
+        for _ in range(4):
+            cur = t.js("""() => { if (!document.getElementById('orderOverlay').classList.contains('hidden')) return 1;
+                const b = document.querySelector('#rigUpdSteps .cs-step.on'); return b ? +b.dataset.s : 0; }""")
+            if cur == n or not cur: break
+            lab = {1: None, 2: "← Camera positions" if n < 2 else "Alignment →", 3: "← Changes"}[cur]
+            t.js("""(l) => { if (!l) { document.getElementById('orderSave').click(); return; }
+                const c = [...document.querySelectorAll('#alModeOverlay:not(.hidden) .al-mode-actions button')].find(b => b.textContent === 'Cancel');
+                if (l === '← Changes' && c) { c.click(); return; }
+                const b = [...document.querySelectorAll('#rigUpdFoot button')].find(b => b.textContent === l); if (b) b.click(); }""", lab)
+            time.sleep(0.6)
     hdr = lambda: t.js("() => [...document.querySelectorAll('#rigUpdSteps .cs-step')].map(b => [b.dataset.full, b.classList.contains('on')])")
     hdr_text = lambda: t.js("() => [...document.querySelectorAll('#rigUpdSteps .cs-step')].map(b => b.textContent)")
     step = lambda: t.js("() => +document.getElementById('rigUpdBody').dataset.step")  # (0 = as mudanças, 2 = o alinhamento, 3 = o nome)
@@ -4143,9 +4193,9 @@ def scenario_rig_update(t, name, photos):
         geo1 = t.js("() => { const o = document.getElementById('orderOverlay'), h = o.querySelector('.sheet-head'), f = o.querySelector('.sheet-actions'), b = document.getElementById('orderSave').getBoundingClientRect(), p = document.getElementById('orderHelp'); return [Math.round(h.getBoundingClientRect().bottom), Math.round(f.getBoundingClientRect().top), Math.round(b.top), Math.round(b.height), Math.round(b.right), getComputedStyle(h).borderBottomWidth, Math.round(p.getBoundingClientRect().height / parseFloat(getComputedStyle(p).lineHeight))]; }")
         dlg = lambda: t.js("() => document.getElementById('dialogOverlay').classList.contains('hidden') ? null : [document.getElementById('dialogTitle').textContent, [...document.querySelectorAll('#dialogActions button')].map(b => b.textContent)]")
         dclick = lambda label: (t.js("(l) => [...document.querySelectorAll('#dialogActions button')].find(b => b.textContent === l).click()", label), time.sleep(0.6))
-        t.js("() => document.querySelector('#orderSteps .cs-step[data-s=\"3\"]').click()"); time.sleep(0.6)
+        t.js("() => document.getElementById('orderSave').click()"); time.sleep(0.6)
         ask1 = dlg(); dclick("Cancel"); stay = t.js("() => !document.getElementById('orderOverlay').classList.contains('hidden')")
-        t.js("() => document.querySelector('#orderSteps .cs-step[data-s=\"3\"]').click()"); time.sleep(0.6); dclick("Go on without photos")
+        t.js("() => document.getElementById('orderSave').click()"); time.sleep(0.6); dclick("Go on without photos")
         check(t, "... going on from step 1 without the photos asks first (Cancel stays; 'Take the photos' and 'Go on without photos' are there)",
               ask1 == ["Go on without the photos?", ["Cancel", "Go on without photos", "Take the photos"]] and stay, (ask1, stay))
         # (a comparação é com a etapa 2: na 3, o texto do alinhamento ocupa duas linhas e o alto da janela cresce)
@@ -4307,6 +4357,8 @@ def scenario_rig_update(t, name, photos):
         skip = [t.dialog_title(), t.js("() => [...document.querySelectorAll('#dialogActions button')].map(b => b.textContent)")]
         t.dialog_click("Cancel"); time.sleep(0.3)
         check(t, "... Skip alignment asks first, with Replace and Save as new profile… right there", skip == ["Skip the alignment?", ["Cancel", "Replace “Test Rig”", "Save as new profile…"]] and step() == 2, skip)
+        t.js("() => document.querySelector('#rigUpdSteps .cs-step[data-s=\"1\"]').click()"); time.sleep(0.5)
+        check(t, "... the steps at the top are only a sign: clicking 1 from 3 Alignment goes nowhere (the way is the buttons at the foot)", step() == 2 and t.js("() => document.getElementById('orderOverlay').classList.contains('hidden')"), step())
         gostep(2)
         back2 = alv()
         check(t, "... back on 2 Changes the alignment screen and the choice window are out of the way and the changes are back", not back2["shown"] and back2["body"] != "none" and not back2["dlg"], back2)
@@ -4467,7 +4519,7 @@ def scenario_rig_update(t, name, photos):
         time.sleep(1.2)
         t.redo(); time.sleep(0.9); t.redo(); time.sleep(1.0)
         check(t, "... ⌘⇧Z goes forward again, to the changes", step() == 0 and not orderVisible() and not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')"), step())
-        t.js("() => document.querySelector('#rigUpdSteps .cs-step[data-s=\"1\"]').click()"); time.sleep(0.8)
+        gostep(1); time.sleep(0.4)
         kept = t.js("() => [!document.getElementById('orderOverlay').classList.contains('hidden'), !document.getElementById('orderSave').disabled, document.querySelectorAll('#orderGallery .carousel .frame').length]")
         check(t, "... the play speed changed in the photos went back to 1.0x on the way through the other step", spd() == "1.0x", spd())
         check(t, "... 'Find the places by photo again…' goes straight to Reorder cameras, with the photos taken (one click, no new photos)", kept == [True, True, 60] and names() == n1, (kept, names()))
@@ -4913,7 +4965,7 @@ def scenario_resolution(t, name, photos):
                 t.page.click("#saveBtn")
                 t.wait(lambda: t.export_open(), 5)
                 time.sleep(0.6)
-            t.js("() => { const b = document.querySelector('#exportSteps .export-step'); if (!b.classList.contains('on')) b.click(); }")
+            t.js("() => { for (let i = 0; i < 4 && !document.querySelector('#exportSteps .export-step').classList.contains('on'); i += 1) document.getElementById('exportBack').click(); }")
             time.sleep(0.5)
             t.page.click('#exportList li.export-item[data-name="%s"] .folder-date' % s)
             time.sleep(1.2)

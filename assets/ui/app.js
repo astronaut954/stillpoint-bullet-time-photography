@@ -3477,8 +3477,8 @@
   // arrumação L1); o Manual não tem opções. As instruções ficam no "?" de cada caixa. O Fire é daqui: a tela Prepare
   // deixou de existir. Dentro do Update profile (etapa 3) a janela aparece por cima dele, com Skip alignment e Use
   // the photos of step 1.
-  const AL_MODE_KEY = "stillpoint.alignMode";
-  const alModeLoad = () => { try { return localStorage.getItem(AL_MODE_KEY) === "manual" ? "manual" : "auto"; } catch (e) { return "auto"; } };
+  // (Automatic vem sempre escolhido; a escolha não fica lembrada. Decisão do dono, 2026-12-18)
+  const alModeLoad = () => "auto";
   const AL_MODE_ICON = {
     auto: '<svg width="34" height="34" viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="17" cy="17" r="9"/><circle cx="17" cy="17" r="2.5"/><path d="M17 3v7M17 24v7M3 17h7M24 17h7"/></svg>',
     manual: '<svg width="34" height="34" viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="9" y="11" width="16" height="12"/><path d="M17 3v5M14.5 5.5L17 3l2.5 2.5M17 31v-5M14.5 28.5L17 31l2.5-2.5M3 17h4M5.5 14.5L3 17l2.5 2.5M31 17h-4M28.5 14.5L31 17l-2.5 2.5"/></svg>',
@@ -3490,7 +3490,6 @@
   function alSetMode(m) {
     if (al.mode === m || al.firing || al.measuring) return;
     al.mode = m;
-    try { localStorage.setItem(AL_MODE_KEY, m); } catch (e) {}
     alChooseRender();
   }
   function alChooseHide() { const o = $("alModeOverlay"); if (!o.classList.contains("hidden")) { o.classList.add("hidden"); o.innerHTML = ""; } }
@@ -3507,6 +3506,23 @@
     const dlg = el("div", "dialog mode-dialog al-mode-dialog");
     dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-label", "Align cameras");
     dlg.appendChild(el("h3", "", "Align cameras"));
+    // Tirando as fotos (ou medindo-as, no manual): só o andamento, sem as caixas por trás (pedido do dono, 2026-12-18)
+    if (wait) {
+      const box = el("div", "al-mode-wait");
+      dlg.appendChild(box);
+      const foot = el("div", "dialog-actions al-mode-actions");
+      if (al.firing) { const b = el("button", "btn btn-secondary", "Cancel"); b.type = "button"; b.addEventListener("click", alCancelFire); foot.appendChild(b); }
+      dlg.appendChild(foot);
+      o.appendChild(dlg);
+      if (al.firing) alWait(box);
+      else {
+        const w = el("div", "al-wait"); w.id = "alModeMeasure";
+        w.innerHTML = '<span class="big">Preparing the photos</span><div class="al-wait-bar"><i></i></div><span class="al-wait-line"></span>';
+        box.style.position = "relative"; box.appendChild(w);
+        alMeasureShow();
+      }
+      return;
+    }
     const choices = el("div", "mode-choices al-mode-choices"); choices.setAttribute("role", "radiogroup");
     const card = (mode, title, text, em) => {
       const on = al.mode === mode, c = el("div", "mode-card al-mode-card" + (on ? " on" : ""));
@@ -3550,10 +3566,9 @@
     const foot = el("div", "dialog-actions al-mode-actions");
     const btn = (label, kind, fn, opts) => { const b = el("button", "btn " + kind, label); b.type = "button"; if (opts && opts.disabled) b.disabled = true; if (opts && opts.title) b.title = opts.title; b.addEventListener("click", fn); foot.appendChild(b); return b; };
     const n = alConnected().length;
-    if (wait) {
-      foot.appendChild(el("span", "ts-note al-mode-note", al.measuring ? "Measuring the photos…" : ""));
-      if (al.firing) btn("Cancel", "btn-secondary", alCancelFire);
-    } else {
+    // De volta a esta janela com fotos já tiradas: Fire again tira outras, Continue segue com as que existem
+    const had = al.photos.some((p) => p.file);
+    {
       const offN = alOffList().length;
       const note = el("span", "ts-note al-mode-note" + (n ? "" : " warn"), n ? plural(n, "camera", "cameras") + (offN ? " · " + offN + " not connected" : "") : "No camera connected");
       if (inUpd) {
@@ -3561,16 +3576,39 @@
         foot.appendChild(note);
         const has = !!rigUpdAlignPhotos();
         btn("Skip alignment", "btn-secondary", rigUpdAlignSkip, { title: "Save the profile without aligning now. The cameras without alignment stay without it." });
-        btn("Use the photos of step 1", "btn-secondary", rigUpdAlignUse, { disabled: !has || busy, title: has ? "The photos taken in 1 Camera positions, with no new shot" : "There are no photos from 1 Camera positions" });
+        if (!had) btn("Use the photos of step 1", "btn-secondary", rigUpdAlignUse, { disabled: !has || busy, title: has ? "The photos taken in 1 Camera positions, with no new shot" : "There are no photos from 1 Camera positions" });
       } else {
         foot.appendChild(note);
         btn("Cancel", "btn-secondary", alChooseCancel);
       }
-      btn("Fire", "btn-primary", alFire, { disabled: !n || busy });
+      if (had) {
+        btn("Fire again", "btn-secondary", alFire, { disabled: !n || busy, title: "Takes a new photo with each camera" });
+        btn("Continue", "btn-primary", alContinue, { title: "Goes on with the photos already taken" });
+      } else btn("Fire", "btn-primary", alFire, { disabled: !n || busy });
     }
     dlg.appendChild(foot);
     o.appendChild(dlg);
-    if (al.firing) alWait(choices);
+  }
+  function alMeasureShow() {
+    const w = $("alModeMeasure"); if (!w || !al.measure) return;
+    const m = al.measure;
+    w.querySelector(".al-wait-bar i").style.width = (m.total ? Math.round(100 * m.done / m.total) : 0) + "%";
+    w.querySelector(".al-wait-line").textContent = m.done + " of " + m.total + " photos";
+  }
+  // Continue: segue com as fotos que já existem, pelo caminho escolhido agora. Trocar de caminho recomeça os valores
+  // (as marcas não valem no manual; os ajustes à mão do manual não valem no automático).
+  function alContinue() {
+    if (!al.photos.some((p) => p.file) || al.firing || al.measuring) return;
+    if (al.mode === "manual") {
+      if (al.doneMode === "manual" && Object.keys(al.solved).length) { al.step = 3; alRender(); return; }
+      alEditOff(); al.edit = null;
+      alManualStart();
+      return;
+    }
+    if (al.doneMode === "manual") { alEditOff(); al.edit = null; al.solved = {}; }
+    al.doneMode = "auto";
+    al.step = 2;
+    if (al.ref && !Object.keys(al.solved).length) alFindAll([]); else alRender();
   }
 
   // O começo de um alinhamento: tudo zerado, no 1 Prepare (o Align cameras e a etapa 3 do Update profile)
@@ -3728,7 +3766,11 @@
     if (al.step === 1) {
       // A janela de escolha; a do alinhamento fica fechada (no Update profile, vazia por trás)
       main.className = "ts-main"; main.innerHTML = "";
-      if (al.host === "upd") { $("rigUpdFoot").innerHTML = ""; $("rigUpdSub").textContent = "Line the cameras up each time you set up the rig."; }
+      if (al.host === "upd") {
+        $("rigUpdFoot").innerHTML = ""; $("rigUpdSub").textContent = "Line the cameras up each time you set up the rig.";
+        // (de volta à janela de escolha, a etapa do alto volta a dizer só "3 Alignment"; antes ficava a tela de onde se veio)
+        const b = $("rigUpdSteps").querySelector('.cs-step[data-s="3"]'); if (b && b.dataset.sub) { stepPaint(b, 3, "Alignment", true, false); delete b.dataset.sub; }
+      }
       else alWindow(false);
       alChooseRender();
       return;
@@ -3767,12 +3809,17 @@
     if (!p || busy || al.busy || al.firing || al.firingOne || csTest.capturing || typeof window.takeOrderPhotoOf !== "function") return;
     if (!alConnected().some((c) => c.name === camera)) { toast("Camera " + alNum(p) + " is not connected.", 0, { warn: true }); return; }
     al.firingOne = camera;
-    gaPush();
-    window.takeOrderPhotoOf(String(intValue(ui.downloadWait, 1, 10)), camera, al.session);
+    // Com o Live aim ligado nesta câmera: a imagem ao vivo sai antes da foto e volta depois dela (2026-12-18)
+    const live = ga.open && ga.want && ga.cam === camera && typeof window.aimLive === "function";
+    al.oneLive = live;
+    if (live) { ga.liveOn = false; ga.starting = false; }
+    gaPush(); alRenderSoon();
+    Promise.resolve(live ? window.aimLive("") : null).catch(() => {}).then(() => window.takeOrderPhotoOf(String(intValue(ui.downloadWait, 1, 10)), camera, al.session));
   }
   function alGotOne(e) {
     const camera = al.firingOne;
     al.firingOne = "";
+    if (al.oneLive) { al.oneLive = false; if (ga.open) gaLiveSet(); }
     if (!al.open || !camera || e.camera !== camera) { gaPush(); return; }
     const session = (e.sessions || []).find((x) => x.name === al.session), p = alPhotoOf(camera);
     const photos = session ? session.photos.filter((q) => q.camera === camera) : [];
@@ -3848,7 +3895,9 @@
         probe.src = url;
       });
     });
-    if (al.mode === "manual") { alManualStart(); return; }
+    al.ratioWarned = false;
+    if (al.mode === "manual") { alEditOff(); al.edit = null; alManualStart(); return; }
+    al.doneMode = "auto";
     if (al.ref) alFindAll([]);
     else alRender();
     // Câmeras de verdade: o disparo desliga a imagem ao vivo (o processo da câmera faz isso antes de cada foto);
@@ -3859,13 +3908,14 @@
   // de ajuste, todas sem correção; a pessoa alinha cada uma à mão.
   function alManualStart() {
     const session = al.session, list = al.photos.filter((p) => p.file && p.previewable);
-    al.step = 1; al.measuring = true;
+    al.step = 1; al.measuring = true; al.measure = { done: 0, total: list.length };
     alRender();
-    Promise.all(list.map((p) => Promise.resolve(typeof window.orderPhotoSize === "function" ? window.orderPhotoSize(session, p.file) : null)
-      .then((r) => { const d = al.data[p.camera]; if (d && r && r.width > 0) { d.w = r.width; d.h = r.height; } }).catch(() => {}))).then(() => {
+    Promise.all(list.map((p) => Promise.resolve(al.data[p.camera] && al.data[p.camera].w ? null : typeof window.orderPhotoSize === "function" ? window.orderPhotoSize(session, p.file) : null)
+      .then((r) => { const d = al.data[p.camera]; if (d && r && r.width > 0) { d.w = r.width; d.h = r.height; } }).catch(() => {})
+      .then(() => { if (al.measure) { al.measure.done += 1; alMeasureShow(); } }))).then(() => {
       if (!al.open || al.session !== session || !al.measuring) return;
       al.measuring = false;
-      al.solved = {};
+      al.solved = {}; al.doneMode = "manual"; al.ratioWarned = false;
       al.photos.forEach((p) => { const d = al.data[p.camera]; if (d && d.w) { d.tried = true; al.solved[p.camera] = { dx: 0, dy: 0, rot: 0, scale: 1 }; } });
       if (!Object.keys(al.solved).length) { alRender(); toast("The photos could not be read. Fire again."); return; }
       al.step = 3; exp.alignSoloOn = false; alignScreen.panelScroll = 0;
@@ -4738,7 +4788,7 @@
       const d = al.data[sel.camera] || {};
       // O nome da câmera e o Guided aim na mesma linha; embaixo, a largura toda da foto para os instrumentos
       // (o botão ficava solto ao lado do texto: retorno do dono, 2026-11-24)
-      let html = '<div><div class="ma-head"><h4>Camera ' + alNum(sel) + " · " + alEsc(sel.camera) + '</h4><button type="button" class="btn btn-small btn-secondary" id="csAlignGuided"' + (!al.busy && !al.check ? "" : " disabled") + ">Guided aim</button></div>", sideHtml = "";
+      let html = '<div><div class="ma-head"><h4>Camera ' + alNum(sel) + " · " + alEsc(sel.camera) + '</h4><button type="button" class="btn btn-small btn-secondary" id="csAlignFireOne" title="Takes a new photo with this camera only"' + (!al.busy && !al.check && !al.firingOne && alConnected().some((c) => c.name === sel.camera) ? "" : " disabled") + ">" + (al.firingOne === sel.camera ? "Taking the photo…" : "Fire this camera") + '</button><button type="button" class="btn btn-small btn-secondary" id="csAlignGuided"' + (!al.busy && !al.check ? "" : " disabled") + ">Guided aim</button></div>", sideHtml = "";
       if (al.busy) html += "";  // (a tela de espera cobre o passo: alWait)
       else if (al.check === sel.camera) {
         const others = al.photos.filter((q) => q.file && q.camera !== sel.camera).length;
@@ -4769,6 +4819,7 @@
       // (Guided aim: uma câmera por vez, numa janela própria, com a imagem ao vivo; o botão está no cabeçalho acima)
       under.innerHTML = html;
       under.querySelector("#csAlignGuided").addEventListener("click", gaOpen);
+      under.querySelector("#csAlignFireOne").addEventListener("click", () => alFireOne(sel.camera));
       const again = under.querySelector("#csAlignCheckAgain");
       if (again) {
         again.addEventListener("click", alMarksAgain);
@@ -4932,7 +4983,8 @@
   function alEditFootNote(ed) {
     const n = $("csAlignNote"); if (!n || n.classList.contains("warn")) return;
     const k = alEditHand(ed);
-    n.textContent = (al.mode === "manual" ? "Manual · " : "Values from the stick · ") + k + (k === 1 ? " photo" : " photos") + " adjusted by hand";
+    // (o texto "Values from the stick · n photos adjusted by hand" saiu a pedido do dono, 2026-12-18; a conta fica só no elemento)
+    n.textContent = ""; n.dataset.hand = String(k);
     n.classList.add("rig-note");
   }
   // Tocar a sequência, na própria tela (pedido do dono, 2026-11-25): o editor monta uma camada por foto e entrega
@@ -5110,7 +5162,26 @@
       [!gone.length ? "Save alignment" : gone.length === 1 ? "Save without it" : "Save without them", "btn-primary", alSave,
         { disabled: !alLive().some((p) => al.solved[p.camera]), title: ed.ratioOpen ? "The cameras shot in different shapes. Choose an aspect ratio in New sessions first." : "" }]]);
     alFootWarn();
+    alRatioWarn(ed);
     if (ed.ready) alEditFootNote(ed);
+  }
+  // A coluna rola até a Aspect ratio e a borda dela pisca duas vezes
+  function alRatioReveal() {
+    const row = document.querySelector("#alignNewSessions .al-ratio-row") || $("alignNewSessions");
+    if (!row) return;
+    // (a coluna desce até o fim, para a linha aparecer inteira com a folga de baixo; pedido do dono, 2026-12-09)
+    const sc = (() => { for (let p = row.parentElement; p; p = p.parentElement) { const o = getComputedStyle(p).overflowY; if ((o === "auto" || o === "scroll") && p.scrollHeight > p.clientHeight) return p; } return null; })();
+    if (sc) sc.scrollTo({ top: sc.scrollHeight, behavior: "smooth" }); else row.scrollIntoView({ block: "end", behavior: "smooth" });
+    row.classList.remove("al-ratio-flash"); void row.offsetWidth; row.classList.add("al-ratio-flash");
+    setTimeout(() => row.classList.remove("al-ratio-flash"), 1600);
+  }
+  // Câmeras de formatos diferentes e nenhuma proporção escolhida: os ajustes à mão só valem depois dela. Ao entrar na
+  // tela de ajuste o app avisa uma vez e mostra onde escolher (pedido do dono, 2026-12-18; no manual isso aparece logo)
+  function alRatioWarn(ed) {
+    if (!ed || !ed.ratioOpen || al.ratioWarned) return;
+    al.ratioWarned = true;
+    toast("Mixed ratios: the cameras shot in different shapes. Choose an aspect ratio in New sessions before adjusting the photos.", TOAST_MS * 2, { warn: true });
+    setTimeout(() => { if (al.open && al.step === 3 && al.edit === ed && ed.ratioOpen) alRatioReveal(); }, 500);
   }
   // O que o Save grava (null se ainda falta algo: sem câmera resolvida, ou sem proporção escolhida, com o aviso)
   function alSavePrep() {
@@ -5137,14 +5208,7 @@
     // (pedido do dono, 2026-12-09; antes o botão ficava desligado)
     if (ed && ed.ratioOpen) {
       toast("Choose an aspect ratio for the new sessions before saving.", TOAST_MS, { warn: true });
-      const row = document.querySelector("#alignNewSessions .al-ratio-row") || $("alignNewSessions");
-      if (row) {
-        // (a coluna desce até o fim, para a linha aparecer inteira com a folga de baixo; pedido do dono, 2026-12-09)
-        const sc = (() => { for (let p = row.parentElement; p; p = p.parentElement) { const o = getComputedStyle(p).overflowY; if ((o === "auto" || o === "scroll") && p.scrollHeight > p.clientHeight) return p; } return null; })();
-        if (sc) sc.scrollTo({ top: sc.scrollHeight, behavior: "smooth" }); else row.scrollIntoView({ block: "end", behavior: "smooth" });
-        row.classList.remove("al-ratio-flash"); void row.offsetWidth; row.classList.add("al-ratio-flash");
-        setTimeout(() => row.classList.remove("al-ratio-flash"), 1600);
-      }
+      alRatioReveal();
       return null;
     }
     const ratio = ed ? ed.st.crop.ratio : "asshot", orient = ed ? ed.st.crop.orient || "" : "";
@@ -6016,10 +6080,11 @@
       b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", n === exp.step ? "true" : "false");
       // Caminho B (decisão do dono, 2026-11-04): os passos de trás voltam com um clique; os da frente são só
       // indicação (avança-se pelo botão verde do rodapé, que confere o passo aberto)
+      // (2026-12-18, regra do dono para todas as janelas com etapas: nenhuma etapa do alto leva a outra tela; volta-se
+      // pelo ← Back e avança-se pelo botão verde do rodapé)
       const ahead = n > exp.step;
       b.disabled = ahead;
-      if (ahead) { b.classList.add("ahead"); b.title = name + " · continue with the green button below"; }
-      b.addEventListener("click", () => { if (n < exp.step) goExportStep(n); });
+      if (ahead) b.classList.add("ahead");
       box.appendChild(b);
     });
   }
@@ -7932,8 +7997,8 @@
       stage.classList.toggle("clean", alignPrefs.edges === false);
       guideBtns.cross.classList.toggle("on", alignPrefs.cross !== false);
       guideBtns.edges.classList.toggle("on", alignPrefs.edges !== false);
-      guideBtns.cross.title = "Center cross: " + (alignPrefs.cross !== false ? "on" : "off");
-      guideBtns.edges.title = "Handles and what is outside the canvas: " + (alignPrefs.edges !== false ? "on" : "off");
+      guideBtns.cross.title = "Center cross: " + (alignPrefs.cross !== false ? "on" : "off") + " (W)";
+      guideBtns.edges.title = "Handles and what is outside the canvas: " + (alignPrefs.edges !== false ? "on" : "off") + " (E)";
       if (!first && exp.alignLayout) exp.alignLayout();
     };
     TOOL_GROUPS.forEach((g, gi) => {
@@ -8010,6 +8075,9 @@
     paintTools(true);
     exp.alignToolKey = (letter) => {
       if (letter === "q" && exp.alignSolo && !playing) { exp.alignSolo(); return true; }  // (Only current: a tecla inverte; segurada, soltar volta ao que estava)
+      // Center cross (W), alças e o que fica fora do canvas (E), edição global (G): pedido do dono, 2026-12-18
+      if (letter === "w" || letter === "e") { const key = letter === "w" ? "cross" : "edges"; alignPrefs[key] = alignPrefs[key] === false; saveAlignPrefs(); paintTools(); return true; }
+      if (letter === "g") { if (!allBtn.disabled) allBtn.click(); return true; }
       const t = TOOLS.find((x) => x[3] === letter); if (!t) return false; pickTool(t[0]); return true;
     };
     // Fileira de miniaturas, com um ponto da cor da referência
@@ -8973,7 +9041,7 @@
     const paintAll = (first) => {
       const on = !!exp.alignAll;
       allBtn.classList.toggle("on", on); allBtn.setAttribute("aria-pressed", on ? "true" : "false");
-      allBtn.title = on ? "Editing all photos: every change made here goes to all of them. Click to go back to one photo at a time." : "Edit all photos: every change made to a photo goes to all of them";
+      allBtn.title = on ? "Editing all photos: every change made here goes to all of them. Click to go back to one photo at a time. (G)" : "Edit all photos: every change made to a photo goes to all of them (G)";
       allBtn.setAttribute("aria-label", allBtn.title);
       self.classList.toggle("all-on", on); strip.classList.toggle("all-on", on); stage.classList.toggle("all-on", on);
       self.querySelector("h3").firstChild.textContent = on ? "All photos" : "This photo";
@@ -12284,7 +12352,7 @@
       stepPaint(b, n, label, n === on, false);
       if (n === on) b.setAttribute("aria-current", "step");
       if (n === 1) { b.title = ""; b.dataset.itip = (n === on ? "" : "Camera positions. ") + "One photo with every camera, for you to drag each one to where it stands in the rig. It is the only way to see a camera that changed place; without it, the new cameras stay at the end of the order."; }
-      b.addEventListener("click", () => { if (n !== on) rigUpdStepGo(n); });
+      // (as etapas do alto são só indicação: anda-se pelos botões do rodapé; regra do dono para todas as janelas, 2026-12-18)
       box.appendChild(b);
     });
   }

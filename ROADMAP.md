@@ -77,7 +77,9 @@ Manter esta lista em dia sempre que algo entrar, sair ou for publicado.
   para a tela de ajuste, sem correção. Vale no Align cameras e na etapa `3 Alignment` do Update profile.
 - **Manual: referência fixa de tamanho** (dono, 2026-12-18; prototipar mais adiante): hoje a tela de ajuste tem a
   cruz no centro (posição e inclinação) e as fotos vizinhas; falta um alvo fixo para o tamanho, por exemplo duas
-  linhas horizontais que a pessoa posiciona uma vez (cabeça e pés). Protótipo antes.
+  linhas horizontais que a pessoa posiciona uma vez (cabeça e pés). Protótipo antes. Essas guias precisam de um
+  atalho de teclado para ligar e desligar, como os da cruz (`W`), das alças (`E`) e da edição de todas (`G`)
+  (dono, 2026-12-18).
 - **Alinhar sem as marcas impressas, por uma pessoa ou objetos da cena** (reforço do dono, 2026-12-17): já previsto
   como "parte 7, From this scene" (ver adiante, levantamento de 2026-11-28). Vale para as duas telas de alinhamento:
   o Align cameras e a etapa 3 (`3 Alignment`) do Update profile. Protótipo antes.
