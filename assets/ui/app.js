@@ -3682,6 +3682,13 @@
       if (has) { stepPaint(s, k + 1, list[k], k === cur, false); s.classList.toggle("on", k === cur); }
     });
   }
+  // ← Back da primeira tela do alinhamento: no Align cameras volta à janela de escolha; dentro do Update profile volta
+  // ao 2 Changes (dono, 2026-12-18), e o "Alignment →" de lá abre a janela de escolha com Fire again e Continue
+  function alBackOut() {
+    al.step = 1;
+    if (al.host === "upd") { alChooseHide(); rigUpdStepGo(2); return; }
+    alRender();
+  }
   function alFoot(note, buttons) {
     // Dentro do Update profile (etapa 3), os botões vão para o rodapé daquela janela, com os nomes de lá
     const inUpd = al.host === "upd", f = inUpd ? $("rigUpdFoot") : $("csAlignFoot");
@@ -3767,6 +3774,9 @@
       // A janela de escolha; a do alinhamento fica fechada (no Update profile, vazia por trás)
       main.className = "ts-main"; main.innerHTML = "";
       if (al.host === "upd") {
+        // (algo para ver atrás da janela de escolha, em vez da janela vazia; pedido do dono, 2026-12-18)
+        main.className = "ts-main al-behind";
+        main.innerHTML = '<div class="al-behind-box"><b>3 Alignment</b><span>The cameras of this profile are lined up here, so the photos of every new session come out in the same place.</span><span class="dim">Choose Automatic or Manual in the window to go on.</span></div>';
         $("rigUpdFoot").innerHTML = ""; $("rigUpdSub").textContent = "Line the cameras up each time you set up the rig.";
         // (de volta à janela de escolha, a etapa do alto volta a dizer só "3 Alignment"; antes ficava a tela de onde se veio)
         const b = $("rigUpdSteps").querySelector('.cs-step[data-s="3"]'); if (b && b.dataset.sub) { stepPaint(b, 3, "Alignment", true, false); delete b.dataset.sub; }
@@ -4353,6 +4363,7 @@
     else if (a.type === "prev") gaStep(-1);
     else if (a.type === "nextchange") { const next = gaCandidate(); if (next) gaGo(next); }
     else if (a.type === "go") { if (a.camera !== ga.cam && alPhotoOf(a.camera)) gaGo(a.camera); }
+    else if (a.type === "fireall") { if (al.step === 2 && !al.busy && !busy && !csTest.capturing && !al.firingOne && alConnected().length) alFire(); }
     else if (a.type === "fire") alFireOne(ga.cam);  // Fire again pela janela: só a câmera que está na tela
     else if (a.type === "live") { ga.want = !ga.want; ga.lost = false; ga.okSince = 0; gaLiveSet(); gaPush(); }
   };
@@ -4845,7 +4856,7 @@
     const moved = livePhotos.some((p) => alMoved(p.camera));
     const goneN = alGoneAll().length;
     alFoot((marked ? need + " of " + livePhotos.length + " cameras need a change" : "") + (goneN ? (marked ? " · " : "") + goneN + " not connected" : ""),
-      [["← Back", "btn-secondary", () => { al.step = 1; alRender(); }],
+      [["← Back", "btn-secondary", alBackOut],
        ["Cancel", "btn-secondary", alCancel],
        ["Fire again", "btn-secondary", alFire, { disabled: al.busy || busy || csTest.capturing || !alConnected().length }],
        ["Review alignment", "btn-primary", () => { al.step = 3; exp.alignSoloOn = false; alignScreen.panelScroll = 0; alRender(); }, { disabled: !allMarked || al.busy || moved, title: !allMarked ? "Every photo needs its three marks first" : moved ? "The cameras moved since these photos. Fire again first." : "" }]]);
@@ -5158,7 +5169,7 @@
         gone.map((g) => "Camera " + alNum(g)).join(", ") + ".</b> If you save now " + (one ? "it gets" : "they get") + " no alignment, and the one " + (one ? "it" : "they") + " had is erased: " + (one ? "its" : "their") +
         " photos go into the next sessions without correction until you align again. To include " + (one ? "it" : "them") + ", plug " + (one ? "it" : "them") + " back, go back and fire again.</div>");
     }
-    alFoot("", [["← Back", "btn-secondary", () => { al.step = al.mode === "manual" ? 1 : 2; alRender(); }], ["Cancel", "btn-secondary", alCancel],
+    alFoot("", [["← Back", "btn-secondary", () => { if (al.mode === "manual") alBackOut(); else { al.step = 2; alRender(); } }], ["Cancel", "btn-secondary", alCancel],
       [!gone.length ? "Save alignment" : gone.length === 1 ? "Save without it" : "Save without them", "btn-primary", alSave,
         { disabled: !alLive().some((p) => al.solved[p.camera]), title: ed.ratioOpen ? "The cameras shot in different shapes. Choose an aspect ratio in New sessions first." : "" }]]);
     alFootWarn();
@@ -12064,7 +12075,7 @@
     if (rupd.plan.profileSettings) {
       add({ id: "set", sign: "~", color: A, list: rows.filter((r) => conn(r) && !fresh(r) && r.hasSettings && r.diff), text: (n) => (n === 1 ? "camera takes the settings it has now" : "cameras take the settings they have now"),
         on: (r) => !ch(r).settings, set: (r, v) => { ch(r).settings = !v; }, diff: true,
-        offNote: "Not accepted: the profile keeps its own settings and, on saving, puts them back on the camera." });
+        offNote: "Turned off: the profile keeps its own settings and, on saving, puts them back on the camera." });
       add({ id: "copy", sign: "⧉", color: A, list: news.filter((r) => r.copyFrom && ch(r).in), text: (n) => (n === 1 ? "new camera copies the settings of a camera of the same model in the rig" : "new cameras copy the settings of a camera of the same model in the rig"),
         on: (r) => ch(r).settings, set: (r, v) => { ch(r).settings = v; }, what: (r) => (ch(r).settings ? "Copies the settings of " + r.copyFrom + "." : "Saves the settings it has now.") });
     }
@@ -12263,7 +12274,8 @@
       if (c.cards) { state.textContent = "In 3 Alignment"; state.classList.add("mix"); }
       else if (!c.fixed) {
         const mixed = onN > 0 && onN < n;
-        state.textContent = mixed ? onN + " accepted · " + (n - onN) + " not" : onN ? "Accepted" : "Not accepted";
+        // (o rótulo não muda com o switch: desligado, só o switch apaga; pedido do dono, 2026-12-18)
+        state.textContent = mixed ? onN + " accepted · " + (n - onN) + " not" : "Accept";
         state.classList.add(mixed ? "mix" : onN ? "on" : "off");
         left.push(sw(onN > 0, () => change(c.id, () => { const v = !(onN === n); c.list.forEach((r) => c.set(r, mixed ? true : v)); }), c.text(n)));
       } else { state.textContent = "Nothing to do"; state.classList.add("on"); }
@@ -12307,7 +12319,7 @@
           const selOn = chosen.filter(c.on).length, act = el("div", "zw-selbar"), all = selOn === chosen.length;
           const name = sel.label ? sel.label.replace(/ · \d+$/, "") : chosen.length === 1 ? "Camera " + numOf(chosen[0]) + " · " + chosen[0].name : "Cameras " + numOf(slots[sel.a]) + "–" + numOf(slots[sel.b]);
           act.appendChild(el("span", "nm", name + (chosen.length === 1 && !sel.label ? "" : " · " + plural(chosen.length, "camera", "cameras") + " of this change")));
-          act.appendChild(el("span", "ct", chosen.length === 1 ? (all ? "Accepted" : "Not accepted") : all ? "All accepted" : selOn + " accepted · " + (chosen.length - selOn) + " not"));
+          act.appendChild(el("span", "ct", chosen.length === 1 ? "Accept" : all ? "All accepted" : selOn + " accepted · " + (chosen.length - selOn) + " not"));
           act.appendChild(sw(all, () => change(c.id + " selection", () => chosen.forEach((r) => c.set(r, !all))), "Accept these cameras"));
           const x = el("button", "zw-x", "Clear selection"); x.type = "button"; x.addEventListener("click", (e) => { e.stopPropagation(); rupd.sel = null; rigUpdRender(); }); act.appendChild(x);
           main.appendChild(act);
@@ -12318,7 +12330,7 @@
           const line = el("div", "zw-cam"), t = el("span", "t"), on = c.on(r);
           if (c.diff) rigUpdDiffOf(r).forEach((d, i) => { if (i) t.appendChild(document.createTextNode("  ·  ")); t.append(el("em", "", d.name + " "), el("s", "", d.before), document.createTextNode(" → "), el("b", "", d.after)); });
           else t.textContent = c.what(r);
-          line.append(el("span", "nm", numOf(r) + " · " + r.name), t, el("span", "stt" + (on ? " on" : ""), on ? "Accepted" : "Not accepted"), sw(on, () => change(c.id + " camera", () => { c.set(r, !c.on(r)); }), r.name));
+          line.append(el("span", "nm", numOf(r) + " · " + r.name), t, el("span", "stt" + (on ? " on" : ""), "Accept"), sw(on, () => change(c.id + " camera", () => { c.set(r, !c.on(r)); }), r.name));
           camsBox.appendChild(line);
         });
         main.appendChild(camsBox);
@@ -12419,10 +12431,10 @@
     const back = by(/Back/);
     if (al.step === 2) {
       const rev = by(/^Review/);
-      return { left: [cancel, ["← Back", back[1], back[2]]], right: [skip, by(/^Fire again/), ["Review →", rev[1], rev[2], rev[3]]] };
+      return { left: [cancel, ["← Changes", back[1], back[2]]], right: [skip, by(/^Fire again/), ["Review →", rev[1], rev[2], rev[3]]] };
     }
     const save = by(/^Save/), off = !!(save[3] && save[3].disabled);
-    return { left: [cancel, [al.mode === "manual" ? "← Back" : "← Mark and aim", back[1], back[2]]],
+    return { left: [cancel, [al.mode === "manual" ? "← Changes" : "← Mark and aim", back[1], back[2]]],
       right: [["Replace “" + rupd.from + "”", "btn-secondary", () => rigUpdAlignFinish("overwrite"), { disabled: off }], ["Save as new profile…", "btn-primary", () => rigUpdAlignFinish("new"), { disabled: off }]] };
   }
   // Review › Replace / Save as new profile…: o alinhamento fica pronto para ser gravado junto com o perfil

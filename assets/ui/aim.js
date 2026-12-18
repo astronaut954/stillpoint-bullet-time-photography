@@ -119,7 +119,7 @@
     b.title = can ? "" : "This camera has no live image. Change it and use Fire this camera.";
     // Sem a imagem ao vivo (desligada, ou a câmera não tem): Fire again tira uma foto nova só com esta câmera e as
     // instruções se atualizam (pedido do dono, 2026-11-24)
-    { const f = $("gaFire"); f.classList.remove("hidden"); f.disabled = !!st.firing; f.textContent = st.firing ? "Taking the photo…" : "Fire this camera"; f.title = "Takes a new photo with this camera only and updates what to change"; }
+    { const f = $("gaFire"); f.classList.remove("hidden"); f.disabled = !!st.firing; f.textContent = st.firing ? "Taking the photo…" : "Fire this camera"; const fa = $("gaFireAll"); fa.disabled = !!st.firing; f.title = "Takes a new photo with this camera only and updates what to change"; }
     $("gaPrev").disabled = st.total < 2;
     $("gaNext").disabled = st.total < 2;
     // A imagem: o quadro ao vivo desta câmera ou a última foto
@@ -275,6 +275,7 @@
   // ----- Botões -----
   $("gaLive").addEventListener("click", () => send("live"));
   $("gaFire").addEventListener("click", () => send("fire"));
+  $("gaFireAll").addEventListener("click", () => send("fireall"));
   $("gaPrev").addEventListener("click", () => send("prev"));
   $("gaNext").addEventListener("click", () => send("next"));
   $("gaTabsPrev").addEventListener("click", () => slideTabs(-1));

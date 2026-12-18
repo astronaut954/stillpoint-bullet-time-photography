@@ -2901,7 +2901,7 @@ def scenario_guided_aim(t, name, photos):
               len(tabs()) == 4 and tabs()[names.index(first)] == num(first) + " · CHANGE*" and sum(x.endswith("*") for x in tabs()) == 1
               and A("() => { const b = document.querySelector('#gaProg button.here'); return b.classList.contains('needs') && getComputedStyle(b).borderRadius === '0px'; }"), tabs())
         check(t, "guided aim: Live aim on, Previous camera, Next camera and the note about one camera at a time",
-              A("() => [...document.querySelectorAll('.ga-side button:not(.hidden)')].map(b => b.textContent).join('|')") == "● Live aim on|Fire this camera"
+              A("() => [...document.querySelectorAll('.ga-side button:not(.hidden)')].map(b => b.textContent).join('|')") == "● Live aim on|Fire this camera|Fire all cameras"
               and A("() => [...document.querySelectorAll('#gaUnder button')].map(b => b.textContent).join('|')") == "← Previous camera|Next camera →"
               and A("() => { const u = document.getElementById('gaUnder').getBoundingClientRect(), p = document.getElementById('gaPhoto').getBoundingClientRect(); return u.top >= p.bottom && Math.abs(u.width - p.width) < 2; }")
               and "one camera at a time" in A("() => document.querySelector('.ga-note').textContent"))
@@ -2931,6 +2931,7 @@ def scenario_guided_aim(t, name, photos):
         ok = t.wait(lambda: A("() => document.getElementById('gaLive').textContent === 'Live aim off' && document.getElementById('gaLiveTag').classList.contains('hidden') && /^Camera \\d of 4$/.test(document.getElementById('gaInfo').textContent)"), 5)
         fire = A("() => { const f = document.getElementById('gaFire'); return [f.classList.contains('hidden'), f.textContent, f.disabled]; }")
         check(t, "guided aim: 'Fire this camera' is in the window (with Live aim on or off)", fire == [False, "Fire this camera", False], fire)
+        check(t, "guided aim: 'Fire all cameras' is in the window too, next to it", A("() => { const f = document.getElementById('gaFireAll'); return [f.textContent, f.disabled, f.offsetParent !== null]; }") == ["Fire all cameras", False, True])
         check(t, "guided aim: clicking 'Live aim on' turns it off (no LIVE tag, the last photo)", ok, A("() => [document.getElementById('gaLive').textContent, document.getElementById('gaInfo').textContent]"))
         cur = A("() => document.getElementById('gaName').textContent")
         time.sleep(2.0)
@@ -4212,7 +4213,7 @@ def scenario_rig_update(t, name, photos):
         check(t, "... from step 1 without photos, a click on a step of the header goes there without touching the order, and Cancel (in the choice window) / '← Camera positions' come back: the line still has every camera",
               via3 == [2, ["27 cameras", "60 cameras"]] and back1k == [{"in": 25, "new": 35, "gone": 2}, True], (via3, back1k))
         t.js("() => document.getElementById('orderSave').click()"); time.sleep(0.6); dclick("Go on without photos")
-        chg = lambda: t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-change')].map(c => [c.dataset.c, c.querySelector('.n').textContent, c.querySelector('.st').textContent])")
+        chg = lambda: t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-change')].map(c => [c.dataset.c, c.querySelector('.n').textContent, ((s) => s.textContent !== 'Accept' ? s.textContent : s.classList.contains('on') ? 'Accepted' : 'Not accepted')(c.querySelector('.st'))])")
         st = lambda c: next((x[2] for x in chg() if x[0] == c), None)
         swc = lambda c: (t.js("(c) => document.querySelector('#rigUpdBody .zw-change[data-c=' + c + '] .zw-l .zw-sw').click()", c), time.sleep(0.3))
         openc = lambda c: (t.js("(c) => document.querySelector('#rigUpdBody .zw-change[data-c=' + c + '] .zw-l .tx').click()", c), time.sleep(0.3))
@@ -4544,7 +4545,16 @@ def scenario_rig_update(t, name, photos):
         t.wait(lambda: t.js("() => { const p = document.querySelector('#csAlignMain .ma-row .al-zoom'); return !!p && p.style.backgroundImage.length > 10; }"), 30); time.sleep(2)
         m2 = [alv(), [b[0] for b in foot()], foot()[-1][1]]
         check(t, "... Use the photos of step 1 goes to Mark and aim with the photos already taken (no new shot); the step button says '3 Alignment › Mark and aim' with two dashes; ← Back, Skip alignment, Fire again and Review → (off until the marks are found)",
-              use_on and m2[0]["sub"] == "Mark and aim" and m2[0]["prog"] == "10" and not m2[0]["dlg"] and m2[0]["shown"] and m2[1] == ["Cancel", "← Back", "Skip alignment", "Fire again", "Review →"] and m2[2] is True, (use_on, m2))
+              use_on and m2[0]["sub"] == "Mark and aim" and m2[0]["prog"] == "10" and not m2[0]["dlg"] and m2[0]["shown"] and m2[1] == ["Cancel", "← Changes", "Skip alignment", "Fire again", "Review →"] and m2[2] is True, (use_on, m2))
+        # ← Changes da primeira tela do alinhamento volta ao 2 Changes; o Alignment → de lá abre a janela de escolha com
+        # Fire again e Continue, e o Continue segue com as mesmas fotos (dono, 2026-12-18)
+        hitf("← Changes"); time.sleep(0.7)
+        bk = [step(), alv()["dlg"], alv()["shown"]]
+        hitf("Alignment →"); time.sleep(0.7)
+        bk2 = [alv()["dlg"], alv()["dfoot"], t.js("() => !!document.querySelector('#csAlignMain .al-behind-box')")]
+        t.js("() => [...document.querySelectorAll('#alModeOverlay .al-mode-actions button')].find(b => b.textContent === 'Continue').click()"); time.sleep(0.8)
+        check(t, "... ← Changes on the first alignment screen goes back to 2 Changes; Alignment → then opens the choice window (with something to see behind it) with Fire again and Continue, and Continue goes on with the same photos",
+              bk == [0, False, False] and bk2 == [True, ["Cancel", "Skip alignment", "Fire again", "Continue"], True] and alv()["sub"] == "Mark and aim" and alv()["items"] > 0, (bk, bk2, alv()))
         order_dir = os.path.join(t.data, "Order photos")
         sess = sorted(x for x in os.listdir(order_dir) if not x.startswith("."))[-1]
         selc = t.js("() => document.querySelector('#csAlignMain .ma-item.sel').dataset.camera")

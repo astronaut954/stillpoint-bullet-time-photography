@@ -1328,6 +1328,7 @@ namespace
         // Lixeira (etapa 20): o que foi apagado fica 15 dias; ao abrir, sai o que passou do prazo
         store.PurgeTrash(kTrashDays);
         PreviewThread previews;
+        PreviewThread sizer;  // medir fotos (Align cameras manual) sem esperar a fila das prévias (2026-12-18)
         PreviewThread aligner;  // etapa 21: achar as marcas da haste (segundos, numa thread só dela)
 
         bool sdkReady = false;
@@ -4385,7 +4386,7 @@ namespace
                 const auto args = ParseStringArgs(request);
                 const std::string session = args.size() > 0 ? args[0] : "";
                 const std::string file = args.size() > 1 ? args[1] : "";
-                previews.Post([&, id, session, file]
+                sizer.Post([&, id, session, file]
                 {
                     int w = 0, h = 0;
                     const std::filesystem::path dir = orderStore.SessionDir(session);

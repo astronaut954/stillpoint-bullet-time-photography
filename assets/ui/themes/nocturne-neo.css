@@ -3642,3 +3642,10 @@ html.kbd-focus .export-settings.theater .export-preview:focus-within .edit-view-
 button.cs-step, .export-step { cursor: default; }
 button.cs-step:not(.on):hover { border-color: var(--noct-border); color: var(--noct-text-dim); }
 .export-step:not(.on):not(:disabled):hover { color: var(--noct-text-muted); border-color: var(--noct-border-strong); }
+
+/* Update profile › 3 Alignment: o que fica atrás da janela de escolha */
+.ts-main.al-behind { display: flex; align-items: center; justify-content: center; min-height: 420px; }
+.al-behind-box { display: flex; flex-direction: column; gap: 12px; max-width: 520px; text-align: center; }
+.al-behind-box b { font: 700 22px/1 var(--noct-font-mono); letter-spacing: .2em; text-transform: uppercase; color: var(--noct-primary); }
+.al-behind-box span { font: 400 15px/1.5 var(--noct-font-sans); color: var(--noct-text-muted); }
+.al-behind-box span.dim { color: var(--noct-text-dim); }
