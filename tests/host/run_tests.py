@@ -3356,7 +3356,7 @@ def scenario_align_uneven(t, name, photos):
         t.js("() => [...document.querySelectorAll('#csAlignFoot button')].find((b) => /Back$/.test(b.textContent.trim())).click()"); time.sleep(0.5)
         t.js("() => document.querySelector('.al-mode-seg button[data-marks=uneven]').click()"); time.sleep(0.4)
         check(t, "align, your marks: clicking 'Not equal' chooses it (and its sentence shows), and it is kept with the project", t.js("() => document.querySelector('.al-mode-seg button.on').dataset.marks") == "uneven" and t.js("() => window.alignMarks('')") == "uneven" and t.js("() => document.querySelector('.al-mode-say').textContent").startswith("The photos are matched"))
-        t.button("Fire")
+        t.button("Fire again")
         t.wait(lambda: t.js("() => document.querySelectorAll('#csAlignMain .ma-item').length === 4"), 20)
         t.wait(lambda: t.js("() => { const p = document.querySelector('#csAlignMain .ma-row .al-zoom'); return !!p && p.style.backgroundImage.length > 10; }"), 15)
         # (as fotos novas: as marcas são achadas sozinhas, pela foto de referência de antes)
