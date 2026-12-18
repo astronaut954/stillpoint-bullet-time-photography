@@ -71,10 +71,13 @@ Manter esta lista em dia sempre que algo entrar, sair ou for publicado.
   aberta com nome, tela de agora e traços; as outras só com o número) já vale em todas as janelas, mas no Export a
   etapa aberta ainda não diz a tela de dentro (ex.: `1 SESSIONS › FRAMING` / `ALIGN PHOTOS`; as saídas da etapa 3).
   O dono quer reformular partes do Export antes de definir quais são essas telas.
-- **Alinhamento das câmeras: escolher entre automático e 100% manual** (pedido do dono, 2026-12-17): ao alinhar (no
-  Align cameras e na etapa `3 Alignment` do Update profile), a pessoa escolhe entre o automático, pelas marcas, que
-  depois pode ser refinado à mão, ou o totalmente manual, sem a procura das marcas. Hoje só existe o automático com
-  ajuste à mão no fim. Faz parte das correções do alinhamento; protótipo antes.
+- **Alinhamento das câmeras: automático ou manual** (dono, 2026-12-17/18): FEITO. Janela de escolha no formato da
+  antiga "Save sessions" (duas caixas), com `Your marks` (seletor) e `Save bands (PDF)` dentro do Automatic, o "?"
+  redondo com as instruções em cada caixa e o `Fire`; a tela Prepare deixou de existir. Manual: as fotos vão direto
+  para a tela de ajuste, sem correção. Vale no Align cameras e na etapa `3 Alignment` do Update profile.
+- **Manual: referência fixa de tamanho** (dono, 2026-12-18; prototipar mais adiante): hoje a tela de ajuste tem a
+  cruz no centro (posição e inclinação) e as fotos vizinhas; falta um alvo fixo para o tamanho, por exemplo duas
+  linhas horizontais que a pessoa posiciona uma vez (cabeça e pés). Protótipo antes.
 - **Alinhar sem as marcas impressas, por uma pessoa ou objetos da cena** (reforço do dono, 2026-12-17): já previsto
   como "parte 7, From this scene" (ver adiante, levantamento de 2026-11-28). Vale para as duas telas de alinhamento:
   o Align cameras e a etapa 3 (`3 Alignment`) do Update profile. Protótipo antes.

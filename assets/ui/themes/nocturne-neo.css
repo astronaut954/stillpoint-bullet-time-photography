@@ -3604,3 +3604,26 @@ html.kbd-focus .export-settings.theater .export-preview:focus-within .edit-view-
 .dialog.dialog-wide .dialog-actions .btn { white-space: nowrap; }
 /* Etapas encolhidas para o número (M1): largura mínima para o número não ficar apertado */
 .cs-step, .export-step { min-width: 12px; text-align: center; }
+
+/* Align cameras: a janela de escolha Automatic / Manual (formato da antiga "Save sessions"; arrumação L1 das opções do
+   Automatic; decisões do dono, 2026-12-18) */
+#alModeOverlay { z-index: 16; }
+.al-mode-dialog { width: min(780px, 94%); }
+.al-mode-choices { grid-template-columns: 1.25fr 1fr; align-items: stretch; position: relative; }
+.al-mode-card { position: relative; cursor: pointer; }
+.al-mode-card.on { border-color: var(--noct-primary); background: var(--noct-elevated); box-shadow: var(--noct-glow-primary-soft); }
+.al-mode-card .al-mode-tip { position: absolute; right: 12px; top: 12px; }
+.al-mode-card .info-tip-text { font: 400 13px/1.5 var(--noct-font-sans); color: var(--noct-text); text-transform: none; letter-spacing: 0; }
+.al-mode-opts { margin-top: auto; display: flex; flex-direction: column; gap: 10px; padding-top: 14px; border-top: 1px solid var(--noct-border); cursor: default; }
+.al-mode-row { display: flex; align-items: center; gap: 12px; }
+.al-mode-card .al-mode-lab { font: 600 10px/1 var(--noct-font-mono); letter-spacing: .18em; text-transform: uppercase; color: var(--noct-text-dim); white-space: nowrap; }
+.al-mode-seg { flex: 1; display: flex; }
+.al-mode-seg button { flex: 1; white-space: nowrap; }
+.al-mode-card .al-mode-say { font-size: 12.5px; line-height: 1.5; color: var(--noct-text-dim); }
+.al-mode-bands { display: flex; align-items: center; gap: 12px; padding-top: 10px; border-top: 1px solid var(--noct-border); }
+.al-mode-bands > span { flex: 1; font-size: 12px; line-height: 1.45; color: var(--noct-text-dim); }
+.al-mode-bands .btn { margin: 0; white-space: nowrap; }
+.al-mode-actions { flex-wrap: nowrap; align-items: center; }
+.al-mode-actions .ts-note { margin-right: auto; }
+.al-mode-actions .ts-note.warn { color: var(--noct-pending); }
+#rigUpdOverlay ~ #alModeOverlay .al-mode-actions .btn:first-child { margin-right: 0; }

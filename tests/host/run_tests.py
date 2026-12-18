@@ -72,9 +72,13 @@ def align_open(t):
         time.sleep(0.5)
     t.wait(lambda: t.js("() => !document.getElementById('alignBtn').disabled"), 30)
     t.js("() => document.getElementById('alignBtn').click()")
-    t.wait(lambda: t.js("() => !document.getElementById('csAlign').classList.contains('hidden') || !document.getElementById('dialogOverlay').classList.contains('hidden')"), 8)
+    t.wait(lambda: t.js("() => !document.getElementById('alModeOverlay').classList.contains('hidden') || !document.getElementById('dialogOverlay').classList.contains('hidden')"), 8)
     t.js("() => { const o = document.getElementById('dialogOverlay'); if (o.classList.contains('hidden')) return; const b = [...o.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Align cameras'); if (b) b.click(); }")
     time.sleep(0.3)
+    # (2026-12-18: abre a janela de escolha; os testes seguem pelo Automatic, a não ser que escolham o Manual)
+    t.wait(lambda: t.js("() => !document.getElementById('alModeOverlay').classList.contains('hidden')"), 8)
+    t.js("() => { const c = document.querySelector('.al-mode-card[data-mode=auto]'); if (c && !c.classList.contains('on')) c.click(); }")
+    time.sleep(0.2)
 
 
 class T:
@@ -1894,9 +1898,16 @@ def scenario_align_cameras(t, name, photos):
         check(t, "align: the Test shot no longer has an 'Align cameras' button (the way in is the main window)",
               t.js("() => [...document.querySelectorAll('#csGallery .gallery-actions button')].map(b => b.textContent.trim()).join('|')") == "Hide photos")
         align_open(t)
-        check(t, "align: step 1 Prepare, with the three objects, the line with the PDF button under them, and Fire",
-              t.js("() => !document.getElementById('csAlign').classList.contains('hidden') && document.querySelector('#csAlignStep1').classList.contains('on') && document.querySelectorAll('#csAlignMain .al-obj').length === 3 && !!document.querySelector('#csAlignMain .al-bands #csAlignBands')")
-              and t.js("() => getComputedStyle(document.getElementById('csBody')).display === 'none' && getComputedStyle(document.querySelector('.cs-head')).display === 'none'"))
+        ch = t.js("""() => { const o = document.getElementById('alModeOverlay'), d = o.querySelector('.al-mode-dialog');
+            const cards = [...o.querySelectorAll('.al-mode-card')], r = cards.map((c) => c.getBoundingClientRect());
+            return { shown: !o.classList.contains('hidden'), title: d.querySelector('h3').textContent, cards: cards.map((c) => c.dataset.mode + (c.classList.contains('on') ? '*' : '') + ':' + c.querySelector('b').textContent),
+              sameH: Math.abs(r[0].height - r[1].height) <= 1, tips: cards.map((c) => !!c.querySelector('.info-tip.al-mode-tip')), round: getComputedStyle(o.querySelector('.info-tip')).borderRadius,
+              marks: [...o.querySelectorAll('.al-mode-card[data-mode=auto] .al-mode-seg button')].map((b) => b.dataset.marks + (b.classList.contains('on') ? '*' : '') + ':' + b.textContent), say: o.querySelector('.al-mode-say').textContent,
+              bands: !!o.querySelector('.al-mode-card[data-mode=auto] .al-mode-bands #csAlignBands'), manualOpts: o.querySelectorAll('.al-mode-card[data-mode=manual] button').length, svgs: o.querySelectorAll('.al-mode-seg svg').length,
+              win: !document.getElementById('camSettingsOverlay').classList.contains('hidden'), noP: !o.querySelector('.al-mode-dialog > p') }; }""")
+        check(t, "align: it starts with the window that chooses Automatic or Manual (two boxes of the same height, a round ? in each, no sentence under the title); Automatic holds Your marks (a two-way switch, no drawings) and Save bands (PDF); Manual has no options; the Align cameras window is not open yet",
+              ch["shown"] and ch["title"] == "Align cameras" and ch["cards"] == ["auto*:Automatic", "manual:Manual"] and ch["sameH"] and ch["tips"] == [True, True] and ch["round"] == "50%" and ch["marks"] == ["even*:Equal distances", "uneven:Not equal"]
+              and ch["say"].startswith("The complete alignment") and ch["bands"] and ch["manualOpts"] == 0 and ch["svgs"] == 0 and not ch["win"] and ch["noP"], ch)
         t.shot("align-prepare")
         # Printed bands: o app grava a folha das faixas em PDF na pasta escolhida
         save_dir = t.env.get("STILLPOINT_TEST_SAVE_FOLDER") or ""
@@ -1906,18 +1917,20 @@ def scenario_align_cameras(t, name, photos):
         head = open(pdf, "rb").read() if ok else b""
         check(t, "align: 'Save bands (PDF)' saves 'Stillpoint bands.pdf' (a PDF with the three orange bands)",
               ok and head.startswith(b"%PDF-1.4") and head.count(b"1 0.416 0 rg") == 6 and b"edge to edge" in head and b"centers of the bands" not in head and head.rstrip().endswith(b"%%EOF"), (save_dir, len(head)))
-        check(t, "align: Prepare offers Cancel and Fire",
-              t.js("() => [...document.querySelectorAll('#csAlignFoot button')].map(b => b.textContent).join('|')") == "Cancel|Fire")
+        check(t, "align: the choice window offers Cancel and Fire",
+              t.js("() => [...document.querySelectorAll('.al-mode-actions button')].map(b => b.textContent).join('|')") == "Cancel|Fire")
         before = sorted(os.listdir(os.path.join(t.data, "Order photos")))
         t.button("Fire")
-        check(t, "align: Fire takes the photos and goes to Mark and aim",
-              t.wait(lambda: t.js("() => document.querySelector('#csAlignStep2').classList.contains('on') && document.querySelectorAll('#csAlignMain .ma-item').length === 4"), 40))
-        t.button("← Back")
+        check(t, "align: Fire takes the photos and opens the Align cameras window on Mark and aim (the choice window goes away; Camera settings itself stays hidden behind it)",
+              t.wait(lambda: t.js("() => document.querySelector('#csAlignStep1').classList.contains('on') && document.querySelectorAll('#csAlignMain .ma-item').length === 4 && document.getElementById('alModeOverlay').classList.contains('hidden') && !document.getElementById('csAlign').classList.contains('hidden')"), 40)
+              and t.js("() => getComputedStyle(document.getElementById('csBody')).display === 'none' && getComputedStyle(document.querySelector('.cs-head')).display === 'none'"))
+        t.button("← Back"); time.sleep(0.6)
+        check(t, "align: ← Back from Mark and aim returns to the choice window", t.js("() => !document.getElementById('alModeOverlay').classList.contains('hidden') && document.getElementById('camSettingsOverlay').classList.contains('hidden')"))
         t.button("Fire")
-        check(t, "align: the steps at the top follow the app standard (M1): '1', '2 Mark and aim', '3'",
-              t.wait(lambda: t.js("() => [1, 2, 3].map((k) => document.getElementById('csAlignStep' + k).textContent)") == ["1", "2 Mark and aim", "3"], 40))
+        check(t, "align: with no Prepare screen the automatic way has two steps, in the app standard (M1): '1 Mark and aim', '2'",
+              t.wait(lambda: t.js("() => [1, 2, 3].map((k) => { const e = document.getElementById('csAlignStep' + k); return e.classList.contains('hidden') ? '-' : e.textContent; })") == ["1 Mark and aim", "2", "-"], 40))
         check(t, "align: after Fire, step 2 Mark and aim with one row per camera",
-              t.wait(lambda: t.js("() => document.querySelector('#csAlignStep2').classList.contains('on') && document.querySelectorAll('#csAlignMain .ma-item').length === 4"), 30))
+              t.wait(lambda: t.js("() => document.querySelector('#csAlignStep1').classList.contains('on') && document.querySelectorAll('#csAlignMain .ma-item').length === 4"), 30))
         t.wait(lambda: t.js("() => { const p = document.querySelector('#csAlignMain .ma-row .al-zoom'); return !!p && p.style.backgroundImage.length > 10; }"), 15)
         time.sleep(0.5)
         # Janela estreita (item 5 da lista do dono): a coluna da direita (os pontos) não pode ficar cortada
@@ -2049,7 +2062,7 @@ def scenario_align_cameras(t, name, photos):
         check(t, "align: the clicks go to the center of the marks (within 4 px)", err < 4, err)
         t.button("Review alignment")
         t.wait(lambda: t.js("() => !!document.querySelector('#csAlignMain .align-stage') && !document.querySelector('#csAlignMain .align-wait') && /Keeps/.test(document.getElementById('alignKeeps').textContent)"), 15)
-        s3 = lambda: t.js("() => { const f = [...document.querySelectorAll('#csAlignMain .align-num')].map((i) => i.value); return { on: document.getElementById('csAlignStep3').classList.contains('on'), thumbs: document.querySelectorAll('#csAlignMain .export-strip li.frame:not(.gone)').length, where: (document.querySelector('#csAlignMain .align-where') || {}).textContent || '', fields: f, tools: !!document.getElementById('alignTools'), flip: !!document.querySelector('#csAlignMain .flip-row'), ratio: /Aspect ratio/.test(document.getElementById('csAlignMain').textContent), note: document.getElementById('csAlignNote').textContent, back: document.getElementById('alignBackStick').disabled, play: (document.getElementById('alignPlay') || {}).title || '', bar: (() => { const b = document.getElementById('alignPlayBar'), s = document.querySelector('#csAlignMain .align-stage').getBoundingClientRect(), r = b.getBoundingClientRect(); return [b.parentNode.classList.contains('align-stage'), Math.round(s.right - r.right), Math.round(r.top - s.top), b.textContent.includes('Speed') && b.textContent.includes('Reverse loop')]; })(), topRow: document.querySelector('#csAlignMain .rig-top').textContent, sub: document.getElementById('csAlignSub').textContent }; }")
+        s3 = lambda: t.js("() => { const f = [...document.querySelectorAll('#csAlignMain .align-num')].map((i) => i.value); return { on: document.getElementById('csAlignStep2').classList.contains('on'), thumbs: document.querySelectorAll('#csAlignMain .export-strip li.frame:not(.gone)').length, where: (document.querySelector('#csAlignMain .align-where') || {}).textContent || '', fields: f, tools: !!document.getElementById('alignTools'), flip: !!document.querySelector('#csAlignMain .flip-row'), ratio: /Aspect ratio/.test(document.getElementById('csAlignMain').textContent), note: document.getElementById('csAlignNote').textContent, back: document.getElementById('alignBackStick').disabled, play: (document.getElementById('alignPlay') || {}).title || '', bar: (() => { const b = document.getElementById('alignPlayBar'), s = document.querySelector('#csAlignMain .align-stage').getBoundingClientRect(), r = b.getBoundingClientRect(); return [b.parentNode.classList.contains('align-stage'), Math.round(s.right - r.right), Math.round(r.top - s.top), b.textContent.includes('Speed') && b.textContent.includes('Reverse loop')]; })(), topRow: document.querySelector('#csAlignMain .rig-top').textContent, sub: document.getElementById('csAlignSub').textContent }; }")
         # (a barra de tocar fica escondida em cima e aparece com o mouse perto da borda de cima da foto grande)
         sb0 = t.page.locator("#csAlignMain .align-stage").bounding_box()
         t.page.mouse.move(sb0["x"] + sb0["width"] / 2, sb0["y"] + sb0["height"] / 2); time.sleep(0.8)
@@ -2096,12 +2109,12 @@ def scenario_align_cameras(t, name, photos):
         ask = t.js("() => { const o = document.getElementById('dialogOverlay'); return [!o.classList.contains('hidden'), o.textContent.includes('Leave without saving?'), [...o.querySelectorAll('button')].map((b) => b.textContent.trim() + (b.classList.contains('btn-primary') ? '*' : ''))]; }")
         check(t, "align: Cancel with marks and adjustments made asks before leaving ('Keep aligning' in green / 'Leave without saving')", ask[0] and ask[1] and ask[2] == ["Keep aligning*", "Leave without saving"], ask)
         t.js("() => [...document.querySelectorAll('#dialogOverlay button')].find((b) => b.textContent.trim() === 'Keep aligning').click()"); time.sleep(0.4)
-        check(t, "align: 'Keep aligning' stays in the window, with everything as it was", t.js("() => !document.getElementById('csAlign').classList.contains('hidden') && document.getElementById('csAlignStep3').classList.contains('on')") and len(s3()["fields"]) == 4)
+        check(t, "align: 'Keep aligning' stays in the window, with everything as it was", t.js("() => !document.getElementById('csAlign').classList.contains('hidden') && document.getElementById('csAlignStep2').classList.contains('on')") and len(s3()["fields"]) == 4)
         # Esc na janela faz a mesma pergunta; Esc na pergunta é o "Keep aligning"
         t.page.keyboard.press("Escape"); time.sleep(0.5)
         e1 = t.js("() => !document.getElementById('dialogOverlay').classList.contains('hidden') && document.getElementById('dialogOverlay').textContent.includes('Leave without saving?')")
         t.page.keyboard.press("Escape"); time.sleep(0.5)
-        e2 = t.js("() => document.getElementById('dialogOverlay').classList.contains('hidden') && !document.getElementById('csAlign').classList.contains('hidden') && document.getElementById('csAlignStep3').classList.contains('on')")
+        e2 = t.js("() => document.getElementById('dialogOverlay').classList.contains('hidden') && !document.getElementById('csAlign').classList.contains('hidden') && document.getElementById('csAlignStep2').classList.contains('on')")
         check(t, "align: Esc asks the same question, and Esc on the question is 'Keep aligning' (nothing is lost)", e1 and e2 and len(s3()["fields"]) == 4, (e1, e2))
         # Tocar a sequência: na própria tela, sem as referências por cima e sem as alças; ‹ pausa ›, Speed, Reverse loop
         bar_idle = t.js("() => [Math.round(document.getElementById('alignPlayBar').getBoundingClientRect().width), document.getElementById('alignPlayStop').disabled]")
@@ -2775,7 +2788,7 @@ def scenario_align_cameras(t, name, photos):
         dg = t.js("() => { const o = document.getElementById('dialogOverlay'); return [!o.classList.contains('hidden'), o.textContent.includes('This project already has an alignment'), o.textContent.includes('Zoom changed') && o.textContent.includes('SL3_2')]; }")
         check(t, "realign: 'Align cameras' in the amber bar asks the same question as the button of the main window", dg == [True, True, True], dg)
         t.button("Align cameras"); time.sleep(0.8)
-        check(t, "realign: confirming opens the Align cameras window at step 1", t.js("() => !document.getElementById('csAlign').classList.contains('hidden') && document.getElementById('csAlignStep1').classList.contains('on')"))
+        check(t, "realign: confirming opens the window that chooses Automatic or Manual", t.js("() => !document.getElementById('alModeOverlay').classList.contains('hidden')"))
         t.button("Cancel"); time.sleep(0.6)
         check(t, "realign: Cancel goes back to Camera settings with the Test shot (opened from there)", t.js("() => !document.getElementById('camSettingsOverlay').classList.contains('hidden') && document.getElementById('csAlign').classList.contains('hidden')"))
         # O "?" do aviso é âmbar, com folga do texto, e o x fecha o aviso (dono, 2026-12-08)
@@ -2828,7 +2841,7 @@ def scenario_guided_aim(t, name, photos):
             align_open(t)  # "Align cameras" ou, com alinhamento guardado, "Align again"
             time.sleep(0.3)
             t.button("Fire")
-            t.wait(lambda: t.js("() => document.querySelector('#csAlignStep2').classList.contains('on') && document.querySelectorAll('#csAlignMain .ma-item').length === 4"), 20)
+            t.wait(lambda: t.js("() => document.querySelector('#csAlignStep1').classList.contains('on') && document.querySelectorAll('#csAlignMain .ma-item').length === 4"), 20)
             t.wait(lambda: t.js("() => { const p = document.querySelector('#csAlignMain .ma-row .al-zoom'); return !!p && p.style.backgroundImage.length > 10; }"), 15)
         errors_before = len(t.errors)
         setup()
@@ -3315,8 +3328,8 @@ def scenario_align_uneven(t, name, photos):
         align_open(t)
         time.sleep(0.3)
         # Your marks (passo 1): dois cartões, "Equal distances" escolhido; a pessoa diz que as marcas não são iguais
-        m0 = t.js("() => [...document.querySelectorAll('#csAlignMain .al-mark')].map((b) => b.dataset.marks + (b.classList.contains('on') ? '*' : '') + ':' + b.querySelector('b').textContent)")
-        check(t, "align, your marks: step 1 asks about the marks, with 'Equal distances' chosen", m0 == ["even*:Equal distances", "uneven:Not equal"] and "Kept with the project" in t.js("() => document.getElementById('csAlignMain').textContent"), m0)
+        m0 = t.js("() => [...document.querySelectorAll('.al-mode-seg button')].map((b) => b.dataset.marks + (b.classList.contains('on') ? '*' : '') + ':' + b.textContent)")
+        check(t, "align, your marks: the choice window asks about the marks, with 'Equal distances' chosen", m0 == ["even*:Equal distances", "uneven:Not equal"], m0)
         # Primeiro com "Equal distances" e marcas que não estão a distâncias iguais: o programa avisa, sem trocar a conta
         stage = "equal"
         t.button("Fire")
@@ -3341,8 +3354,8 @@ def scenario_align_uneven(t, name, photos):
               ok and mm["mis"] == "1" and "do not look evenly spaced" in mm["text"] and "choose Not equal" in mm["text"] and not any("Not estimated" in x for x in mm["inst"]), mm)
         # Volta ao passo 1 e escolhe "Not equal": as mesmas fotos, a outra conta
         t.js("() => [...document.querySelectorAll('#csAlignFoot button')].find((b) => /Back$/.test(b.textContent.trim())).click()"); time.sleep(0.5)
-        t.js("() => document.querySelector('#csAlignMain .al-mark[data-marks=uneven]').click()"); time.sleep(0.4)
-        check(t, "align, your marks: clicking 'Not equal' chooses it, and it is kept with the project", t.js("() => document.querySelector('#csAlignMain .al-mark.on').dataset.marks") == "uneven" and t.js("() => window.alignMarks('')") == "uneven")
+        t.js("() => document.querySelector('.al-mode-seg button[data-marks=uneven]').click()"); time.sleep(0.4)
+        check(t, "align, your marks: clicking 'Not equal' chooses it (and its sentence shows), and it is kept with the project", t.js("() => document.querySelector('.al-mode-seg button.on').dataset.marks") == "uneven" and t.js("() => window.alignMarks('')") == "uneven" and t.js("() => document.querySelector('.al-mode-say').textContent").startswith("The photos are matched"))
         t.button("Fire")
         t.wait(lambda: t.js("() => document.querySelectorAll('#csAlignMain .ma-item').length === 4"), 20)
         t.wait(lambda: t.js("() => { const p = document.querySelector('#csAlignMain .ma-row .al-zoom'); return !!p && p.style.backgroundImage.length > 10; }"), 15)
@@ -3509,22 +3522,22 @@ def scenario_align_entry(t, name, photos):
         check(t, "download wait: with a camera lost, the warning names it and does not offer the setting", tl == [True, True, False], tl)
         t.js("() => document.querySelector('#toast .toast-close').click()")
         t.js("() => document.getElementById('alignBtn').click()")
-        ok = t.wait(lambda: t.js("() => !document.getElementById('csAlign').classList.contains('hidden') || !document.getElementById('dialogOverlay').classList.contains('hidden')"), 8)
+        ok = t.wait(lambda: t.js("() => !document.getElementById('alModeOverlay').classList.contains('hidden') || !document.getElementById('dialogOverlay').classList.contains('hidden')"), 8)
         # (um projeto que já tem alinhamento pergunta antes; a resposta é "Align cameras")
         t.js("() => { const o = document.getElementById('dialogOverlay'); if (!o.classList.contains('hidden')) [...o.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Align cameras').click(); }")
         time.sleep(0.6)
-        st = t.js("() => ({ open: !document.getElementById('csAlign').classList.contains('hidden'), step1: document.getElementById('csAlignStep1').classList.contains('on'), foot: [...document.querySelectorAll('#csAlignFoot button')].map((x) => x.textContent.trim()) })")
-        check(t, "align entry: it opens the Align cameras window at step 1 with no Test shot, with its own Fire", ok and st["open"] and st["step1"] and st["foot"] == ["Cancel", "Fire"], st)
+        st = t.js("() => ({ open: !document.getElementById('alModeOverlay').classList.contains('hidden'), win: !document.getElementById('camSettingsOverlay').classList.contains('hidden'), foot: [...document.querySelectorAll('.al-mode-actions button')].map((x) => x.textContent.trim()) })")
+        check(t, "align entry: it opens the choice window with no Test shot and no Camera settings, with its own Fire", ok and st["open"] and not st["win"] and st["foot"] == ["Cancel", "Fire"], st)
         cams3 = ["SL3_1", "T7_1", "SL3_2"]
         for n in cams3:
             t.js("(n) => window.fakeUnplug(n, '1')", n)
-        s1 = lambda: t.js("() => { const b = document.getElementById('csAlignOff'), f = [...document.querySelectorAll('#csAlignFoot button')].find((x) => x.textContent.trim() === 'Fire'); return [b.classList.contains('hidden') ? '' : b.querySelector('.al-again-kind').textContent, document.getElementById('csAlignNote').textContent, f ? f.disabled : null]; }")
-        okd = t.wait(lambda: s1() == ["No camera connected", "No camera connected", True], 15)
-        check(t, "align entry, step 1 with every camera off: band and footer say 'No camera connected' and Fire is off (it was lit and did nothing)", okd and len(cams3) == 3, (cams3, s1()))
+        s1 = lambda: t.js("() => { const f = [...document.querySelectorAll('.al-mode-actions button')].find((x) => x.textContent.trim() === 'Fire'), n = document.querySelector('.al-mode-note'); return ['', n ? n.textContent : null, f ? f.disabled : null]; }")
+        okd = t.wait(lambda: s1() == ["", "No camera connected", True], 15)
+        check(t, "align entry, choice window with every camera off: the footer says 'No camera connected' and Fire is off", okd and len(cams3) == 3, (cams3, s1()))
         for n in cams3:
             t.js("(n) => window.fakeUnplug(n, '0')", n)
         okd = t.wait(lambda: s1() == ["", "3 cameras", False], 20)
-        check(t, "align entry, step 1: when the cameras come back the band goes away and Fire lights up again", okd, s1())
+        check(t, "align entry, choice window: when the cameras come back Fire lights up again", okd, s1())
         # (atalho de teste, só com câmeras simuladas: Ctrl + Alt + número desliga e liga a câmera dessa posição)
         t.page.keyboard.press("Control+Alt+Digit2")
         okk = t.wait(lambda: s1()[1] == "2 cameras · 1 not connected", 15)
@@ -3546,7 +3559,47 @@ def scenario_align_entry(t, name, photos):
         t.js("() => document.getElementById('csTest').click()")
         t.wait(lambda: t.js("() => document.getElementById('csTestBox').classList.contains('has-photos')"), 30)
         check(t, "align entry: the Test shot has no 'Align cameras' button any more", t.js("() => !document.getElementById('csAlignBtn') && [...document.querySelectorAll('#csGallery .gallery-actions button')].map(b => b.textContent.trim()).join('|') === 'Hide photos'"))
-        t.js("() => document.getElementById('csDone').click()")
+        t.js("() => document.getElementById('csDone').click()"); time.sleep(0.6)
+        # Manual (dono, 2026-12-17/18): escolhe-se Manual na janela de escolha, Fire, e a tela de ajuste abre direto,
+        # sem marcas e sem etapas; o que a pessoa ajusta à mão é o que fica guardado
+        align_open(t)
+        t.js("() => document.querySelector('.al-mode-card[data-mode=manual]').click()"); time.sleep(0.4)
+        picked = t.js("() => [...document.querySelectorAll('.al-mode-card')].map((c) => c.dataset.mode + (c.classList.contains('on') ? '*' : ''))")
+        t.button("Fire")
+        opened = t.wait(lambda: t.js("() => !document.getElementById('camSettingsOverlay').classList.contains('hidden') && !!document.querySelector('#csAlignMain .align-ctl input') && document.querySelectorAll('#csAlignMain .export-strip > li').length === 3"), 60)
+        time.sleep(1.5)
+        mn = t.js("""() => ({ title: document.getElementById('csAlignTitle').textContent, steps: getComputedStyle(document.getElementById('csAlignStep1').parentElement).display, aim: document.querySelectorAll('#csAlignMain .ma-item').length,
+            fields: [...document.querySelectorAll('#csAlignMain .align-ctl input')].slice(0, 4).map((i) => parseFloat(i.value)), foot: [...document.querySelectorAll('#csAlignFoot button')].map((b) => b.textContent),
+            note: document.getElementById('csAlignNote').textContent, back: (document.getElementById('alignBackStick') || {}).textContent, dlg: document.getElementById('alModeOverlay').classList.contains('hidden') })""")
+        check(t, "align, manual: choosing Manual and Fire opens the adjusting screen directly (no marks, no Mark and aim, no steps at the top), every photo with no correction",
+              picked == ["auto", "manual*"] and opened and mn["title"] == "Align cameras · manual" and mn["steps"] == "none" and mn["aim"] == 0 and mn["fields"] == [0, 0, 100, 0]
+              and mn["foot"] == ["← Back", "Cancel", "Save alignment"] and mn["note"].startswith("Manual · 0 photos") and mn["back"] == "Clear all adjustments" and mn["dlg"], (picked, opened, mn))
+        # ajusta a primeira foto e salva
+        # (com as câmeras em formas diferentes, primeiro a proporção das sessões novas: sem ela os ajustes não valem)
+        if t.js("() => !!document.querySelector('#alignNewSessions .al-ratio-row')"): rig_ratio(t, "3:2")
+        time.sleep(0.6)
+        rb = t.js("() => { const b = [...document.querySelectorAll('#csAlignMain .align-ctl')].find((r) => /Move X/i.test(r.textContent)).querySelectorAll('button')[1].getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }")
+        for _ in range(6):
+            t.page.mouse.click(rb[0], rb[1]); time.sleep(0.12)
+        time.sleep(0.8)
+        hand = t.js("() => document.getElementById('csAlignNote').textContent")
+        if t.js("() => !!document.querySelector('#alignNewSessions .al-ratio-row')"): rig_ratio(t, "3:2")
+        time.sleep(0.4)
+        t.js("() => [...document.querySelectorAll('#csAlignFoot button')].find((b) => b.textContent === 'Save alignment').click()")
+        closed = t.wait(lambda: t.js("() => document.getElementById('csAlign').classList.contains('hidden') || document.getElementById('camSettingsOverlay').classList.contains('hidden')"), 15)
+        time.sleep(0.8)
+        info = t.js("() => window.alignInfo()")
+        cams = (info or {}).get("cameras", [])
+        moved = [c for c in cams if abs(c.get("dx", 0)) > 1e-6]
+        check(t, "align, manual: Save alignment keeps what was done by hand (one camera moved, the others as shot, no marks in the file), and the next time the choice window opens on Manual",
+              hand.startswith("Manual · 1 photo") and closed and len(cams) == 3 and len(moved) == 1 and all(abs(c.get("rot", 0)) < 1e-9 and abs(c.get("scale", 1) - 1) < 1e-9 and "marks" not in c for c in cams), (hand, closed, cams))
+        t.js("() => document.getElementById('alignBtn').click()"); time.sleep(0.8)
+        t.js("() => { const o = document.getElementById('dialogOverlay'); if (!o.classList.contains('hidden')) [...o.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Align cameras').click(); }")
+        time.sleep(0.6)
+        again = t.js("() => [...document.querySelectorAll('.al-mode-card')].map((c) => c.dataset.mode + (c.classList.contains('on') ? '*' : ''))")
+        t.js("() => document.querySelector('.al-mode-card[data-mode=auto]').click()"); time.sleep(0.3)
+        t.page.keyboard.press("Escape"); time.sleep(0.5)
+        check(t, "align, manual: the choice is remembered (Manual lit the next time), and Esc closes the choice window", again == ["auto", "manual*"] and t.js("() => document.getElementById('alModeOverlay').classList.contains('hidden')"), again)
         check(t, "align entry: no page error", len(t.errors) == errors_before, t.errors[errors_before:])
     finally:
         t.env.pop("STILLPOINT_FAKE_PHOTOS", None)
@@ -4028,8 +4081,8 @@ def scenario_rig_update(t, name, photos):
     # (Replace / Save as new profile… ficam na última etapa: havendo a etapa do alinhamento, passa por ela)
     def press(label):
         # (com a etapa 3 do alinhamento, gravar sem alinhar é: Alignment → Skip alignment → o botão na janela de aviso)
-        has = lambda l: t.js("(l) => [...document.querySelectorAll('#rigUpdFoot button')].some(b => b.textContent === l)", l)
-        hit = lambda l: t.js("(l) => [...document.querySelectorAll('#rigUpdFoot button')].find(b => b.textContent === l).click()", l)
+        has = lambda l: t.js("(l) => [...document.querySelectorAll('#rigUpdFoot button, #alModeOverlay:not(.hidden) .al-mode-actions button')].some(b => b.textContent === l)", l)
+        hit = lambda l: t.js("(l) => [...document.querySelectorAll('#rigUpdFoot button, #alModeOverlay:not(.hidden) .al-mode-actions button')].find(b => b.textContent === l).click()", l)
         if not has(label) and has("Alignment →"): hit("Alignment →"); time.sleep(0.5)
         if not has(label) and has("Skip alignment"):
             hit("Skip alignment"); time.sleep(0.4)
@@ -4102,9 +4155,11 @@ def scenario_rig_update(t, name, photos):
               all(abs(a - b) <= 1 for a, b in zip(geo1[:5], geo3[:5])) and geo1[5] == geo3[5] == "1px" and geo1[6] == 1, (geo1, geo3))
         gostep(3)
         via3 = [t.js("() => +document.getElementById('rigUpdBody').dataset.step"), t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-cap b')].map(b => b.textContent)")]
-        press("← Changes"); time.sleep(0.3); press("← Camera positions"); time.sleep(0.6)
+        # (na etapa 3 quem volta para 2 Changes é o Cancel da janela de escolha)
+        t.js("() => [...document.querySelectorAll('#alModeOverlay .al-mode-actions button')].find(b => b.textContent === 'Cancel').click()"); time.sleep(0.4)
+        press("← Camera positions"); time.sleep(0.6)
         back1k = t.js("() => { const k = {}; document.querySelectorAll('#orderTop .zw-lane i').forEach(c => { k[c.dataset.kind] = (k[c.dataset.kind] || 0) + 1; }); return [k, !document.getElementById('orderOverlay').classList.contains('hidden')]; }")
-        check(t, "... from step 1 without photos, a click on a step of the header goes there without touching the order, and '← Changes' / '← Camera positions' come back: the line still has every camera",
+        check(t, "... from step 1 without photos, a click on a step of the header goes there without touching the order, and Cancel (in the choice window) / '← Camera positions' come back: the line still has every camera",
               via3 == [2, ["27 cameras", "60 cameras"]] and back1k == [{"in": 25, "new": 35, "gone": 2}, True], (via3, back1k))
         t.js("() => document.getElementById('orderSave').click()"); time.sleep(0.6); dclick("Go on without photos")
         chg = lambda: t.js("() => [...document.querySelectorAll('#rigUpdBody .zw-change')].map(c => [c.dataset.c, c.querySelector('.n').textContent, c.querySelector('.st').textContent])")
@@ -4241,18 +4296,22 @@ def scenario_rig_update(t, name, photos):
         alv = lambda: t.js("""() => { const m = document.getElementById('csAlignMain'), b = document.querySelector('#rigUpdSteps .cs-step[data-s="3"]');
             return { inUpd: m.parentElement.classList.contains('pu-sheet'), shown: m.offsetParent !== null, body: getComputedStyle(document.getElementById('rigUpdBody')).display,
               objs: m.querySelectorAll('.al-obj').length, items: m.querySelectorAll('.ma-item').length, sub: b ? b.dataset.sub || '' : '', prog: b ? [...b.querySelectorAll('.cs-sub-prog i')].map((i) => i.classList.contains('on') ? 1 : 0).join('') : '',
-              cs: document.getElementById('camSettingsOverlay').classList.contains('hidden'), text: document.getElementById('rigUpdSub').textContent }; }""")
+              cs: document.getElementById('camSettingsOverlay').classList.contains('hidden'), text: document.getElementById('rigUpdSub').textContent,
+              dlg: !document.getElementById('alModeOverlay').classList.contains('hidden'), dfoot: [...document.querySelectorAll('#alModeOverlay .al-mode-actions button')].map((x) => x.textContent),
+              over: (() => { const a = document.getElementById('alModeOverlay'), u = document.getElementById('rigUpdOverlay'); return +getComputedStyle(a).zIndex > +getComputedStyle(u).zIndex; })() }; }""")
         a3 = [step(), hdr(), [b[0] for b in foot()], alv()]
-        check(t, "... 3 Alignment holds the Align cameras screens inside the window (H1: the step button says '3 Alignment › Prepare' with three dashes); Prepare has Cancel, ← Changes, Skip alignment, Use the photos of step 1 and Fire; Camera settings stays closed",
-              a3[0] == 2 and a3[1][:2] == [["1 Camera positions", False], ["2 Changes", False]] and a3[1][2] == ["3 Alignment", True] and hdr_text() == ["1", "2", "3 Alignment›Prepare"] and a3[2] == ["Cancel", "← Changes", "Skip alignment", "Use the photos of step 1", "Fire"]
-              and a3[3]["inUpd"] and a3[3]["shown"] and a3[3]["body"] == "none" and a3[3]["objs"] == 3 and a3[3]["sub"] == "Prepare" and a3[3]["prog"] == "100" and a3[3]["cs"] and a3[3]["text"].startswith("Line the cameras up"), a3)
-        t.js("() => [...document.querySelectorAll('#rigUpdFoot button')].find(b => b.textContent === 'Skip alignment').click()"); time.sleep(0.4)
+        check(t, "... 3 Alignment starts with the window that chooses Automatic or Manual, on top of Update profile, with Cancel, Skip alignment, Use the photos of step 1 and Fire; the step button says just '3 Alignment'; Camera settings stays closed",
+              a3[0] == 2 and a3[1][:2] == [["1 Camera positions", False], ["2 Changes", False]] and a3[1][2] == ["3 Alignment", True] and hdr_text() == ["1", "2", "3 Alignment"] and a3[2] == []
+              and a3[3]["dlg"] and a3[3]["over"] and a3[3]["dfoot"] == ["Cancel", "Skip alignment", "Use the photos of step 1", "Fire"] and a3[3]["inUpd"] and a3[3]["body"] == "none" and a3[3]["cs"], a3)
+        t.js("() => [...document.querySelectorAll('#alModeOverlay .al-mode-actions button')].find(b => b.textContent === 'Skip alignment').click()"); time.sleep(0.4)
         skip = [t.dialog_title(), t.js("() => [...document.querySelectorAll('#dialogActions button')].map(b => b.textContent)")]
         t.dialog_click("Cancel"); time.sleep(0.3)
         check(t, "... Skip alignment asks first, with Replace and Save as new profile… right there", skip == ["Skip the alignment?", ["Cancel", "Replace “Test Rig”", "Save as new profile…"]] and step() == 2, skip)
         gostep(2)
         back2 = alv()
-        check(t, "... back on 2 Changes the alignment screen is out of the way and the changes are back", not back2["shown"] and back2["body"] != "none", back2)
+        check(t, "... back on 2 Changes the alignment screen and the choice window are out of the way and the changes are back", not back2["shown"] and back2["body"] != "none" and not back2["dlg"], back2)
+        gostep(3); t.js("() => [...document.querySelectorAll('#alModeOverlay .al-mode-actions button')].find(b => b.textContent === 'Cancel').click()"); time.sleep(0.5)
+        check(t, "... Cancel in the choice window goes back to 2 Changes", step() == 0 and not alv()["dlg"], (step(), alv()["dlg"]))
         # volta à sugestão das novas e tira as duas não conectadas, para conferir o que é gravado
         if st("add") != "Accepted": swc("add")
         if st("add") != "Accepted": swc("add")
@@ -4425,14 +4484,15 @@ def scenario_rig_update(t, name, photos):
         check(t, "... ⌘Z brings 'Test Rig' back as it was (and opens the window at step 3)", next(p for p in d["profiles"] if p["name"] == "Test Rig")["cameras"] == 27 and step() == 2, [(p["name"], p["cameras"]) for p in d["profiles"]])
         # O alinhamento inteiro dentro da etapa 3 (dono, 2026-12-17): fotos da etapa 1, marcas, Review, e o
         # alinhamento gravado junto com o perfil no Replace
-        hitf = lambda l: t.js("(l) => [...document.querySelectorAll('#rigUpdFoot button')].find(b => b.textContent === l).click()", l)
-        use_on = t.js("() => { const b = [...document.querySelectorAll('#rigUpdFoot button')].find(x => x.textContent === 'Use the photos of step 1'); return !!b && !b.disabled; }")
+        hitf = lambda l: t.js("(l) => [...document.querySelectorAll('#rigUpdFoot button, #alModeOverlay:not(.hidden) .al-mode-actions button')].find(b => b.textContent === l).click()", l)
+        t.js("() => { const c = document.querySelector('.al-mode-card[data-mode=auto]'); if (c && !c.classList.contains('on')) c.click(); }"); time.sleep(0.3)
+        use_on = t.js("() => { const b = [...document.querySelectorAll('#rigUpdFoot button, #alModeOverlay:not(.hidden) .al-mode-actions button')].find(x => x.textContent === 'Use the photos of step 1'); return !!b && !b.disabled; }")
         hitf("Use the photos of step 1" if use_on else "Fire")
         t.wait(lambda: alv()["items"] >= 60, 120)
         t.wait(lambda: t.js("() => { const p = document.querySelector('#csAlignMain .ma-row .al-zoom'); return !!p && p.style.backgroundImage.length > 10; }"), 30); time.sleep(2)
         m2 = [alv(), [b[0] for b in foot()], foot()[-1][1]]
-        check(t, "... Use the photos of step 1 goes to Mark and aim with the photos already taken (no new shot): ← Prepare, Skip alignment, Fire again and Review → (off until the marks are found)",
-              use_on and m2[0]["sub"] == "Mark and aim" and m2[0]["prog"] == "110" and m2[1] == ["Cancel", "← Prepare", "Skip alignment", "Fire again", "Review →"] and m2[2] is True, (use_on, m2))
+        check(t, "... Use the photos of step 1 goes to Mark and aim with the photos already taken (no new shot); the step button says '3 Alignment › Mark and aim' with two dashes; ← Back, Skip alignment, Fire again and Review → (off until the marks are found)",
+              use_on and m2[0]["sub"] == "Mark and aim" and m2[0]["prog"] == "10" and not m2[0]["dlg"] and m2[0]["shown"] and m2[1] == ["Cancel", "← Back", "Skip alignment", "Fire again", "Review →"] and m2[2] is True, (use_on, m2))
         order_dir = os.path.join(t.data, "Order photos")
         sess = sorted(x for x in os.listdir(order_dir) if not x.startswith("."))[-1]
         selc = t.js("() => document.querySelector('#csAlignMain .ma-item.sel').dataset.camera")
@@ -4448,7 +4508,7 @@ def scenario_rig_update(t, name, photos):
         hitf("Replace “Test Rig”"); time.sleep(0.8)
         warn = [t.js("() => { const ts = [...document.querySelectorAll('.toast')].pop(); return !!ts && /Choose an aspect ratio/.test(ts.textContent); }"), not t.js("() => document.getElementById('rigUpdOverlay').classList.contains('hidden')")]
         check(t, "... Review is the last screen: ← Mark and aim, Replace and Save as new profile… (no Save alignment); with the cameras in different shapes, Replace asks for the aspect ratio first and saves nothing",
-              rev_on and m3[0]["sub"] == "Review" and m3[0]["prog"] == "111" and m3[1] == ["Cancel", "← Mark and aim", "Replace “Test Rig”", "Save as new profile…"] and warn == [True, True], (rev_on, m3, warn))
+              rev_on and m3[0]["sub"] == "Review" and m3[0]["prog"] == "11" and m3[1] == ["Cancel", "← Mark and aim", "Replace “Test Rig”", "Save as new profile…"] and warn == [True, True], (rev_on, m3, warn))
         t.js("() => document.querySelectorAll('.toast').forEach((e) => e.remove())")
         rig_ratio(t, "3:2"); time.sleep(0.5)
         at0 = next((x.get("savedAt") for x in api("list").get("parts", []) if x["key"] == "alignment"), None)

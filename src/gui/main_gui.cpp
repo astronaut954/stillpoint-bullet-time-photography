@@ -4378,6 +4378,21 @@ namespace
                     window.resolve(id, 0, Json("size").Add("width", w).Add("height", h).Str());
                 }, session);
             }, nullptr);
+            // orderPhotoSize(sessão, arquivo): largura e altura de uma foto do Test shot / Reorder cameras (a pasta
+            // "Order photos"). O Align cameras manual não procura marcas, então mede as fotos por aqui (2026-12-18).
+            window.bind("orderPhotoSize", [&](const std::string& id, const std::string& request, void*)
+            {
+                const auto args = ParseStringArgs(request);
+                const std::string session = args.size() > 0 ? args[0] : "";
+                const std::string file = args.size() > 1 ? args[1] : "";
+                previews.Post([&, id, session, file]
+                {
+                    int w = 0, h = 0;
+                    const std::filesystem::path dir = orderStore.SessionDir(session);
+                    if (!dir.empty()) Export::PhotoSize(dir / file, w, h);
+                    window.resolve(id, 0, Json("size").Add("width", w).Add("height", h).Str());
+                }, session);
+            }, nullptr);
             // sessionSizes(sessão): largura e altura de TODAS as fotos da sessão num pedido só (desempenho, 2026-12-08).
             // Fica guardado em disco, em .previews/sizes.txt da sessão ("arquivo bytes largura altura" por linha): depois
             // de fotografada a foto não muda, então cada sessão é medida uma vez só, e as aberturas seguintes leem a lista.

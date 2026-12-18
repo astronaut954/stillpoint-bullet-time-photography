@@ -3453,13 +3453,129 @@
 
   function alShow(on) {
     al.open = on;
-    const sheet = $("camSettingsOverlay").querySelector(".cs-sheet");
-    sheet.classList.toggle("aligning", on);
-    $("csAlign").classList.toggle("hidden", !on);
+    alWindow(on);
   }
+  // A janela do alinhamento (mora dentro da do Camera settings). Só aparece depois das fotos: antes disso o que
+  // existe é a janela de escolha (Automatic / Manual). Se foi ela que abriu o Camera settings, fecha-o ao sair.
+  function alWindow(on) {
+    const ov = $("camSettingsOverlay");
+    if (on) {
+      if (ov.classList.contains("hidden")) { openCamSettings(true); al.ownWin = true; }
+      csSetZoom(false);
+    }
+    ov.querySelector(".cs-sheet").classList.toggle("aligning", on);
+    $("csAlign").classList.toggle("hidden", !on);
+    // (de volta à janela de escolha, com o alinhamento ainda aberto: a janela só some; fechar de verdade encerraria o
+    // alinhamento e apagaria as fotos)
+    if (!on && al.ownWin) {
+      if (al.open) ov.classList.add("hidden");
+      else { al.ownWin = false; if (!ov.classList.contains("hidden")) closeCamSettingsNow(); }
+    }
+  }
+  // ----- A janela de escolha (decisões do dono, 2026-12-18): Automatic ou Manual, no formato da antiga "Save
+  // sessions" (duas caixas). O Automatic leva as opções que eram da tela Prepare (Your marks e o PDF das faixas, na
+  // arrumação L1); o Manual não tem opções. As instruções ficam no "?" de cada caixa. O Fire é daqui: a tela Prepare
+  // deixou de existir. Dentro do Update profile (etapa 3) a janela aparece por cima dele, com Skip alignment e Use
+  // the photos of step 1.
+  const AL_MODE_KEY = "stillpoint.alignMode";
+  const alModeLoad = () => { try { return localStorage.getItem(AL_MODE_KEY) === "manual" ? "manual" : "auto"; } catch (e) { return "auto"; } };
+  const AL_MODE_ICON = {
+    auto: '<svg width="34" height="34" viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="17" cy="17" r="9"/><circle cx="17" cy="17" r="2.5"/><path d="M17 3v7M17 24v7M3 17h7M24 17h7"/></svg>',
+    manual: '<svg width="34" height="34" viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="9" y="11" width="16" height="12"/><path d="M17 3v5M14.5 5.5L17 3l2.5 2.5M17 31v-5M14.5 28.5L17 31l2.5-2.5M3 17h4M5.5 14.5L3 17l2.5 2.5M31 17h-4M28.5 14.5L31 17l-2.5 2.5"/></svg>',
+  };
+  const AL_MODE_TIP = {
+    auto: "Put three marks on a stick, a light stand or a pole, and stand it upright where the subject will be. Fire, then click the three marks in one photo: the app finds them in the others and tells you what to change on each camera.",
+    manual: "Put something that stands still where the subject will be, fire, and line each photo up by hand.",
+  };
+  function alSetMode(m) {
+    if (al.mode === m || al.firing || al.measuring) return;
+    al.mode = m;
+    try { localStorage.setItem(AL_MODE_KEY, m); } catch (e) {}
+    alChooseRender();
+  }
+  function alChooseHide() { const o = $("alModeOverlay"); if (!o.classList.contains("hidden")) { o.classList.add("hidden"); o.innerHTML = ""; } }
+  // Cancel / Esc / clique fora: no Align cameras, sai; no Update profile, volta para 2 Changes
+  function alChooseCancel() {
+    if (al.firing) { alCancelFire(); return; }
+    if (al.measuring) return;
+    if (al.host === "upd") { alChooseHide(); rigUpdStepGo(2); return; }
+    alClose();
+  }
+  function alChooseRender() {
+    const o = $("alModeOverlay"), inUpd = al.host === "upd", wait = al.firing || al.measuring;
+    o.innerHTML = ""; o.classList.remove("hidden");
+    const dlg = el("div", "dialog mode-dialog al-mode-dialog");
+    dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-label", "Align cameras");
+    dlg.appendChild(el("h3", "", "Align cameras"));
+    const choices = el("div", "mode-choices al-mode-choices"); choices.setAttribute("role", "radiogroup");
+    const card = (mode, title, text, em) => {
+      const on = al.mode === mode, c = el("div", "mode-card al-mode-card" + (on ? " on" : ""));
+      c.dataset.mode = mode; c.tabIndex = 0; c.setAttribute("role", "radio"); c.setAttribute("aria-checked", on ? "true" : "false");
+      c.innerHTML = AL_MODE_ICON[mode];
+      c.append(el("b", "", title), el("span", "", text), el("em", "", em));
+      const tip = makeTip(AL_MODE_TIP[mode]); tip.classList.add("al-mode-tip");
+      tip.addEventListener("click", (e) => e.stopPropagation());
+      c.appendChild(tip);
+      c.addEventListener("click", () => alSetMode(mode));
+      c.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && e.target === c) { e.preventDefault(); e.stopPropagation(); alSetMode(mode); } });
+      return c;
+    };
+    const auto = card("auto", "Automatic", "The app lines the photos up from a reference in the scene and tells you what to fix on each camera.", "Refine by hand after");
+    {
+      const opts = el("div", "al-mode-opts"), row = el("div", "al-mode-row"), seg = el("div", "segmented al-mode-seg");
+      seg.setAttribute("role", "radiogroup"); seg.setAttribute("aria-label", "Your marks");
+      AL_MARKS.forEach(([v, t]) => {
+        const b = el("button", al.marks === v ? "on" : "", t); b.type = "button"; b.dataset.marks = v;
+        b.setAttribute("role", "radio"); b.setAttribute("aria-checked", al.marks === v ? "true" : "false");
+        b.addEventListener("click", () => alSetMarks(v));
+        seg.appendChild(b);
+      });
+      row.append(el("span", "al-mode-lab", "Your marks"), seg);
+      const say = el("div", "al-mode-say", (AL_MARKS.find((m) => m[0] === al.marks) || AL_MARKS[0])[2]);
+      const bandsRow = el("div", "al-mode-bands"), bands = el("button", "btn btn-secondary btn-small", "Save bands (PDF)");
+      bands.type = "button"; bands.id = "csAlignBands";
+      bands.addEventListener("click", () => {
+        bands.disabled = true;
+        Promise.resolve(window.alignBands && window.alignBands()).then((r) => {
+          bands.disabled = false;
+          if (r && !r.ok && !r.cancelled) toast("The bands could not be saved there. Choose another folder.");
+        }).catch(() => { bands.disabled = false; });
+      });
+      bandsRow.append(el("span", "", "No tape or balls? Print three orange bands and wrap them around the stick."), bands);
+      opts.append(row, say, bandsRow);
+      auto.appendChild(opts);
+    }
+    choices.append(auto, card("manual", "Manual", "You line each photo up yourself: move, size, rotation and flip. The app corrects nothing.", "No reference needed"));
+    dlg.appendChild(choices);
+    const foot = el("div", "dialog-actions al-mode-actions");
+    const btn = (label, kind, fn, opts) => { const b = el("button", "btn " + kind, label); b.type = "button"; if (opts && opts.disabled) b.disabled = true; if (opts && opts.title) b.title = opts.title; b.addEventListener("click", fn); foot.appendChild(b); return b; };
+    const n = alConnected().length;
+    if (wait) {
+      foot.appendChild(el("span", "ts-note al-mode-note", al.measuring ? "Measuring the photos…" : ""));
+      if (al.firing) btn("Cancel", "btn-secondary", alCancelFire);
+    } else {
+      const offN = alOffList().length;
+      const note = el("span", "ts-note al-mode-note" + (n ? "" : " warn"), n ? plural(n, "camera", "cameras") + (offN ? " · " + offN + " not connected" : "") : "No camera connected");
+      if (inUpd) {
+        btn("Cancel", "btn-secondary", alChooseCancel);
+        foot.appendChild(note);
+        const has = !!rigUpdAlignPhotos();
+        btn("Skip alignment", "btn-secondary", rigUpdAlignSkip, { title: "Save the profile without aligning now. The cameras without alignment stay without it." });
+        btn("Use the photos of step 1", "btn-secondary", rigUpdAlignUse, { disabled: !has || busy, title: has ? "The photos taken in 1 Camera positions, with no new shot" : "There are no photos from 1 Camera positions" });
+      } else {
+        foot.appendChild(note);
+        btn("Cancel", "btn-secondary", alChooseCancel);
+      }
+      btn("Fire", "btn-primary", alFire, { disabled: !n || busy });
+    }
+    dlg.appendChild(foot);
+    o.appendChild(dlg);
+    if (al.firing) alWait(choices);
+  }
+
   // O começo de um alinhamento: tudo zerado, no 1 Prepare (o Align cameras e a etapa 3 do Update profile)
   function alReset() {
-    Object.assign(al, { edit: null, known: {}, liveSig: "", undo: null, step: 1, firing: false, session: "", photos: [], data: {}, sel: "", clicks: null, ref: "", solved: {}, busy: false, msg: "" });
+    Object.assign(al, { edit: null, known: {}, liveSig: "", undo: null, step: 1, firing: false, measuring: false, mode: alModeLoad(), session: "", photos: [], data: {}, sel: "", clicks: null, ref: "", solved: {}, busy: false, msg: "" });
     // Câmeras do rig que não estão conectadas (decisão do dono, 2026-11-23: avisar, sem bloquear): as que tiraram
     // foto nesta janela e sumiram num "Fire again". As do alinhamento guardado que não estão ligadas NÃO entram: no
     // teste do dono apareciam câmeras de um alinhamento antigo, de outro rig, que ele nem tinha ligado
@@ -3471,14 +3587,11 @@
   }
   function alOpen() {
     if (busy || csTest.capturing) return;
-    // A janela do alinhamento mora dentro da do Camera settings: abre-a só agora (antes ela aparecia por trás da
-    // janela de aviso; retorno do dono, 2026-11-25)
-    if ($("camSettingsOverlay").classList.contains("hidden")) $("camSettingsBtn").click();
-    csSetZoom(false);
+    // Começa pela janela de escolha (Automatic / Manual); a janela do alinhamento só abre depois das fotos
     if ($("csAlignMain").parentElement !== $("csAlign")) rigUpdAlignDetach();  // (ficou na janela do Update profile)
     al.host = "";
     alReset();
-    alShow(true);
+    al.open = true;
     alRender();
   }
   function alSetMarks(v) {
@@ -3510,6 +3623,7 @@
     // passo que não faz nada, sem avisar)
     history.undo = history.undo.filter((a) => !a.alignWin);
     history.redo = history.redo.filter((a) => !a.alignWin);
+    alChooseHide(); al.measuring = false;
     if (al.host === "upd") { al.open = false; al.host = ""; rigUpdAlignDetach(); return; }  // (etapa 3 do Update profile)
     alShow(false);
     if (al.fromMain) { al.fromMain = false; closeCamSettingsNow(); }  // veio da janela principal: volta para ela
@@ -3518,7 +3632,17 @@
     $("csAlignTitle").textContent = title;
     $("csAlignSub").textContent = sub;
     if (al.host === "upd") { $("rigUpdSub").textContent = sub; rigUpdAlignHead(step); }
-    ["Prepare", "Mark and aim", "Save"].forEach((t, k) => { const s = $("csAlignStep" + (k + 1)); stepPaint(s, k + 1, t, k + 1 === step, false); s.classList.toggle("on", k + 1 === step); });
+    // Sem a tela Prepare (2026-12-18): no automático são duas etapas (1 Mark and aim, 2 Save); no manual a tela é uma só
+    // e as etapas somem
+    const list = al.mode === "manual" ? [] : ["Mark and aim", "Save"], cur = step - 2;
+    const els = [1, 2, 3].map((k) => $("csAlignStep" + k)), box = els[0].parentElement, seps = box.querySelectorAll(".cs-step-sep");
+    box.classList.toggle("hidden", !list.length);
+    els.forEach((s, k) => {
+      const has = k < list.length;
+      s.classList.toggle("hidden", !has);
+      if (k > 0 && seps[k - 1]) seps[k - 1].classList.toggle("hidden", !has);
+      if (has) { stepPaint(s, k + 1, list[k], k === cur, false); s.classList.toggle("on", k === cur); }
+    });
   }
   function alFoot(note, buttons) {
     // Dentro do Update profile (etapa 3), os botões vão para o rodapé daquela janela, com os nomes de lá
@@ -3602,36 +3726,15 @@
     if (ga.open) { if (al.step === 2) gaSync(); else gaClose(); }
     const main = $("csAlignMain");
     if (al.step === 1) {
-      alHead("Align cameras", "Line the cameras up each time you set up the rig. Stand a stick with three marks where the subject will be, then fire.", 1);
-      main.className = "ts-main";
-      {
-        main.innerHTML = '<div class="al-cols"><div><div class="al-title">Use any of these</div><div class="al-objs al-objs-3">' +
-          AL_OBJ.map(([t, s, g]) => '<div class="al-obj"><svg viewBox="0 0 120 200" aria-hidden="true">' + g + "</svg><b>" + t + "</b><span>" + s + "</span></div>").join("") +
-          '</div><div class="al-bands"><span>No tape or balls? Print three orange bands and a spacing ruler, and wrap them around any of these.</span><button type="button" class="btn btn-secondary btn-small" id="csAlignBands">Save bands (PDF)</button></div>' +
-          '</div><div><div class="al-title">How</div><ol class="al-steps"><li>Put three marks on it, <b>at the same distance</b> from each other (about 30 cm), in a color that stands out.</li><li>Stand it <b>upright where the subject will be</b>.</li><li>Fire. Then click the three marks in one photo: the app finds them in the others and tells you what to change on each camera.</li></ol><div class="al-title al-marks-title">Your marks</div><div class="al-marks" role="radiogroup" aria-label="Your marks">' +
-          AL_MARKS.map(([v, t, x]) => '<button type="button" class="al-mark' + (al.marks === v ? " on" : "") + '" data-marks="' + v + '" role="radio" aria-checked="' + (al.marks === v) + '">' + alMarksPole(v === "even") +
-            '<span class="al-mark-t"><b><i></i>' + t + "</b><span>" + x + "</span></span></button>").join("") +
-          '</div><p class="al-hint dim al-marks-note">Kept with the project. Pale marks still make the alignment wrong.</p></div></div>';
-      }
-      main.querySelectorAll(".al-mark").forEach((b) => b.addEventListener("click", () => alSetMarks(b.dataset.marks)));
-      const bands = $("csAlignBands");
-      if (bands) bands.addEventListener("click", () => {
-        bands.disabled = true;
-        Promise.resolve(window.alignBands && window.alignBands()).then((r) => {
-          bands.disabled = false;
-          if (r && !r.ok && !r.cancelled) toast("The bands could not be saved there. Choose another folder.");
-        }).catch(() => { bands.disabled = false; });
-      });
-      if (al.firing) alWait(main);
-      const n = alConnected().length;
-      const offN = alOffList().length;
-      alFoot(plural(n, "camera", "cameras") + (offN ? " · " + offN + " not connected" : ""), al.firing ? [["Cancel", "btn-secondary", alCancelFire]] :
-        // Com fotos do Test shot na tela, dá para usar essas e não fotografar de novo (decisão do dono, 2026-11-16, opção C)
-        [["Cancel", "btn-secondary", alClose]].concat([],  // ("Use the Test shot photos" saiu junto com o caminho pelo Test shot: daqui só o Fire)
-          [["Fire", "btn-primary", alFire, { disabled: !n || busy }]]));
-      alFootWarn();
+      // A janela de escolha; a do alinhamento fica fechada (no Update profile, vazia por trás)
+      main.className = "ts-main"; main.innerHTML = "";
+      if (al.host === "upd") { $("rigUpdFoot").innerHTML = ""; $("rigUpdSub").textContent = "Line the cameras up each time you set up the rig."; }
+      else alWindow(false);
+      alChooseRender();
       return;
     }
+    alChooseHide();
+    if (al.host !== "upd") alWindow(true);
     if (al.step === 2) { alRenderAim(); return; }
     if (al.step === 3) { alRenderSave(); return; }
   }
@@ -3745,11 +3848,29 @@
         probe.src = url;
       });
     });
+    if (al.mode === "manual") { alManualStart(); return; }
     if (al.ref) alFindAll([]);
     else alRender();
     // Câmeras de verdade: o disparo desliga a imagem ao vivo (o processo da câmera faz isso antes de cada foto);
     // com as fotos novas em mãos, o Live aim volta sozinho
     if (ga.open && ga.want && ga.real) gaLiveSet();
+  }
+  // ----- Manual (dono, 2026-12-17/18): sem marcas e sem Mark and aim. As fotos são medidas e vão direto para a tela
+  // de ajuste, todas sem correção; a pessoa alinha cada uma à mão.
+  function alManualStart() {
+    const session = al.session, list = al.photos.filter((p) => p.file && p.previewable);
+    al.step = 1; al.measuring = true;
+    alRender();
+    Promise.all(list.map((p) => Promise.resolve(typeof window.orderPhotoSize === "function" ? window.orderPhotoSize(session, p.file) : null)
+      .then((r) => { const d = al.data[p.camera]; if (d && r && r.width > 0) { d.w = r.width; d.h = r.height; } }).catch(() => {}))).then(() => {
+      if (!al.open || al.session !== session || !al.measuring) return;
+      al.measuring = false;
+      al.solved = {};
+      al.photos.forEach((p) => { const d = al.data[p.camera]; if (d && d.w) { d.tried = true; al.solved[p.camera] = { dx: 0, dy: 0, rot: 0, scale: 1 }; } });
+      if (!Object.keys(al.solved).length) { alRender(); toast("The photos could not be read. Fire again."); return; }
+      al.step = 3; exp.alignSoloOn = false; alignScreen.panelScroll = 0;
+      alRender();
+    });
   }
   // ----- As marcas -----
   function alPhotoOf(camera) { return al.photos.find((p) => p.camera === camera); }
@@ -4811,7 +4932,7 @@
   function alEditFootNote(ed) {
     const n = $("csAlignNote"); if (!n || n.classList.contains("warn")) return;
     const k = alEditHand(ed);
-    n.textContent = "Values from the stick · " + k + (k === 1 ? " photo" : " photos") + " adjusted by hand";
+    n.textContent = (al.mode === "manual" ? "Manual · " : "Values from the stick · ") + k + (k === 1 ? " photo" : " photos") + " adjusted by hand";
     n.classList.add("rig-note");
   }
   // Tocar a sequência, na própria tela (pedido do dono, 2026-11-25): o editor monta uma camada por foto e entrega
@@ -4869,11 +4990,11 @@
         : " New sessions are cropped to " + ratioShown(ed.session.name, ed.st) + ". To keep every photo whole, set the cameras to the same ratio in Camera settings and fire again.");
       box.insertBefore(m, box.firstChild);
     }
-    const back = button("Back to the stick values", () => {
+    const back = button(al.mode === "manual" ? "Clear all adjustments" : "Back to the stick values", () => {
       // (só os ajustes de mover, tamanho e giro: o espelhamento de cada câmera fica)
       ed.items.forEach((it) => { const fl = alignFlip(ed.st.align.byFile[it.file]), v = Object.assign({}, ed.stick[it.file]); if (fl) v.flip = fl; else delete v.flip; ed.st.align.byFile[it.file] = v; });
       alEditChanged(ed); alRender();
-    }, { kind: "btn-link", title: "Drops the adjustments made by hand and goes back to the values worked out from the stick" });
+    }, { kind: "btn-link", title: al.mode === "manual" ? "Drops the adjustments made by hand: every photo goes back to as shot (the flip of each camera stays)" : "Drops the adjustments made by hand and goes back to the values worked out from the stick" });
     back.id = "alignBackStick";
     back.disabled = !alEditHand(ed);
     box.append(back);
@@ -4960,7 +5081,8 @@
     ed.paint();
   }
   function alRenderSave() {
-    alHead("Align cameras · save", "This is what the app will do to the photos of every new session. Adjust any photo by hand and play the sequence to check. Nothing changes on the cameras.", 3);
+    if (al.mode === "manual") alHead("Align cameras · manual", "Line each photo up by hand: move, size, rotation and flip. This is what the app will do to the photos of every new session. Nothing changes on the cameras.", 3);
+    else alHead("Align cameras · save", "This is what the app will do to the photos of every new session. Adjust any photo by hand and play the sequence to check. Nothing changes on the cameras.", 3);
     const main = $("csAlignMain");
     const ed = alEditEnsure();
     clearTimeout(ed.timer); ed.timer = 0; ed.view = null;
@@ -4984,7 +5106,7 @@
         gone.map((g) => "Camera " + alNum(g)).join(", ") + ".</b> If you save now " + (one ? "it gets" : "they get") + " no alignment, and the one " + (one ? "it" : "they") + " had is erased: " + (one ? "its" : "their") +
         " photos go into the next sessions without correction until you align again. To include " + (one ? "it" : "them") + ", plug " + (one ? "it" : "them") + " back, go back and fire again.</div>");
     }
-    alFoot("", [["← Back", "btn-secondary", () => { al.step = 2; alRender(); }], ["Cancel", "btn-secondary", alCancel],
+    alFoot("", [["← Back", "btn-secondary", () => { al.step = al.mode === "manual" ? 1 : 2; alRender(); }], ["Cancel", "btn-secondary", alCancel],
       [!gone.length ? "Save alignment" : gone.length === 1 ? "Save without it" : "Save without them", "btn-primary", alSave,
         { disabled: !alLive().some((p) => al.solved[p.camera]), title: ed.ratioOpen ? "The cameras shot in different shapes. Choose an aspect ratio in New sessions first." : "" }]]);
     alFootWarn();
@@ -5007,7 +5129,7 @@
     const cameras = alLive().filter((p) => al.solved[p.camera]).map((p) => {
       const d = al.data[p.camera], n = recipe(p);
       const flip = ed ? alignFlip(ed.st.align.byFile[p.file]) : alSavedFlip(p.camera);
-      return Object.assign({ camera: p.camera, order: p.order, width: d.w, height: d.h, marks: d.marks, dx: n.dx, dy: n.dy, rot: n.rot, scale: n.scale }, flip ? { flip } : {});
+      return Object.assign({ camera: p.camera, order: p.order, width: d.w, height: d.h }, d.marks ? { marks: d.marks } : {}, { dx: n.dx, dy: n.dy, rot: n.rot, scale: n.scale }, flip ? { flip } : {});
     });
     if (!cameras.length) return null;
     const left = alGoneAll().map((g) => "Camera " + alNum(g));
@@ -8444,10 +8566,10 @@
       }
       return wrap;
     };
-    const resetWrap = splitReset("Reset photo", false, rigStep ? "This photo goes back to the values from the stick" : rigOn() ? "This photo goes back to the alignment of the rig" : "");
+    const resetWrap = splitReset("Reset photo", false, rigStep ? (al.mode === "manual" ? "This photo goes back to as shot" : "This photo goes back to the values from the stick") : rigOn() ? "This photo goes back to the alignment of the rig" : "");
     const resetOne = resetWrap.firstChild;
     resets.appendChild(resetWrap);
-    resets.appendChild(splitReset("Reset all", true, rigStep ? "Every photo goes back to the values from the stick" : rigOn() ? "Every photo goes back to the alignment of the rig" : ""));
+    resets.appendChild(splitReset("Reset all", true, rigStep ? (al.mode === "manual" ? "Every photo goes back to as shot" : "Every photo goes back to the values from the stick") : rigOn() ? "Every photo goes back to the alignment of the rig" : ""));
     self.appendChild(resets);
     const cf = el("div", "align-cf", "Measuring the photos…");  // o quadro comum numa linha, aqui mesmo
     self.appendChild(cf);
@@ -12171,7 +12293,7 @@
   // para cá, o título e o rodapé são os desta janela. No botão da etapa aparece a tela atual (forma H1): "3 Alignment ›
   // Prepare" e três traços. O alinhamento só é gravado junto com o perfil (Replace / Save as new profile…): primeiro o
   // perfil, depois o alinhamento no Project, depois a parte Alignment do perfil. Entram todas as câmeras conectadas.
-  const RUPD_AL = ["Prepare", "Mark and aim", "Review"];
+  const rupdAlNames = () => (al.mode === "manual" ? ["Review"] : ["Mark and aim", "Review"]);
   function rigUpdAlignSheet() { return $("rigUpdOverlay").querySelector(".sheet"); }
   function rigUpdAlignShow() {
     const sheet = rigUpdAlignSheet(), body = $("rigUpdBody");
@@ -12187,6 +12309,7 @@
     const sheet = rigUpdAlignSheet();
     if (!sheet.classList.contains("pu-aligning")) return;
     sheet.classList.remove("pu-aligning");
+    alChooseHide();
     if (al.host === "upd" && al.open) { if (al.firing && csTest.capturing && !csTest.cancelling) csTakeTest(); al.firing = false; gaClose(); alEditOff(); al.open = false; }
   }
   function rigUpdAlignDetach() {
@@ -12204,39 +12327,34 @@
   }
   function rigUpdAlignHead(step) {
     const b = $("rigUpdSteps").querySelector('.cs-step[data-s="3"]');
-    if (!b) return;
+    if (!b || step < 2) return;  // (na janela de escolha o botão fica só "3 Alignment")
+    const names = rupdAlNames(), at = al.mode === "manual" ? 0 : step - 2;
     b.innerHTML = "";
-    b.append("3 Alignment", el("span", "cs-sub-sep", "›"), RUPD_AL[step - 1]);
+    b.append("3 Alignment", el("span", "cs-sub-sep", "›"), names[at]);
     const pr = el("span", "cs-sub-prog");
-    RUPD_AL.forEach((n, k) => pr.appendChild(el("i", k < step ? "on" : "")));
+    names.forEach((n, k) => pr.appendChild(el("i", k <= at ? "on" : "")));
     b.appendChild(pr);
-    b.dataset.sub = RUPD_AL[step - 1];
-    b.setAttribute("aria-label", "3 Alignment, " + RUPD_AL[step - 1] + ", screen " + step + " of 3");
+    b.dataset.sub = names[at];
+    b.setAttribute("aria-label", "3 Alignment, " + names[at] + ", screen " + (at + 1) + " of " + names.length);
   }
   const rigUpdAlignPhotos = () => { const ph = rupd.photos; return ph && ph.session && ph.items && ph.items.some((i) => i.file) ? ph : null; };
   function rigUpdAlignUse() {
     const ph = rigUpdAlignPhotos();
-    if (!ph || al.firing || busy) return;
+    if (!ph || al.firing || al.measuring || busy) return;
     al.firing = true;
     alGotPhotos([{ name: ph.session, photos: ph.items.filter((i) => i.file).map((i) => ({ camera: i.name, file: i.file, previewable: i.previewable !== false })) }]);
   }
   function rigUpdAlignFoot(buttons) {
     const by = (re) => buttons.find((b) => re.test(b[0])) || ["", "btn-secondary", () => {}, { disabled: true }];
-    if (al.step === 1 && al.firing) return { left: [], right: buttons };  // (só o Cancel das fotos)
     const cancel = ["Cancel", "btn-secondary", rigUpdCancel];
     const skip = ["Skip alignment", "btn-secondary", rigUpdAlignSkip, { title: "Save the profile without aligning now. The cameras without alignment stay without it." }];
-    if (al.step === 1) {
-      const has = !!rigUpdAlignPhotos();
-      return { left: [cancel, ["← Changes", "btn-secondary", () => rigUpdStepGo(2)]],
-        right: [skip, ["Use the photos of step 1", "btn-secondary", rigUpdAlignUse, { disabled: !has || busy, title: has ? "For when the stick with the three marks was already in the scene in the photos of 1 Camera positions" : "There are no photos from 1 Camera positions" }], by(/^Fire$/)] };
-    }
     const back = by(/Back/);
     if (al.step === 2) {
       const rev = by(/^Review/);
-      return { left: [cancel, ["← Prepare", back[1], back[2]]], right: [skip, by(/^Fire again/), ["Review →", rev[1], rev[2], rev[3]]] };
+      return { left: [cancel, ["← Back", back[1], back[2]]], right: [skip, by(/^Fire again/), ["Review →", rev[1], rev[2], rev[3]]] };
     }
     const save = by(/^Save/), off = !!(save[3] && save[3].disabled);
-    return { left: [cancel, ["← Mark and aim", back[1], back[2]]],
+    return { left: [cancel, [al.mode === "manual" ? "← Back" : "← Mark and aim", back[1], back[2]]],
       right: [["Replace “" + rupd.from + "”", "btn-secondary", () => rigUpdAlignFinish("overwrite"), { disabled: off }], ["Save as new profile…", "btn-primary", () => rigUpdAlignFinish("new"), { disabled: off }]] };
   }
   // Review › Replace / Save as new profile…: o alinhamento fica pronto para ser gravado junto com o perfil
@@ -15375,7 +15493,9 @@
   }
   window.addEventListener("resize", () => requestAnimationFrame(csSnapBody));
   if (window.ResizeObserver) new ResizeObserver(() => csSnapBody()).observe($("csBody"));
-  $("camSettingsBtn").addEventListener("click", () => {
+  // (também chamada pelo Align cameras quando as fotos chegam: o botão pode estar desligado nessa hora, e um clique
+  // nele não faria nada)
+  function openCamSettings(forAlign) {
     renderCamSettings();
     alLoadSaved();
     $("camSettingsOverlay").classList.remove("hidden");
@@ -15386,10 +15506,11 @@
     // sempre ao abrir (decisão do dono, 2026-12-02)
     const conn = cameras.filter((c) => c.connected).length;
     const have = camSettings.filter((c) => !c.notRead).length;
-    if (conn <= CS_POLL_MAX || have < conn) window.readCameraSettings();
+    if (!(forAlign && busy) && (conn <= CS_POLL_MAX || have < conn)) window.readCameraSettings();
     clearInterval(csPoll);
     csPoll = setInterval(csPollTick, 3000);
-  });
+  }
+  $("camSettingsBtn").addEventListener("click", () => openCamSettings(false));
   $("csTest").addEventListener("click", () => csTakeTest());
   $("csDone").addEventListener("click", closeCamSettingsAsk);
   // Read again fica desligado enquanto as câmeras estão sendo lidas (pedido do dono, 2026-12-02)
@@ -15496,6 +15617,7 @@
     rigUpdOverlay: () => rigUpdCancel(),
     camSettingsOverlay: () => closeCamSettingsAsk(),
     dialogOverlay: () => { const b = dialogCancelButton(); if (b) b.click(); },
+    alModeOverlay: () => alChooseCancel(),
   };
   Object.keys(OVERLAY_CANCEL).forEach((id) => {
     const overlay = $(id);
@@ -15510,7 +15632,7 @@
   // Settings / About, que é registrado antes e pararia o evento: devolve true se tratou.
   function overlayKeydown(e) {
     if (e.overlayHandled || (openMenu && !openMenu.classList.contains("rig-profile-menu"))) return false;  // (o menu do Rig profile fica aberto por baixo das caixas)
-    const open = ["promptOverlay", "dialogOverlay", "projectPickOverlay", "projectOverlay", "exportOverlay", "orderOverlay", "rigUpdOverlay"]
+    const open = ["promptOverlay", "dialogOverlay", "alModeOverlay", "projectPickOverlay", "projectOverlay", "exportOverlay", "orderOverlay", "rigUpdOverlay"]
       .find((id) => !$(id).classList.contains("hidden"));
     if (!open) return false;
     // Settings ou About por cima (de qualquer janela): o Esc é deles; a janela de baixo continua como estava
