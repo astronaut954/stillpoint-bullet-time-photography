@@ -101,3 +101,11 @@ html.kbd-focus :focus { outline: 2px solid var(--noct-primary); outline-offset: 
 /* O mapa: mão aberta por cima, fechada enquanto segura (dono, 2026-12-16) */
 .ga-mini { cursor: grab; }
 html.grabbing, html.grabbing * { cursor: grabbing !important; }
+
+/* Fire all cameras: o andamento em cima da foto grande (o mesmo desenho da espera do Align cameras) */
+.ga-wait { position: absolute; inset: 0; z-index: 9; background: rgba(0, 12, 4, .9); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
+.ga-wait.hidden { display: none; }
+.ga-wait .big { font: 700 22px/1 var(--noct-font-mono); letter-spacing: .2em; text-transform: uppercase; color: var(--noct-primary); text-align: center; }
+.ga-wait-bar { position: relative; width: 420px; max-width: 80%; height: 8px; background: var(--noct-border); }
+.ga-wait-bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--noct-primary); transition: width .15s linear; }
+.ga-wait-line { min-height: 12px; font: 600 12px/1 var(--noct-font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--noct-text); }

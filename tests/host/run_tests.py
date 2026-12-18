@@ -2989,10 +2989,14 @@ def scenario_guided_aim(t, name, photos):
               bool(after) and A("() => document.getElementById('gaName').textContent") == after, after)
         aim.screenshot(path=os.path.join(BUILD, "fail-guided-aim-end.png"))
         # Fire again: as fotos novas saem com as câmeras já acertadas; sem mexer depois, dá para rever o alinhamento
-        t.button("Fire again")
+        # (2026-12-18: pelo Fire all cameras da própria janela, que mostra o andamento em cima da foto grande)
+        aim.click("#gaFireAll")
+        gw = t.wait(lambda: A("() => { const w = document.getElementById('gaWait'); return !w.classList.contains('hidden') && /Taking|Receiving|Finding/i.test(document.getElementById('gaWaitTitle').textContent); }"), 10, 0.03)
+        check(t, "guided aim: 'Fire all cameras' takes a photo with every camera and shows the progress over the big photo", gw, A("() => document.getElementById('gaWait').className + ' ' + document.getElementById('gaWaitTitle').textContent"))
         ok = t.wait(lambda: t.js("() => document.querySelectorAll('#csAlignMain .ma-item.ready').length === 4 && !/Finding|Taking/.test(document.querySelector('#csAlign').textContent)"), 60)
         check(t, "guided aim: after 'Fire again' the cameras fixed with Live aim show Ready in the photos too", ok,
               t.js("() => [...document.querySelectorAll('#csAlignMain .ma-item')].map(i => i.dataset.camera + ':' + i.className)"))
+        check(t, "guided aim: the progress goes away when the photos are in", t.wait(lambda: A("() => document.getElementById('gaWait').classList.contains('hidden')"), 10))
         time.sleep(1.5)
         check(t, "guided aim: with new photos and no camera moved since, 'Review alignment' is on again",
               t.js("() => ![...document.querySelectorAll('#csAlignFoot button')].find(x => x.textContent === 'Review alignment').disabled"))

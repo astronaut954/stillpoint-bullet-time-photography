@@ -4054,6 +4054,7 @@
     if ($("csAlignSlow")) { $("csAlignSlow").classList.toggle("hidden", !slow); $("csAlignSlowBtns").classList.toggle("hidden", !slow); }
     waitFill($("csAlignWaitTitle"), $("csAlignWaitBar"), $("csAlignWaitLine"),
       finding ? "Finding the marks" : csTest.wait && csTest.wait.title || "Taking a photo with each camera", finding ? al.progress : csTest.wait);
+    if (ga.open) gaPush();  // (a janela Guided aim mostra o mesmo andamento)
   }
   // O andamento das fotos do Test shot (também o do Fire e do Fire again do Align cameras)
   function csWaitSet(title, done, total, unit) {
@@ -4235,6 +4236,14 @@
       lines: alLines(p.camera),
       inst: al.ref ? alInst(p.camera) : [{ k: "warn", cls: "info", text: "No marks yet", sub: "click the three marks in one photo, in the main window, to get the instructions" }],
       firing: !!al.firing || !!al.firingOne || !!csTest.capturing,
+      // Todas as câmeras disparando (ou o app achando as marcas): o andamento em cima da foto grande (dono, 2026-12-18)
+      wait: (() => {
+        const g = al.busy ? al.progress : al.firing ? csTest.wait : null;
+        if (!al.busy && !al.firing) return null;
+        const left = g && g.done > 0 && g.done < g.total ? Math.round((Date.now() - g.since) / g.done * (g.total - g.done) / 1000) : 0;
+        return { title: al.busy ? "Finding the marks" : g && g.title || "Taking a photo with each camera", done: g ? g.done | 0 : 0, total: g ? g.total | 0 : 0,
+          unit: g && g.unit || "photos", left: left >= 2 ? left : 0 };
+      })(),
       flashN: ga.flashN || 0,
       tabs: list.map((q) => ({ camera: q.camera, order: q.order, state: gaTab(q.camera) })),
       ready: list.length > 0 && list.every((q) => gaTab(q.camera) === "done"),

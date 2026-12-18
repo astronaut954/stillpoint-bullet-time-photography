@@ -104,6 +104,10 @@
     // O clarão do disparo desta janela (Fire again daqui): em cima da imagem
     if (st.flashN && S.flashN !== undefined && st.flashN !== S.flashN) { const f = $("gaFlash"); f.classList.remove("hidden"); f.style.animation = "none"; void f.offsetWidth; f.style.animation = ""; setTimeout(() => f.classList.add("hidden"), 500); }
     S.flashN = st.flashN || 0;
+    // Todas as câmeras disparando (Fire all cameras) ou o app achando as marcas: o andamento em cima da foto
+    { const w = $("gaWait"), g = st.wait; w.classList.toggle("hidden", !g);
+      if (g) { $("gaWaitTitle").textContent = g.title; $("gaWaitBar").style.width = (g.total ? g.done / g.total * 100 : 0) + "%";
+        $("gaWaitLine").textContent = g.total ? g.done + " of " + g.total + " " + g.unit + (g.left ? " · about " + g.left + " seconds left" : "") : ""; } }
     // Os instrumentos: refeitos a cada estado que chega (com Live aim, a cada quadro: mexem junto com a câmera)
     { const html = instHtml(st.inst, esc); if (S.instHtml !== html) { S.instHtml = html; $("gaInst").innerHTML = html; } }
     $("gaNum").textContent = pad(st.order);
