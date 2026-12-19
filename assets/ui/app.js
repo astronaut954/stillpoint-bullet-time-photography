@@ -8124,7 +8124,6 @@
           if (e.button !== 0) return;
           e.preventDefault(); e.stopPropagation();
           try { h.setPointerCapture(e.pointerId); } catch (x) {}
-          line.classList.add("dragging");
           const move = (ev) => {
             const r = ratio.getBoundingClientRect(); if (!r.width || !r.height) return;
             let f = horiz ? (ev.clientY - r.top) / r.height : (ev.clientX - r.left) / r.width;
@@ -8135,7 +8134,7 @@
             p2[k] = Math.round(f * 10000) / 10000; alignPrefs.sizeGuidePos = p2;
             line.style[horiz ? "top" : "left"] = p2[k] * 100 + "%";
           };
-          const up = () => { h.removeEventListener("pointermove", move); h.removeEventListener("pointerup", up); h.removeEventListener("pointercancel", up); line.classList.remove("dragging"); saveAlignPrefs(); };
+          const up = () => { h.removeEventListener("pointermove", move); h.removeEventListener("pointerup", up); h.removeEventListener("pointercancel", up); saveAlignPrefs(); };
           h.addEventListener("pointermove", move); h.addEventListener("pointerup", up); h.addEventListener("pointercancel", up);
         });
         line.append(tag, h); sgBox.appendChild(line);

@@ -3672,11 +3672,10 @@ button.cs-step:not(.on):hover { border-color: var(--noct-border); color: var(--n
 .align-sg-line.h .align-sg-handle { right: -8px; top: -5px; cursor: ns-resize; }
 .align-sg-line.v .align-sg-handle { bottom: -8px; left: -5px; cursor: ew-resize; }
 
-/* As etiquetas das guias de tamanho somem com as outras enquanto o mouse se mexe e voltam quando ele para; a da
-   linha que está sendo arrastada fica à vista (dono, 2026-12-19) */
+/* As etiquetas das guias de tamanho somem com as outras enquanto o mouse se mexe e voltam quando ele para
+   (dono, 2026-12-19; também durante o arraste de uma linha) */
 .align-sg-tag { transition: opacity .25s; }
 .align-stage.quiet .align-sg-tag { opacity: 0; }
-.align-stage.quiet .align-sg-line.dragging .align-sg-tag, .align-sg-line.dragging .align-sg-tag { opacity: 1; }
 /* O botão único dos três interruptores de vista e a lista dele */
 .align-guide.has-more::after { content: ""; position: absolute; right: 3px; bottom: 3px; border-style: solid; border-width: 0 0 5px 5px; border-color: transparent transparent currentColor transparent; }
 .align-view-fly .align-fly-item { grid-template-columns: 1fr auto 16px; min-width: 290px; }

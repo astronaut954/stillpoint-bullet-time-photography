@@ -3684,8 +3684,8 @@ def scenario_align_entry(t, name, photos):
         t.page.keyboard.press("ArrowRight"); time.sleep(1.0)
         top2 = t.js("() => { const l = document.querySelector('#alignSizeGuides .align-sg-line[data-side=t]'); return l ? l.getBoundingClientRect().top : null; }")
         t.page.keyboard.press("ArrowLeft"); time.sleep(0.6)
-        check(t, "align, adjusting screen: D walks the size guides through three states in this order (two horizontal lines; two horizontal and two vertical; nothing); a line dragged by its square stays where it was put on the next photo, shows its label while dragged, and dragging it does not move the photo",
-              s0[2] == "" and s1[0] == "111" and s1[2] == "tb" and s2[2] == "tblr" and s3[2] == "" and tagdrag == "1" and abs((top1 - top0) - 40) <= 2 and top2 is not None and abs(top2 - top1) <= 1.5 and f1 == [0, 0, 100, 0], (s0, s1, s2, s3, top0, top1, top2, f1))
+        check(t, "align, adjusting screen: D walks the size guides through three states in this order (two horizontal lines; two horizontal and two vertical; nothing); a line dragged by its square stays where it was put on the next photo, its label hides while the mouse moves (also while it is dragged), and dragging it does not move the photo",
+              s0[2] == "" and s1[0] == "111" and s1[2] == "tb" and s2[2] == "tblr" and s3[2] == "" and tagdrag == "0" and abs((top1 - top0) - 40) <= 2 and top2 is not None and abs(top2 - top1) <= 1.5 and f1 == [0, 0, 100, 0], (s0, s1, s2, s3, top0, top1, top2, f1))
         t.page.keyboard.press("d"); time.sleep(0.2); t.page.keyboard.press("d"); time.sleep(0.2)
         t.js("() => { try { const p = JSON.parse(localStorage.getItem('stillpoint.alignPrefs') || '{}'); delete p.sizeGuide; delete p.sizeGuidePos; p.cross = true; p.edges = true; localStorage.setItem('stillpoint.alignPrefs', JSON.stringify(p)); } catch (e) {} }")
         t.js("() => [...document.querySelectorAll('#csAlignFoot button')].find(b => b.textContent === 'Cancel').click()"); time.sleep(0.5)
