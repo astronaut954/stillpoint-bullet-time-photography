@@ -59,6 +59,8 @@ Manter esta lista em dia sempre que algo entrar, sair ou for publicado.
 - **Alinhamento de fotos pela janela principal** (ideia do dono, 2026-12-16; ainda a decidir junto com o agente se
   faz sentido): poder ligar e desligar o alinhamento de uma sessão direto na tela principal e criar ou editar um
   alinhamento só dela ali, sem passar pelo Export. Não implementar antes dessa conversa; depois, protótipo.
+- **Indicação de sessão alinhada** (pedido do dono, 2026-12-19): na tela principal, no Project window e no fullscreen
+  da sessão precisa aparecer uma indicação de que ela foi alinhada. Ainda sem desenho; protótipo antes.
 - **Copiar o alinhamento de um Rig profile para outro** (pedido do dono, 2026-12-16): poder levar o alinhamento
   das câmeras de um perfil para outro. Ainda sem desenho; precisa de protótipo antes.
 - **FEITO (2026-12-19, N3 escolhido pelo dono): `RIG | AS SHOT` no lugar do menu, `RESET ALL` sem seta.** Revisitar o menu `ALIGNMENT` do Align photos (pedido do dono, 2026-12-16): o menu com "Rig · data · edited" e

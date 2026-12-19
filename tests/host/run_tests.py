@@ -3606,6 +3606,12 @@ def scenario_align_entry(t, name, photos):
         moved = [c for c in cams if abs(c.get("dx", 0)) > 1e-6]
         check(t, "align, manual: Save alignment keeps what was done by hand (one camera moved, the others as shot, no marks in the file); the footer carries no sentence about it",
               hand == "|1" and closed and len(cams) == 3 and len(moved) == 1 and all(abs(c.get("rot", 0)) < 1e-9 and abs(c.get("scale", 1) - 1) < 1e-9 and "marks" not in c for c in cams), (hand, closed, cams))
+        # 2026-12-19: a sessão tirada depois recebe o alinhamento já na janela principal, sem abrir o Export
+        b4 = {x["name"] for x in t.sessions()}
+        t.shoot()
+        newn = lambda: next((x for x in t.sessions() if x["name"] not in b4), None)
+        got = t.wait(lambda: bool(newn()) and (newn().get("align") or "") != "" and newn().get("alignMode") == "rig", 20)
+        check(t, "align: a session shot after the alignment gets it in the main window, without opening Export (alignment written in the session, mode Rig)", got, {k: str(v)[:120] for k, v in (newn() or {}).items() if k in ("crop", "align", "alignMode")})
         t.js("() => document.getElementById('alignBtn').click()"); time.sleep(0.8)
         t.js("() => { const o = document.getElementById('dialogOverlay'); if (!o.classList.contains('hidden')) [...o.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Align cameras').click(); }")
         time.sleep(0.6)

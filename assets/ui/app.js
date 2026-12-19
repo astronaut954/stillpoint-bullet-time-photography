@@ -1809,6 +1809,23 @@
     const st = settingsFor(s.name); cropLoad(s, st); alignLoad(s, st);
     return st.crop.ratio !== "asshot" || sessionAligned(s, st);
   }
+  function mainRigRefresh(session) {
+    const st = settingsFor(session.name);
+    if (!rigOf(session) || framingLocked(session) || !$("exportOverlay").classList.contains("hidden")) return;
+    alignLoad(session, st); cropLoad(session, st);
+    if (alignModeOf(session, st) !== "rig" || needsRatio(session, st) || st.align.rigBusy) return;
+    const key = st.crop.ratio + "/" + (st.crop.orient || "") + "/" + (st.crop.res || "") + "/" + rigOf(session).savedAt;
+    if (st.align.rigKey === key) return;
+    st.align.rigBusy = true;
+    rigApply(session, st, false).then((changed) => {
+      st.align.rigBusy = false; st.align.rigKey = key;
+      rigModeSave(session, st, "rig");
+      if (!changed || !currentSession || currentSession.name !== session.name) return;
+      const cur = sessions.find((x) => x.name === session.name) || session;
+      mainViewPaint();
+      if (mainView.aligned) sessionGallery.setItems(sessionItems(cur), sessionGallery.index);
+    }).catch(() => { st.align.rigBusy = false; st.align.rigKey = key; });
+  }
   function mainViewPaint() {
     const stage = ui.sessionGallery.querySelector(".stage");
     const s = currentSession && sessions.find((x) => x.name === currentSession.name);
@@ -2759,6 +2776,9 @@
     // (as marcas de proporção aparecem quando a medida fica pronta; se a medida revelar proporções misturadas, o
     // Original | Aligned entra e as fotos são refeitas)
     { const had = !!mainView.shown; Promise.resolve(measureSessionRatios(session)).then(() => { if (currentSession !== session) return; mainViewPaint(); if (!had && mainView.shown && mainView.aligned) sessionGallery.setItems(sessionItems(session), sessionGallery.index); }); }
+    // O alinhamento do rig desta sessão é calculado aqui também (antes só ao abrir o Export: na janela principal a
+    // sessão aparecia sem ele até lá; relato do dono, 2026-12-19). Quando muda algo, as fotos são refeitas.
+    mainRigRefresh(session);
     if (resume && isFullscreen() && !editing.on) togglePlay();
   }
 
