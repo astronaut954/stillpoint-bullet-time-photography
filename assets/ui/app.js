@@ -1820,6 +1820,7 @@
     rigApply(session, st, false).then((changed) => {
       st.align.rigBusy = false; st.align.rigKey = key;
       rigModeSave(session, st, "rig");
+      renderSessionListSoon();  // (a etiqueta "Aligned · Rig" passa a saber se há ajuste à mão por cima)
       if (!changed || !currentSession || currentSession.name !== session.name) return;
       const cur = sessions.find((x) => x.name === session.name) || session;
       mainViewPaint();
@@ -2401,6 +2402,7 @@
       li.querySelector(".folder-meta").textContent = [plural(count, "photo", "photos"), label.detail].filter(Boolean).join(" · ");
       if (deletedBySession[s.name]) li.querySelector(".folder-meta").after(deletedTag(deletedBySession[s.name]));
       if (s.missing > 0) li.querySelector(".folder-meta").after(missingTag(s.missing));
+      { const at = alignedTag(s); if (at) li.querySelector(".folder-meta").after(at); }
       if (mixed) li.querySelector(".folder-meta").after(mixedTag(s.name, ratioInfoCached(s.name)));
       if (editTagFor(s.name)) li.querySelector(".folder-meta").after(editTagFor(s.name));
       if (projectOpen) {
@@ -2566,6 +2568,7 @@
   function headTags(session, r) {
     const f = document.createDocumentFragment();
     if (r && r.mixed) f.appendChild(mixedTag(session.name, r));
+    { const at = alignedTag(session); if (at) f.appendChild(at); }
     if (deletedBySession[session.name]) f.appendChild(deletedTag(deletedBySession[session.name]));
     if (editTagFor(session.name)) f.appendChild(editTagFor(session.name));
     return f.childNodes.length ? f : null;
@@ -2695,6 +2698,33 @@
   function mixedTipText(name, info) {
     const r = sessionCrop[name];
     return ratioText(info) + (r ? " Crop on export: " + mainRatioName(name, r, info) + " (keeps " + mainKeep(name, r, info) + "%)." : "");
+  }
+  // Etiqueta de sessão alinhada (A3, escolha do dono em 2026-12-19): aparece só quando o alinhamento está valendo
+  // (RIG escolhido, ou ajuste à mão), na lista Sessions, no Project window e no alto da tela cheia. Diz de onde vem:
+  // "Aligned · Rig", "Aligned · Rig · Edited" (ajuste à mão por cima do rig) ou "Aligned" (só à mão).
+  function alignedSay(session) {
+    const st = settingsFor(session.name);
+    alignLoad(session, st); cropLoad(session, st);
+    if (needsRatio(session, st)) return "";
+    const by = st.align.byFile || {};
+    if (rigOf(session) && alignModeOf(session, st) === "rig") {
+      const auto = st.align.auto;
+      const edited = !!auto && Object.keys(auto).some((f) => rigEntryText(by[f]) !== auto[f] || alignFlip(by[f]) !== rigFlipOf(st, f));
+      return edited ? "Aligned · Rig · Edited" : "Aligned · Rig";
+    }
+    return Object.keys(by).some((f) => !alignBlank(by[f])) ? "Aligned" : "";
+  }
+  function alignedTag(session) {
+    let say = ""; try { say = alignedSay(session); } catch (e) { say = ""; }
+    if (!say) return null;
+    const t = el("span", "missing-tag aligned-tag");
+    const ic = $("alignBtn") && $("alignBtn").querySelector("svg");
+    if (ic) { const c = ic.cloneNode(true); c.setAttribute("width", 10); c.setAttribute("height", 10); t.appendChild(c); }
+    t.appendChild(el("span", "", say));
+    const rig = rigOf(session);
+    t.dataset.itip = say === "Aligned" ? "The photos of this session were lined up by hand in Align photos. They are shown and exported that way."
+      : "The photos of this session are shown and exported with the camera alignment of the rig" + (rig && rig.savedAt ? " (saved " + alWhen(rig.savedAt) + ")" : "") + (say.endsWith("Edited") ? ", with adjustments made by hand in Align photos on top of it." : ".");
+    return t;
   }
   function mixedTag(name, info) {
     const t = el("span", "missing-tag mixed-tag", "Mixed ratios");
@@ -17625,6 +17655,7 @@
       // Avisos na coluna Session, embaixo da data, como na lista Sessions (a coluna Edited fica só com as editadas)
       const warnBox = el("span", "project-row-warns");
       { const ri = ratioInfoCached(s.name); if (ri && ri.mixed) warnBox.appendChild(mixedTag(s.name, ri)); }
+      { const at = alignedTag(s); if (at) warnBox.appendChild(at); }
       if (s.missing > 0) warnBox.appendChild(missingTag(s.missing));
       if (deletedBySession[s.name]) warnBox.appendChild(deletedTag(deletedBySession[s.name]));
       if (editTagFor(s.name)) warnBox.appendChild(editTagFor(s.name));

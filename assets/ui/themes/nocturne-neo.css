@@ -3682,3 +3682,6 @@ button.cs-step:not(.on):hover { border-color: var(--noct-border); color: var(--n
 .align-tools svg { width: 16px; height: 16px; }
 .align-tools-sep { margin: 3px 0 2px; }
 .align-tool.has-more::after { right: 2px; bottom: 2px; border-width: 0 0 4px 4px; }
+
+/* Etiqueta de sessão alinhada (A3, 2026-12-19): verde, linha contínua (é o estado normal), com o ícone do Align cameras */
+.missing-tag.aligned-tag { display: inline-flex; align-items: center; gap: 5px; border-color: var(--noct-primary); color: var(--noct-primary); cursor: help; }

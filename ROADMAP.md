@@ -59,7 +59,13 @@ Manter esta lista em dia sempre que algo entrar, sair ou for publicado.
 - **Alinhamento de fotos pela janela principal** (ideia do dono, 2026-12-16; ainda a decidir junto com o agente se
   faz sentido): poder ligar e desligar o alinhamento de uma sessão direto na tela principal e criar ou editar um
   alinhamento só dela ali, sem passar pelo Export. Não implementar antes dessa conversa; depois, protótipo.
-- **Indicação de sessão alinhada** (pedido do dono, 2026-12-19): na tela principal, no Project window e no fullscreen
+- **Experiência de alinhar e de editar a sessão** (observação do dono, 2026-12-19; conversar antes de mudar): existe o
+  alinhamento do rig e existe o alinhamento de uma sessão, que pode ou não ser o do rig. Hoje só dá para alinhar uma
+  sessão individualmente pelo Export, e, na leitura do dono, isso não fica guardado na sessão que está no projeto, o
+  que deixa a experiência estranha (a conferir no código antes da conversa). A edição também só existe dentro do
+  Export, e o dono sente (diz que pode estar errado) que editar apenas ali é esquisito. Liga-se aos itens "Repensar
+  o fluxo de exportação" e "Alinhamento de fotos pela janela principal".
+- **FEITO (2026-12-19, A3 escolhido pelo dono): etiqueta `ALIGNED · RIG` / `ALIGNED · RIG · EDITED` / `ALIGNED`, só quando o alinhamento está valendo.** Indicação de sessão alinhada (pedido do dono, 2026-12-19): na tela principal, no Project window e no fullscreen
   da sessão precisa aparecer uma indicação de que ela foi alinhada. Ainda sem desenho; protótipo antes.
 - **Copiar o alinhamento de um Rig profile para outro** (pedido do dono, 2026-12-16): poder levar o alinhamento
   das câmeras de um perfil para outro. Ainda sem desenho; precisa de protótipo antes.
