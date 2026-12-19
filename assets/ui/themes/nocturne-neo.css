@@ -3676,7 +3676,9 @@ button.cs-step:not(.on):hover { border-color: var(--noct-border); color: var(--n
    (dono, 2026-12-19; também durante o arraste de uma linha) */
 .align-sg-tag { transition: opacity .25s; }
 .align-stage.quiet .align-sg-tag { opacity: 0; }
-/* O botão único dos três interruptores de vista e a lista dele */
-.align-guide.has-more::after { content: ""; position: absolute; right: 3px; bottom: 3px; border-style: solid; border-width: 0 0 5px 5px; border-color: transparent transparent currentColor transparent; }
-.align-view-fly .align-fly-item { grid-template-columns: 1fr auto 16px; min-width: 290px; }
-.align-view-fly .align-fly-state { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; opacity: .85; }
+/* Barra da esquerda da tela de ajuste mais compacta (B0, pedido do dono em 2026-12-19): dez botões numa coluna só */
+.align-tools { grid-template-columns: repeat(var(--cols, 1), 30px); gap: 3px; padding: 5px; }
+.align-tool, .align-guide { width: 30px; height: 30px; }
+.align-tools svg { width: 16px; height: 16px; }
+.align-tools-sep { margin: 3px 0 2px; }
+.align-tool.has-more::after { right: 2px; bottom: 2px; border-width: 0 0 4px 4px; }

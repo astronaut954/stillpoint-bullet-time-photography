@@ -8059,11 +8059,14 @@
       });
       cross.classList.toggle("hidden", alignPrefs.cross === false);
       stage.classList.toggle("clean", alignPrefs.edges === false);
-      { const sg = sgState(), any = viewAny();
-        viewBtn.classList.toggle("on", any); viewBtn.setAttribute("aria-pressed", any ? "true" : "false");
-        viewBtn.dataset.cross = alignPrefs.cross !== false ? "1" : "0"; viewBtn.dataset.edges = alignPrefs.edges !== false ? "1" : "0"; viewBtn.dataset.size = String(sg);
-        viewBtn.title = "Guides: center cross " + (alignPrefs.cross !== false ? "on" : "off") + " (W), handles " + (alignPrefs.edges !== false ? "on" : "off") + " (E), size guides " + SG_SAY[sg] + " (D). Click to turn the three " + (any ? "off" : "on") + ". Hold or right-click to change each one";
-        sgPaint(); viewFlyPaint(); }
+      guideBtns.cross.classList.toggle("on", alignPrefs.cross !== false);
+      guideBtns.edges.classList.toggle("on", alignPrefs.edges !== false);
+      guideBtns.cross.title = "Center cross: " + (alignPrefs.cross !== false ? "on" : "off") + " (W)";
+      guideBtns.edges.title = "Handles and what is outside the canvas: " + (alignPrefs.edges !== false ? "on" : "off") + " (E)";
+      { const sg = sgState(); guideBtns.size.classList.toggle("on", sg > 0); guideBtns.size.dataset.state = String(sg);
+        guideBtns.size.innerHTML = '<svg viewBox="0 0 14 14" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">' + SG_ICON[sg] + "</svg>";
+        guideBtns.size.title = "Size guides: " + SG_SAY[sg] + ". Click for " + SG_SAY[sg === 1 ? 2 : sg === 2 ? 0 : 1] + " (D)";
+        sgPaint(); }
       if (!first && exp.alignLayout) exp.alignLayout();
     };
     TOOL_GROUPS.forEach((g, gi) => {
@@ -8095,13 +8098,15 @@
       toolBtns[gi] = b; tools.appendChild(b);
     });
     tools.appendChild(el("span", "align-tools-sep"));
-    // Os três interruptores de vista (cruz, alças, guias de tamanho) num botão só (decisão do dono, 2026-12-19):
-    // clicar liga os três (as guias de tamanho entram com as horizontais e as verticais); clicar de novo desliga os
-    // três. Botão direito (ou segurar, ou Enter no teclado) abre a lista, onde cada um liga, desliga e muda sozinho.
+    // Os três interruptores de vista, cada um no seu botão (B0, escolha do dono em 2026-12-19, depois de experimentar
+    // os três num botão só com lista): cruz (W), alças e o que fica fora do canvas (E), guias de tamanho (D)
     const guideBtns = {};
-    const viewBtn = el("button", "align-guide has-more"); viewBtn.type = "button"; viewBtn.dataset.guide = "view"; viewBtn.id = "alignViewBtn";
-    viewBtn.innerHTML = '<svg viewBox="0 0 14 14" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1 3.500h12M1 10.500h12M3.500 1v12M10.500 1v12"/><path d="M7 5.500v3M5.500 7h3"/></svg>';
-    tools.appendChild(viewBtn);
+    [["cross", "plus"], ["edges", "guideEdges"]].forEach(([key, ic]) => {
+      const b = el("button", "align-guide");
+      b.type = "button"; b.dataset.guide = key; b.innerHTML = icon(ic, 18);
+      b.addEventListener("click", () => { alignPrefs[key] = alignPrefs[key] === false; saveAlignPrefs(); paintTools(); });
+      guideBtns[key] = b; tools.appendChild(b);
+    });
     // Guias de tamanho (T1, escolha do dono em 2026-12-19): linhas fixas no canvas, postas uma vez, que ficam no mesmo
     // lugar em todas as fotos. O botão tem três estados, nesta ordem: duas horizontais; duas horizontais e duas
     // verticais; nada. Atalho: D. O lugar de cada linha (fração do canvas) fica guardado com as outras preferências.
@@ -8140,46 +8145,10 @@
         line.append(tag, h); sgBox.appendChild(line);
       });
     };
+    const sgBtn = el("button", "align-guide"); sgBtn.type = "button"; sgBtn.dataset.guide = "size";
     const sgNext = () => { alignPrefs.sizeGuide = sgState() === 1 ? 2 : sgState() === 2 ? 0 : 1; saveAlignPrefs(); paintTools(); };
-    const viewAny = () => alignPrefs.cross !== false || alignPrefs.edges !== false || sgState() > 0;
-    const viewAll = () => { const on = !viewAny(); alignPrefs.cross = on; alignPrefs.edges = on; alignPrefs.sizeGuide = on ? 2 : 0; saveAlignPrefs(); paintTools(); };
-    const VIEW_ITEMS = [["cross", "Center cross", "W", () => { alignPrefs.cross = alignPrefs.cross === false; }, () => alignPrefs.cross !== false ? "On" : "Off"],
-      ["edges", "Handles and outside", "E", () => { alignPrefs.edges = alignPrefs.edges === false; }, () => alignPrefs.edges !== false ? "On" : "Off"],
-      ["size", "Size guides", "D", () => { alignPrefs.sizeGuide = sgState() === 1 ? 2 : sgState() === 2 ? 0 : 1; }, () => ["Off", "Horizontal", "Horizontal + vertical"][sgState()]]];
-    const viewFlyPaint = () => {
-      if (!fly || fly.dataset.kind !== "view") return;
-      VIEW_ITEMS.forEach(([key, , , , say]) => { const b = fly.querySelector('[data-guide="' + key + '"]'); const on = key === "size" ? sgState() > 0 : alignPrefs[key] !== false;
-        b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); b.querySelector(".align-fly-state").textContent = say(); });
-    };
-    const openViewFly = () => {
-      closeFly();
-      fly = el("div", "align-flyout align-view-fly"); fly.id = "alignFlyout"; fly.dataset.kind = "view";
-      VIEW_ITEMS.forEach(([key, name, letter, flip]) => {
-        const b = el("button", "align-fly-item"); b.type = "button"; b.dataset.guide = key;
-        b.append(el("span", "align-fly-name", name), el("span", "align-fly-state", ""), el("span", "align-fly-key", letter));
-        // (a lista fica aberta: dá para mexer nos três sem abrir de novo; fecha com Esc ou clicando fora)
-        b.addEventListener("click", () => { flip(); saveAlignPrefs(); paintTools(); });
-        fly.appendChild(b);
-      });
-      stage.appendChild(fly);
-      viewFlyPaint();
-      const sr = stage.getBoundingClientRect(), r = viewBtn.getBoundingClientRect();
-      fly.style.left = Math.round(r.right - sr.left + 8) + "px";
-      fly.style.top = Math.round(Math.max(6, Math.min(r.top - sr.top, stage.clientHeight - fly.offsetHeight - 6))) + "px";
-      setTimeout(() => { document.addEventListener("pointerdown", flyOutside, true); window.addEventListener("keydown", flyKey, true); }, 0);
-    };
-    { let hold = 0, opened = false;
-      viewBtn.addEventListener("click", () => { if (opened) { opened = false; return; } closeFly(); viewAll(); });
-      viewBtn.addEventListener("pointerdown", (e) => { if (e.button !== 0) return; opened = false; hold = setTimeout(() => { opened = true; openViewFly(); }, 350); });
-      viewBtn.addEventListener("pointerup", () => clearTimeout(hold)); viewBtn.addEventListener("pointerleave", () => clearTimeout(hold));
-      viewBtn.addEventListener("contextmenu", (e) => { e.preventDefault(); clearTimeout(hold); openViewFly(); });
-      viewBtn.keyAct = (key) => {
-        if (key !== "Enter" && key !== " ") return false;
-        openViewFly(); flyFrom = viewBtn; document.documentElement.classList.add("kbd-focus");
-        const first = fly && fly.querySelector("button"); if (first) first.focus();
-        return true;
-      };
-    }
+    sgBtn.addEventListener("click", sgNext);
+    guideBtns.size = sgBtn; tools.appendChild(sgBtn);
     // Edição global (decisão do dono, 2026-11-26; protótipo G2): desligada por padrão; ligada (laranja), toda
     // mudança feita numa foto vale para todas, como a mesma mudança em volta de uma âncora só, presa ao canvas
     tools.appendChild(el("span", "align-tools-sep"));
