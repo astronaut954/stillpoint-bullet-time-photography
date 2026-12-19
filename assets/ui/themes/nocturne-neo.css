@@ -287,7 +287,7 @@ button { font: inherit; }
 .btn-overlay:hover { border-color: var(--noct-primary); color: var(--noct-primary); }
 
 /* ---------- Sessões ---------- */
-.sessions-panel { display: grid; grid-template-columns: 220px minmax(0, 1fr); padding: 0 0 0 var(--rail-w); overflow: hidden; }
+.sessions-panel { display: grid; grid-template-columns: 300px minmax(0, 1fr); padding: 0 0 0 var(--rail-w); overflow: hidden; }  /* (220 → 300 px em 2026-12-19: cabe "Aligned · Manual" ao lado da proporção, com cadeado) */
 .session-folders { border-right: 1px solid var(--noct-border); padding: 14px 10px 14px 16px; overflow: auto; min-height: 0; }
 .folder-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .folder {
@@ -3714,3 +3714,12 @@ button.cs-step:not(.on):hover { border-color: var(--noct-border); color: var(--n
 #sessionList .missing-tag.edit-tag, .export-item .missing-tag.edit-tag { align-items: center; }
 /* (na lista do Export, mais estreita, a proporção e o Mixed ratios ficam um embaixo do outro, com o mesmo espaço das outras) */
 .export-item .missing-tag.ratio-tag, .export-item .missing-tag.ratio-tag + .missing-tag.mixed-tag { display: block; }
+
+/* Ícone da etiqueta de sessão alinhada: a lista pintava todo ícone da linha de cinza e o descia 2 px (regra do ícone
+   da sessão); aqui ele segue a cor do texto e fica no meio da altura (capturas do dono, 2026-12-19) */
+.missing-tag.aligned-tag > svg, .folder .missing-tag.aligned-tag > svg, .folder.active .missing-tag.aligned-tag > svg { color: inherit; opacity: 1; margin-top: 0; vertical-align: -1.5px; }
+/* Janela principal: Aligned e a proporção lado a lado; o Mixed ratios embaixo. A coluna Sessions foi alargada para
+   caber o pior caso ("Aligned · Manual" com "As shot") */
+#sessionList .missing-tag.aligned-tag { display: inline-block; margin-right: 6px; }
+#sessionList .missing-tag.ratio-tag { margin-right: 0; }
+#sessionList .missing-tag.ratio-tag + .missing-tag.mixed-tag { display: block; }
