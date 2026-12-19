@@ -1809,23 +1809,25 @@
     const st = settingsFor(s.name); cropLoad(s, st); alignLoad(s, st);
     return st.crop.ratio !== "asshot" || sessionAligned(s, st);
   }
+  // (devolve uma promessa: true quando a conta foi feita agora; usada também pela fila das etiquetas, embaixo)
   function mainRigRefresh(session) {
     const st = settingsFor(session.name);
-    if (!rigOf(session) || framingLocked(session) || !$("exportOverlay").classList.contains("hidden")) return;
+    if (!rigOf(session) || framingLocked(session) || !$("exportOverlay").classList.contains("hidden")) return Promise.resolve(false);
     alignLoad(session, st); cropLoad(session, st);
-    if (alignModeOf(session, st) !== "rig" || needsRatio(session, st) || st.align.rigBusy) return;
+    if (alignModeOf(session, st) !== "rig" || needsRatio(session, st) || st.align.rigBusy) return Promise.resolve(false);
     const key = st.crop.ratio + "/" + (st.crop.orient || "") + "/" + (st.crop.res || "") + "/" + rigOf(session).savedAt;
-    if (st.align.rigKey === key) return;
+    if (st.align.rigKey === key) return Promise.resolve(false);
     st.align.rigBusy = true;
-    rigApply(session, st, false).then((changed) => {
-      st.align.rigBusy = false; st.align.rigKey = key;
+    return rigApply(session, st, false).then((changed) => {
+      st.align.rigBusy = false; st.align.rigKey = key; st.align.autoTried = true;
       rigModeSave(session, st, "rig");
-      renderSessionListSoon();  // (a etiqueta "Aligned · Rig" passa a saber se há ajuste à mão por cima)
-      if (!changed || !currentSession || currentSession.name !== session.name) return;
+      alignedTagsRefresh(session.name);
+      if (!changed || !currentSession || currentSession.name !== session.name) return true;
       const cur = sessions.find((x) => x.name === session.name) || session;
       mainViewPaint();
       if (mainView.aligned) sessionGallery.setItems(sessionItems(cur), sessionGallery.index);
-    }).catch(() => { st.align.rigBusy = false; st.align.rigKey = key; });
+      return true;
+    }).catch(() => { st.align.rigBusy = false; st.align.rigKey = key; st.align.autoTried = true; alignedTagsRefresh(session.name); return false; });
   }
   function mainViewPaint() {
     const stage = ui.sessionGallery.querySelector(".stage");
@@ -2709,21 +2711,55 @@
     const by = st.align.byFile || {};
     if (rigOf(session) && alignModeOf(session, st) === "rig") {
       const auto = st.align.auto;
-      const edited = !!auto && Object.keys(auto).some((f) => rigEntryText(by[f]) !== auto[f] || alignFlip(by[f]) !== rigFlipOf(st, f));
-      return edited ? "Aligned · Rig · Edited" : "Aligned · Rig";
+      // Rig ou Manual (texto do dono, 2026-12-19): Manual quando há ajuste à mão por cima do rig. Para saber, o app
+      // precisa da conta do rig desta sessão; enquanto ela não foi feita, a etiqueta diz "Calculating" e a sessão
+      // entra na fila (uma de cada vez, com folga entre elas, para não pesar nem prender o app).
+      if (!auto) {
+        if (st.align.autoTried || framingLocked(session)) return "Aligned · Rig";
+        alignedQueue(session.name);
+        return "calc";
+      }
+      const manual = Object.keys(auto).some((f) => rigEntryText(by[f]) !== auto[f] || alignFlip(by[f]) !== rigFlipOf(st, f));
+      return manual ? "Aligned · Manual" : "Aligned · Rig";
     }
-    return Object.keys(by).some((f) => !alignBlank(by[f])) ? "Aligned" : "";
+    return Object.keys(by).some((f) => !alignBlank(by[f])) ? "Aligned · Manual" : "";
+  }
+  const alignedWait = []; let alignedBusy = false, alignedTimer = 0;
+  function alignedQueue(name) { if (!alignedWait.includes(name)) alignedWait.push(name); if (!alignedTimer && !alignedBusy) alignedTimer = setTimeout(alignedPump, 400); }
+  function alignedPump() {
+    alignedTimer = 0;
+    if (alignedBusy) return;
+    // (com o Export aberto é ele que faz a conta das sessões dele; a fila espera)
+    if (!$("exportOverlay").classList.contains("hidden") || busy) { if (alignedWait.length) alignedTimer = setTimeout(alignedPump, 1500); return; }
+    const name = alignedWait.shift(); if (!name) return;
+    const s = sessions.find((x) => x.name === name);
+    const next = () => { alignedBusy = false; if (alignedWait.length) alignedTimer = setTimeout(alignedPump, 250); };
+    if (!s) { next(); return; }
+    alignedBusy = true;
+    const st = settingsFor(name);
+    Promise.resolve(mainRigRefresh(s)).then((did) => { if (!did) { st.align.autoTried = true; alignedTagsRefresh(name); } next(); }, () => { st.align.autoTried = true; alignedTagsRefresh(name); next(); });
+  }
+  // As etiquetas desta sessão que estão na tela (lista, Project window, tela cheia) são trocadas pela de agora
+  function alignedTagsRefresh(name) {
+    const s = sessions.find((x) => x.name === name); if (!s) return;
+    document.querySelectorAll(".aligned-tag").forEach((old) => { if (old.dataset.session !== name) return; const t = alignedTag(s); if (t) old.replaceWith(t); else old.remove(); });
   }
   function alignedTag(session) {
     let say = ""; try { say = alignedSay(session); } catch (e) { say = ""; }
     if (!say) return null;
-    const t = el("span", "missing-tag aligned-tag");
+    const t = el("span", "missing-tag aligned-tag" + (say === "calc" ? " calc" : "")); t.dataset.session = session.name;
     const ic = $("alignBtn") && $("alignBtn").querySelector("svg");
     if (ic) { const c = ic.cloneNode(true); c.setAttribute("width", 10); c.setAttribute("height", 10); t.appendChild(c); }
+    if (say === "calc") {
+      t.appendChild(el("span", "", "Calculating"));
+      const dots = el("span", "aligned-dots"); dots.innerHTML = "<i></i><i></i><i></i>"; t.appendChild(dots);
+      t.dataset.itip = "The app is working out how the camera alignment of the rig applies to this session. It does one session at a time, in the background.";
+      return t;
+    }
     t.appendChild(el("span", "", say));
-    const rig = rigOf(session);
-    t.dataset.itip = say === "Aligned" ? "The photos of this session were lined up by hand in Align photos. They are shown and exported that way."
-      : "The photos of this session are shown and exported with the camera alignment of the rig" + (rig && rig.savedAt ? " (saved " + alWhen(rig.savedAt) + ")" : "") + (say.endsWith("Edited") ? ", with adjustments made by hand in Align photos on top of it." : ".");
+    const rig = rigOf(session), st = settingsFor(session.name), onRig = !!rig && alignModeOf(session, st) === "rig";
+    t.dataset.itip = !onRig ? "The photos of this session were lined up by hand in Align photos. They are shown and exported that way."
+      : "The photos of this session are shown and exported with the camera alignment of the rig" + (rig.savedAt ? " (saved " + alWhen(rig.savedAt) + ")" : "") + (say.endsWith("Manual") ? ", with adjustments made by hand in Align photos on top of it." : ".");
     return t;
   }
   function mixedTag(name, info) {
@@ -6043,6 +6079,8 @@
     $("exportOverlay").classList.add("hidden");
     exp.project = false;
     photoHurry(currentSession && currentSession.name);
+    renderSessionListSoon();  // (as etiquetas "Aligned · Rig / Manual" acompanham o que foi feito no Export)
+    if (currentSession) { const c2 = sessions.find((x) => x.name === currentSession.name); if (c2) alignedTagsRefresh(c2.name); }
     // O alinhamento ou o recorte podem ter mudado no Export: a vista Aligned da janela principal é refeita
     if (currentSession && mainView.aligned) { const cur = sessions.find((x) => x.name === currentSession.name); if (cur) { mainViewPaint(); sessionGallery.setItems(sessionItems(cur), sessionGallery.index); } }
     // As mudanças da janela só valem com ela aberta: saem do desfazer ao fechar

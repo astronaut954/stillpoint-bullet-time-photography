@@ -3684,4 +3684,15 @@ button.cs-step:not(.on):hover { border-color: var(--noct-border); color: var(--n
 .align-tool.has-more::after { right: 2px; bottom: 2px; border-width: 0 0 4px 4px; }
 
 /* Etiqueta de sessão alinhada (A3, 2026-12-19): verde, linha contínua (é o estado normal), com o ícone do Align cameras */
-.missing-tag.aligned-tag { display: inline-flex; align-items: center; gap: 5px; border-color: var(--noct-primary); color: var(--noct-primary); cursor: help; }
+.missing-tag.aligned-tag { border-color: var(--noct-primary); color: var(--noct-primary); cursor: help; }
+.missing-tag.aligned-tag > svg { vertical-align: -1px; margin-right: 5px; }
+
+/* "Calculating": três pontos que acendem em sequência enquanto o app faz a conta do rig da sessão */
+.aligned-tag.calc { border-color: var(--noct-border-strong); color: var(--noct-text-muted); }
+.aligned-dots { display: inline-flex; gap: 3px; margin-left: 5px; vertical-align: 1px; }
+.aligned-dots i { width: 3px; height: 3px; background: currentColor; opacity: .25; animation: alignedDot 1.2s infinite; }
+.aligned-dots i:nth-child(2) { animation-delay: .2s; }
+.aligned-dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes alignedDot { 0%, 60%, 100% { opacity: .25; } 30% { opacity: 1; } }
+.missing-tag.aligned-tag { white-space: nowrap; }
+/* No alto da tela cheia: a etiqueta verde na mesma linha e na mesma altura das outras */
