@@ -630,12 +630,12 @@
   }
 
   function sessionLabel(name) {
-    // "2026-10-10_18-46-12_AB12_session_01" -> { date: "Oct 10, 18:46:12", detail: "Session 1" }
+    // "2026-10-10_18-46-12_AB12_session_01" -> { date: "Oct 10 18:46:12", detail: "Session 1" } (sem vírgula entre o dia e a hora; pedido do dono, 2026-12-19)
     const m = /^(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})-(\d{2})(?:_[A-Z0-9]+_session_(\d+))?/.exec(name);
     if (!m) return { date: name, time: "", detail: "" };
     const date = new Date(+m[1], +m[2] - 1, +m[3]);
     return {
-      date: date.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + ", " + m[4] + ":" + m[5] + ":" + m[6],  // com segundos: sessões no mesmo minuto
+      date: date.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " " + m[4] + ":" + m[5] + ":" + m[6],  // com segundos: sessões no mesmo minuto
       time: m[4] + ":" + m[5] + ":" + m[6],
       detail: m[7] ? "Session " + (+m[7]) : "",
     };
@@ -2774,9 +2774,12 @@
     return t;
   }
   // As etiquetas de enquadramento de uma sessão, na mesma ordem nas duas listas: alinhada, proporção, Mixed ratios
+  // (a proporção fica à direita do nome da sessão, na mesma linha; pedido do dono, 2026-12-19)
   function framingTagsAfter(anchor, session, mixed) {
     if (mixed) anchor.after(mixedTag(session.name, ratioInfoCached(session.name)));
-    anchor.after(ratioTag(session));
+    const dateEl = anchor.parentElement.querySelector(".folder-date");
+    if (dateEl) { const row = el(dateEl.tagName === "SPAN" ? "span" : "div", "folder-head"); dateEl.before(row); row.append(dateEl, ratioTag(session)); }
+    else anchor.after(ratioTag(session));
     const at = alignedTag(session); if (at) anchor.after(at);
   }
   function mixedTag(name, info) {

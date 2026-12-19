@@ -73,6 +73,9 @@ Manter esta lista em dia sempre que algo entrar, sair ou for publicado.
   a proporção única deva ser a de **saída**, com as câmeras fotografando na área cheia quando der; (3) a pergunta
   única precisa de um padrão já escolhido para não travar o primeiro disparo; (4) sessões antigas em `AS SHOT`
   precisam de regra de passagem; (5) a proporção descoberta por foto só existe depois de um disparo.
+- **Label da sessão** (pedido do dono, 2026-12-19): melhorar a experiência da label (o nome que a pessoa dá à
+  sessão), de forma que as labels fiquem **abaixo de todas as outras etiquetas** da sessão, e com a possibilidade de
+  uma sessão ter **várias labels**. Protótipo antes.
 - **Experiência de alinhar e de editar a sessão** (observação do dono, 2026-12-19; conversar antes de mudar): existe o
   alinhamento do rig e existe o alinhamento de uma sessão, que pode ou não ser o do rig. Hoje só dá para alinhar uma
   sessão individualmente pelo Export, e, na leitura do dono, isso não fica guardado na sessão que está no projeto, o

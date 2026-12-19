@@ -3723,3 +3723,10 @@ button.cs-step:not(.on):hover { border-color: var(--noct-border); color: var(--n
 #sessionList .missing-tag.aligned-tag { display: inline-block; margin-right: 6px; }
 #sessionList .missing-tag.ratio-tag { margin-right: 0; }
 #sessionList .missing-tag.ratio-tag + .missing-tag.mixed-tag { display: block; }
+
+/* O nome da sessão com a etiqueta da proporção à direita, na mesma linha (listas Sessions e Export; 2026-12-19) */
+/* (quando o nome e a proporção não cabem na mesma linha, a proporção desce; o nome não quebra no meio) */
+.folder-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.folder-head > .folder-date { white-space: nowrap; }
+#sessionList .folder-head > .missing-tag.ratio-tag, .export-item .folder-head > .missing-tag.ratio-tag { display: block; flex: none; margin: 0; }
+.export-item > span:last-child > .folder-head { flex-basis: 100%; }
