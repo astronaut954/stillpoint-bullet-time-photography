@@ -3696,3 +3696,6 @@ button.cs-step:not(.on):hover { border-color: var(--noct-border); color: var(--n
 @keyframes alignedDot { 0%, 60%, 100% { opacity: .25; } 30% { opacity: 1; } }
 .missing-tag.aligned-tag { white-space: nowrap; }
 /* No alto da tela cheia: a etiqueta verde na mesma linha e na mesma altura das outras */
+
+/* A etiqueta de sessão alinhada sem moldura, como uma linha de texto verde (E2, pedido do dono em 2026-12-19) */
+.missing-tag.aligned-tag, .aligned-tag.calc { border: 0; padding-left: 0; padding-right: 0; }
