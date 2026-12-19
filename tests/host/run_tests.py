@@ -3617,6 +3617,8 @@ def scenario_align_entry(t, name, photos):
         t.wait(lambda: "Aligned · Rig" in tagl(), 8)
         tl = tagl()
         tip = t.js("() => (document.querySelector('#sessionList .aligned-tag') || { dataset: {} }).dataset.itip || ''")
+        above = t.js("() => { const li = document.querySelector('#sessionList li.folder'), a = li.querySelector('.aligned-tag'), m = li.querySelector('.mixed-tag'); return !a || !m ? null : a.getBoundingClientRect().top < m.getBoundingClientRect().top; }")
+        check(t, "aligned session: in the list the tag sits above Mixed ratios", above is not False, above)
         t.js("() => document.getElementById('projectWindowBtn').click()"); time.sleep(0.8)
         tp = t.js("() => [...document.querySelectorAll('#projectOverlay .aligned-tag')].map((x) => x.textContent)")
         t.page.keyboard.press("Escape"); time.sleep(0.5)

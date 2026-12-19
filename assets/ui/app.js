@@ -2404,8 +2404,9 @@
       li.querySelector(".folder-meta").textContent = [plural(count, "photo", "photos"), label.detail].filter(Boolean).join(" · ");
       if (deletedBySession[s.name]) li.querySelector(".folder-meta").after(deletedTag(deletedBySession[s.name]));
       if (s.missing > 0) li.querySelector(".folder-meta").after(missingTag(s.missing));
-      { const at = alignedTag(s); if (at) li.querySelector(".folder-meta").after(at); }
       if (mixed) li.querySelector(".folder-meta").after(mixedTag(s.name, ratioInfoCached(s.name)));
+      // (a etiqueta de alinhada fica acima do Mixed ratios; pedido do dono, 2026-12-19)
+      { const at = alignedTag(s); if (at) li.querySelector(".folder-meta").after(at); }
       if (editTagFor(s.name)) li.querySelector(".folder-meta").after(editTagFor(s.name));
       if (projectOpen) {
         // Só a etiqueta de editadas (estar no projeto é a posição na lista)
@@ -2569,8 +2570,8 @@
   }
   function headTags(session, r) {
     const f = document.createDocumentFragment();
-    if (r && r.mixed) f.appendChild(mixedTag(session.name, r));
     { const at = alignedTag(session); if (at) f.appendChild(at); }
+    if (r && r.mixed) f.appendChild(mixedTag(session.name, r));
     if (deletedBySession[session.name]) f.appendChild(deletedTag(deletedBySession[session.name]));
     if (editTagFor(session.name)) f.appendChild(editTagFor(session.name));
     return f.childNodes.length ? f : null;
@@ -2749,7 +2750,8 @@
     if (!say) return null;
     const t = el("span", "missing-tag aligned-tag" + (say === "calc" ? " calc" : "")); t.dataset.session = session.name;
     const ic = $("alignBtn") && $("alignBtn").querySelector("svg");
-    if (ic) { const c = ic.cloneNode(true); c.setAttribute("width", 10); c.setAttribute("height", 10); t.appendChild(c); }
+    // (traço mais grosso que o do botão: neste tamanho o traço fino ficava com um verde mais apagado que o do texto)
+    if (ic) { const c = ic.cloneNode(true); c.setAttribute("width", 11); c.setAttribute("height", 11); c.setAttribute("stroke-width", "1.9"); t.appendChild(c); }
     if (say === "calc") {
       t.appendChild(el("span", "", "Calculating"));
       const dots = el("span", "aligned-dots"); dots.innerHTML = "<i></i><i></i><i></i>"; t.appendChild(dots);
@@ -17692,8 +17694,8 @@
       else { const t = document.createElement("span"); t.className = "project-tag dim"; t.textContent = "originals"; ed.appendChild(t); }
       // Avisos na coluna Session, embaixo da data, como na lista Sessions (a coluna Edited fica só com as editadas)
       const warnBox = el("span", "project-row-warns");
-      { const ri = ratioInfoCached(s.name); if (ri && ri.mixed) warnBox.appendChild(mixedTag(s.name, ri)); }
       { const at = alignedTag(s); if (at) warnBox.appendChild(at); }
+      { const ri = ratioInfoCached(s.name); if (ri && ri.mixed) warnBox.appendChild(mixedTag(s.name, ri)); }
       if (s.missing > 0) warnBox.appendChild(missingTag(s.missing));
       if (deletedBySession[s.name]) warnBox.appendChild(deletedTag(deletedBySession[s.name]));
       if (editTagFor(s.name)) warnBox.appendChild(editTagFor(s.name));
