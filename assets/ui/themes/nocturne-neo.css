@@ -3697,10 +3697,20 @@ button.cs-step:not(.on):hover { border-color: var(--noct-border); color: var(--n
 .missing-tag.aligned-tag { white-space: nowrap; }
 /* No alto da tela cheia: a etiqueta verde na mesma linha e na mesma altura das outras */
 
-/* A etiqueta de sessão alinhada sem moldura, como uma linha de texto verde (E2, pedido do dono em 2026-12-19) */
-.missing-tag.aligned-tag, .aligned-tag.calc { border: 0; padding-left: 0; padding-right: 0; }
+/* (a etiqueta de sessão alinhada ficou sem moldura por algumas horas em 2026-12-19, E2; o dono pediu a borda de volta) */
 
 /* Etiqueta da proporção da sessão, nas duas listas (Sessions e Export): caixa neutra, na mesma linha do Mixed ratios */
 .missing-tag.ratio-tag { display: inline-block; vertical-align: top; margin-right: 6px; border-color: var(--noct-border-strong); color: var(--noct-text); cursor: help; }
 .missing-tag.ratio-tag + .missing-tag.mixed-tag { display: inline-block; vertical-align: top; }
 .missing-tag.ratio-tag.chip-locked svg { width: 10px; height: 10px; margin-left: 5px; vertical-align: -1px; }
+
+/* Tamanho padrão das etiquetas das listas de sessões (Sessions e Export): todas com a mesma altura, o mesmo respiro e a
+   mesma letra, tenham moldura cheia, tracejada ou fundo (pedido do dono, 2026-12-19: cada uma tinha um tamanho) */
+#sessionList .missing-tag, #sessionList .saved-tag, #sessionList .project-tag,
+.export-item .missing-tag, .export-item .saved-tag, .export-item .project-tag, .export-item .export-diff {
+  box-sizing: border-box; height: 20px; padding: 0 7px; margin-top: 5px; font: 700 10px/18px var(--noct-font-mono); letter-spacing: .08em; white-space: nowrap; vertical-align: top; }
+#sessionList .saved-tag, .export-item .saved-tag, #sessionList .project-tag.ok, .export-item .project-tag.ok { line-height: 20px; }
+.export-item > span:last-child > .export-diff, .export-item > span:last-child > .missing-tag { margin-top: 5px; }
+#sessionList .missing-tag.edit-tag, .export-item .missing-tag.edit-tag { align-items: center; }
+/* (na lista do Export, mais estreita, a proporção e o Mixed ratios ficam um embaixo do outro, com o mesmo espaço das outras) */
+.export-item .missing-tag.ratio-tag, .export-item .missing-tag.ratio-tag + .missing-tag.mixed-tag { display: block; }

@@ -59,6 +59,20 @@ Manter esta lista em dia sempre que algo entrar, sair ou for publicado.
 - **Alinhamento de fotos pela janela principal** (ideia do dono, 2026-12-16; ainda a decidir junto com o agente se
   faz sentido): poder ligar e desligar o alinhamento de uma sessão direto na tela principal e criar ou editar um
   alinhamento só dela ali, sem passar pelo Export. Não implementar antes dessa conversa; depois, protótipo.
+- **Uma proporção só para o rig, e o fim do `AS SHOT`** (proposta do dono, 2026-12-19; discutir junto com o item
+  "Retirar o `AS SHOT`" antes de implementar):
+  - em Camera settings a pessoa escolhe **uma mesma proporção para todas** as câmeras; não dá mais para pôr uma em
+    cada câmera. O app só **indica** as que divergem (a câmera não tem aquela proporção, ou o app não tem acesso para
+    mudar; nesse segundo caso a proporção ainda pode ser descoberta tirando uma foto);
+  - mostrar em algum lugar **quanto de área se perde** por usar uma proporção cortada;
+  - sem Rig profile carregado e sem proporção escolhida, o app **pergunta pelo menos uma vez** qual proporção a
+    pessoa quer.
+  Críticas levadas ao dono em 2026-12-19 (ver a conversa): (1) hoje "proporção" são duas coisas (o ajuste da câmera
+  e o recorte da sessão) e três lugares (Camera settings, `NEW SESSIONS` do Align cameras, Framing do Export):
+  precisa virar uma fonte só; (2) cortar na câmera joga área fora de vez e tira margem do alinhamento, então talvez
+  a proporção única deva ser a de **saída**, com as câmeras fotografando na área cheia quando der; (3) a pergunta
+  única precisa de um padrão já escolhido para não travar o primeiro disparo; (4) sessões antigas em `AS SHOT`
+  precisam de regra de passagem; (5) a proporção descoberta por foto só existe depois de um disparo.
 - **Experiência de alinhar e de editar a sessão** (observação do dono, 2026-12-19; conversar antes de mudar): existe o
   alinhamento do rig e existe o alinhamento de uma sessão, que pode ou não ser o do rig. Hoje só dá para alinhar uma
   sessão individualmente pelo Export, e, na leitura do dono, isso não fica guardado na sessão que está no projeto, o
