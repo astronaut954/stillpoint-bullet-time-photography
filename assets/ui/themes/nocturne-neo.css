@@ -3655,3 +3655,19 @@ button.cs-step:not(.on):hover { border-color: var(--noct-border); color: var(--n
 .align-auto .align-mode-seg button { height: 28px; padding: 0 14px; font-size: 11px; }
 .align-mode-when { font: 500 11px var(--noct-font-mono); letter-spacing: .06em; color: var(--noct-text-muted); white-space: nowrap; }
 .align-mode-when.edited { color: var(--noct-pending, #f0a020); }
+
+/* Guias de tamanho na tela de ajuste (T1, 2026-12-19): linhas fixas no canvas, com a etiqueta e o quadrado de arrastar */
+.align-sg { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.align-sg-line { position: absolute; background: #4de8ff; }
+.align-sg-line.h { left: -14px; right: -14px; height: 1.5px; margin-top: -0.75px; }
+.align-sg-line.v { top: -14px; bottom: -14px; width: 1.5px; margin-left: -0.75px; }
+.align-sg-tag { position: absolute; font: 700 9px/1 var(--noct-font-mono); letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; color: #001018; background: #4de8ff; padding: 3px 6px; }
+.align-sg-line.h .align-sg-tag { left: 22px; }
+.align-sg-line.h[data-side="t"] .align-sg-tag { top: 5px; }
+.align-sg-line.h[data-side="b"] .align-sg-tag { bottom: 5px; }
+.align-sg-line.v .align-sg-tag { bottom: 22px; }
+.align-sg-line.v[data-side="l"] .align-sg-tag { right: 5px; }
+.align-sg-line.v[data-side="r"] .align-sg-tag { left: 5px; }
+.align-sg-handle { position: absolute; width: 11px; height: 11px; box-sizing: border-box; background: #000; border: 2px solid #4de8ff; pointer-events: auto; touch-action: none; }
+.align-sg-line.h .align-sg-handle { right: -8px; top: -5px; cursor: ns-resize; }
+.align-sg-line.v .align-sg-handle { bottom: -8px; left: -5px; cursor: ew-resize; }

@@ -8000,7 +8000,9 @@
     // Grupos, como no Illustrator (decisão do dono, 2026-11-26): um botão por grupo, mostrando a última ferramenta
     // usada dele; com mais de uma, um triângulo no canto de baixo à direita, e segurar o botão esquerdo ou clicar
     // com o direito abre a lista. As ferramentas novas de tamanho (canvas, todas as fotos) entram no grupo do Resize.
-    const TOOL_GROUPS = [["pointer", "handles"], ["move"], ["rotate"], ["scale"], ["pan"], ["zoom"]];
+    // (2026-12-19, escolha do dono: Move, Rotate e Resize dividem um botão, como o Select e o Direct select, para abrir
+    // espaço na coluna para o botão das guias de tamanho)
+    const TOOL_GROUPS = [["pointer", "handles"], ["move", "rotate", "scale"], ["pan"], ["zoom"]];
     const TOOL_NAMES = { pointer: "Select", handles: "Direct select", move: "Move", rotate: "Rotate", scale: "Resize photo", pan: "Hand", zoom: "Zoom" };
     if (!alignPrefs.groupTool) alignPrefs.groupTool = {};
     const groupOf = (key) => TOOL_GROUPS.findIndex((g) => g.includes(key));
@@ -8061,6 +8063,10 @@
       guideBtns.edges.classList.toggle("on", alignPrefs.edges !== false);
       guideBtns.cross.title = "Center cross: " + (alignPrefs.cross !== false ? "on" : "off") + " (W)";
       guideBtns.edges.title = "Handles and what is outside the canvas: " + (alignPrefs.edges !== false ? "on" : "off") + " (E)";
+      { const sg = sgState(); guideBtns.size.classList.toggle("on", sg > 0); guideBtns.size.dataset.state = String(sg);
+        guideBtns.size.innerHTML = '<svg viewBox="0 0 14 14" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">' + SG_ICON[sg] + "</svg>";
+        guideBtns.size.title = "Size guides: " + SG_SAY[sg] + ". Click for " + SG_SAY[sg === 1 ? 2 : sg === 2 ? 0 : 1] + " (D)";
+        sgPaint(); }
       if (!first && exp.alignLayout) exp.alignLayout();
     };
     TOOL_GROUPS.forEach((g, gi) => {
@@ -8099,6 +8105,48 @@
       b.addEventListener("click", () => { alignPrefs[key] = alignPrefs[key] === false; saveAlignPrefs(); paintTools(); });
       guideBtns[key] = b; tools.appendChild(b);
     });
+    // Guias de tamanho (T1, escolha do dono em 2026-12-19): linhas fixas no canvas, postas uma vez, que ficam no mesmo
+    // lugar em todas as fotos. O botão tem três estados, nesta ordem: duas horizontais; duas horizontais e duas
+    // verticais; nada. Atalho: D. O lugar de cada linha (fração do canvas) fica guardado com as outras preferências.
+    const SG_ICON = ['<path d="M1 3.500h12M1 10.500h12"/>', '<path d="M1 3.500h12M1 10.500h12"/>', '<path d="M1 3.500h12M1 10.500h12M3.500 1v12M10.500 1v12"/>'];
+    const SG_SAY = ["off", "two horizontal lines", "two horizontal and two vertical lines"];
+    const sgState = () => (alignPrefs.sizeGuide | 0) % 3;
+    const sgPos = () => { const d = { t: 0.1, b: 0.9, l: 0.3, r: 0.7 }, p = alignPrefs.sizeGuidePos || {}; Object.keys(d).forEach((k) => { if (typeof p[k] === "number" && p[k] >= 0 && p[k] <= 1) d[k] = p[k]; }); return d; };
+    const sgBox = el("div", "align-sg"); sgBox.id = "alignSizeGuides";
+    ratio.appendChild(sgBox);
+    const sgPaint = () => {
+      const state = sgState(), pos = sgPos();
+      sgBox.innerHTML = "";
+      (state === 0 ? [] : state === 1 ? ["t", "b"] : ["t", "b", "l", "r"]).forEach((k) => {
+        const horiz = k === "t" || k === "b";
+        const line = el("div", "align-sg-line " + (horiz ? "h" : "v")); line.dataset.side = k;
+        line.style[horiz ? "top" : "left"] = pos[k] * 100 + "%";
+        const tag = el("span", "align-sg-tag", "Size guide · " + { t: "top", b: "bottom", l: "left", r: "right" }[k]);
+        const h = el("span", "align-sg-handle"); h.title = "Size guide: drag to place it. It stays in the same place on every photo.";
+        h.addEventListener("pointerdown", (e) => {
+          if (e.button !== 0) return;
+          e.preventDefault(); e.stopPropagation();
+          try { h.setPointerCapture(e.pointerId); } catch (x) {}
+          const move = (ev) => {
+            const r = ratio.getBoundingClientRect(); if (!r.width || !r.height) return;
+            let f = horiz ? (ev.clientY - r.top) / r.height : (ev.clientX - r.left) / r.width;
+            const p2 = sgPos(), GAP = 0.02;
+            f = Math.max(0, Math.min(1, f));
+            if (k === "t") f = Math.min(f, p2.b - GAP); if (k === "b") f = Math.max(f, p2.t + GAP);
+            if (k === "l") f = Math.min(f, p2.r - GAP); if (k === "r") f = Math.max(f, p2.l + GAP);
+            p2[k] = Math.round(f * 10000) / 10000; alignPrefs.sizeGuidePos = p2;
+            line.style[horiz ? "top" : "left"] = p2[k] * 100 + "%";
+          };
+          const up = () => { h.removeEventListener("pointermove", move); h.removeEventListener("pointerup", up); h.removeEventListener("pointercancel", up); saveAlignPrefs(); };
+          h.addEventListener("pointermove", move); h.addEventListener("pointerup", up); h.addEventListener("pointercancel", up);
+        });
+        line.append(tag, h); sgBox.appendChild(line);
+      });
+    };
+    const sgBtn = el("button", "align-guide"); sgBtn.type = "button"; sgBtn.dataset.guide = "size";
+    const sgNext = () => { alignPrefs.sizeGuide = sgState() === 1 ? 2 : sgState() === 2 ? 0 : 1; saveAlignPrefs(); paintTools(); };
+    sgBtn.addEventListener("click", sgNext);
+    guideBtns.size = sgBtn; tools.appendChild(sgBtn);
     // Edição global (decisão do dono, 2026-11-26; protótipo G2): desligada por padrão; ligada (laranja), toda
     // mudança feita numa foto vale para todas, como a mesma mudança em volta de uma âncora só, presa ao canvas
     tools.appendChild(el("span", "align-tools-sep"));
@@ -8140,6 +8188,7 @@
       // Center cross (W), alças e o que fica fora do canvas (E), edição global (G): pedido do dono, 2026-12-18
       if (letter === "w" || letter === "e") { const key = letter === "w" ? "cross" : "edges"; alignPrefs[key] = alignPrefs[key] === false; saveAlignPrefs(); paintTools(); return true; }
       if (letter === "g") { if (!allBtn.disabled) allBtn.click(); return true; }
+      if (letter === "d") { sgNext(); return true; }
       const t = TOOLS.find((x) => x[3] === letter); if (!t) return false; pickTool(t[0]); return true;
     };
     // Fileira de miniaturas, com um ponto da cor da referência

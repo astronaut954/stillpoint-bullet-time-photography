@@ -3651,6 +3651,25 @@ def scenario_align_entry(t, name, photos):
             t.page.keyboard.press(key); time.sleep(0.25)
         check(t, "align, adjusting screen: W turns the Center cross on and off, E the handles and what is outside the canvas, G the edit of all photos",
               seq == [[not k0[0], k0[1], k0[2]], [not k0[0], not k0[1], k0[2]], [not k0[0], not k0[1], not k0[2]]] and st() == k0, (k0, seq, st()))
+        # Guias de tamanho (T1, 2026-12-19): botão de três estados e atalho D; a linha arrastada fica onde foi posta
+        t.js("() => { try { const p = JSON.parse(localStorage.getItem('stillpoint.alignPrefs') || '{}'); delete p.sizeGuide; delete p.sizeGuidePos; localStorage.setItem('stillpoint.alignPrefs', JSON.stringify(p)); } catch (e) {} }")
+        sg = lambda: t.js("() => { const b = document.querySelector('#csAlignMain .align-guide[data-guide=size]'); return [b.dataset.state, b.classList.contains('on'), [...document.querySelectorAll('#alignSizeGuides .align-sg-line')].map((l) => l.dataset.side).join('')]; }")
+        s0 = sg()
+        t.js("() => document.querySelector('#csAlignMain .align-guide[data-guide=size]').click()"); time.sleep(0.3); s1 = sg()
+        t.page.mouse.move(700, 400); t.page.keyboard.press("d"); time.sleep(0.3); s2 = sg()
+        t.page.keyboard.press("d"); time.sleep(0.3); s3 = sg()
+        t.page.keyboard.press("d"); time.sleep(0.3)
+        hb = t.page.locator("#alignSizeGuides .align-sg-line[data-side=t] .align-sg-handle").bounding_box()
+        top0 = t.js("() => document.querySelector('#alignSizeGuides .align-sg-line[data-side=t]').getBoundingClientRect().top")
+        t.page.mouse.move(hb["x"] + 5, hb["y"] + 5); t.page.mouse.down(); t.page.mouse.move(hb["x"] + 5, hb["y"] + 45, steps=4); t.page.mouse.up(); time.sleep(0.4)
+        top1 = t.js("() => document.querySelector('#alignSizeGuides .align-sg-line[data-side=t]').getBoundingClientRect().top")
+        f1 = t.js("() => [...document.querySelectorAll('#csAlignMain .align-ctl input')].slice(0, 4).map((i) => parseFloat(i.value))")
+        t.page.keyboard.press("ArrowRight"); time.sleep(1.0)
+        top2 = t.js("() => { const l = document.querySelector('#alignSizeGuides .align-sg-line[data-side=t]'); return l ? l.getBoundingClientRect().top : null; }")
+        t.page.keyboard.press("ArrowLeft"); time.sleep(0.6)
+        check(t, "align, adjusting screen: the size guides button has three states in this order (two horizontal lines; two horizontal and two vertical; nothing), D does the same; a line dragged by its square stays where it was put on the next photo, and dragging it does not move the photo",
+              s0 == ["0", False, ""] and s1 == ["1", True, "tb"] and s2 == ["2", True, "tblr"] and s3 == ["0", False, ""] and abs((top1 - top0) - 40) <= 2 and top2 is not None and abs(top2 - top1) <= 1.5 and f1 == [0, 0, 100, 0], (s0, s1, s2, s3, top0, top1, top2, f1))
+        t.page.keyboard.press("d"); time.sleep(0.2); t.page.keyboard.press("d"); time.sleep(0.2)
         t.js("() => [...document.querySelectorAll('#csAlignFoot button')].find(b => b.textContent === 'Cancel').click()"); time.sleep(0.5)
         t.js("() => { const o = document.getElementById('dialogOverlay'); if (!o.classList.contains('hidden')) { const b = [...o.querySelectorAll('button')].pop(); b.click(); } }"); time.sleep(0.5)
         check(t, "align entry: no page error", len(t.errors) == errors_before, t.errors[errors_before:])
@@ -3685,7 +3704,7 @@ def scenario_align_tools(t, name, photos):
         vals = lambda: t.js("() => [...document.querySelectorAll('.align-panel .align-ctl input')].map((i) => i.value)")
         d = st()
         check(t, "align tools: away from it the bar sits dim in its place, inside the big photo (no grip)", not d["near"] and d["barOp"] == "0.3" and d["barIn"], d)
-        check(t, "align tools: the cross in the middle of the canvas is on from the start, with the handles", d["cross"] and abs(d["crossAt"][0]) <= 1 and abs(d["crossAt"][1]) <= 1 and not d["clean"] and d["handle"] != "none" and d["guides"] == ["cross*", "edges*"], d)
+        check(t, "align tools: the cross in the middle of the canvas is on from the start, with the handles", d["cross"] and abs(d["crossAt"][0]) <= 1 and abs(d["crossAt"][1]) <= 1 and not d["clean"] and d["handle"] != "none" and d["guides"] == ["cross*", "edges*", "size"], d)
         # Shift + alça (como o Shift do Photoshop): alças verdes com borda preta, as do meio de cada lado aparecem e o lado
         # oposto ao da alça fica parado (pedido do dono, 2026-12-09)
         hpos = lambda h: t.js("(h) => { const e = document.querySelector('.align-stage .align-handle-' + h); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, getComputedStyle(e).display, getComputedStyle(e).backgroundColor, getComputedStyle(e).borderTopColor]; }", h)
@@ -3712,11 +3731,11 @@ def scenario_align_tools(t, name, photos):
         time.sleep(0.5)
         d = st()
         check(t, "align tools: with the mouse in its area the bar lights up", d["near"] and d["barIn"] and d["barOp"] == "1", d)
-        check(t, "align tools: six tool buttons (Select and Direct select share one) plus 'Edit all photos'; Select chosen from the start", [x for x in d["tools"] if x != "undefined"] == ["pointer*", "move", "rotate", "scale", "pan", "zoom"] and d["tool"] == "pointer" and t.js("() => !!document.querySelector('.align-stage .align-all-btn') && !document.querySelector('.align-stage .align-all-btn').classList.contains('on')"), d["tools"])
+        check(t, "align tools: four tool buttons (Select and Direct select share one; Move, Rotate and Resize share another) plus 'Edit all photos'; Select chosen from the start", [x for x in d["tools"] if x != "undefined"] == ["pointer*", "move", "pan", "zoom"] and d["tool"] == "pointer" and t.js("() => !!document.querySelector('.align-stage .align-all-btn') && !document.querySelector('.align-stage .align-all-btn').classList.contains('on')"), d["tools"])
         # Grupo de ferramentas, como no Illustrator (decisão do dono, 2026-11-26): triângulo no canto, lista com o botão
         # direito ou segurando o esquerdo
         grp = t.js("() => { const b = document.querySelector('.align-tool[data-group]'); return { group: b.dataset.group, more: b.classList.contains('has-more'), mark: getComputedStyle(b, '::after').borderBottomWidth, others: [...document.querySelectorAll('.align-tool.has-more')].length }; }")
-        check(t, "tool groups: the Select button holds Select and Direct select and shows the corner mark; the others hold one tool", grp["group"] == "pointer handles" and grp["more"] and grp["mark"] == "5px" and grp["others"] == 1, grp)
+        check(t, "tool groups: the Select button holds Select and Direct select and shows the corner mark; Move, Rotate and Resize share another button; Hand and Zoom hold one tool each", grp["group"] == "pointer handles" and grp["more"] and grp["mark"] == "5px" and grp["others"] == 2 and t.js("() => [...document.querySelectorAll('.align-tool[data-group]')].map((b) => b.dataset.group)") == ["pointer handles", "move rotate scale", "pan", "zoom"], grp)
         t.page.click(".align-tool[data-group='pointer handles']", button="right"); time.sleep(0.3)
         fl = t.js("() => { const f = document.getElementById('alignFlyout'); return f ? [...f.querySelectorAll('.align-fly-item')].map((x) => x.textContent + (x.classList.contains('on') ? '*' : '')) : null; }")
         check(t, "tool groups: right-click opens the list with the tools of the group (name and letter), the current one lit", fl == ["SelectV*", "Direct selectA"], fl)
@@ -3740,7 +3759,13 @@ def scenario_align_tools(t, name, photos):
         def drag(dx, dy):
             t.page.mouse.move(cx, cy); t.page.mouse.down(); t.page.mouse.move(cx + dx, cy + dy, steps=4); t.page.mouse.up(); time.sleep(0.5)
         def pick(sel):
-            t.js("(q) => document.querySelector(q).click()", sel); time.sleep(0.3)
+            # (2026-12-19: Move, Rotate e Resize dividem um botão; a ferramenta que não está à vista é escolhida
+            # pela lista do grupo, aberta com o botão direito)
+            if not t.js("(q) => { const b = document.querySelector(q); if (b) b.click(); return !!b; }", sel):
+                key = sel.split("data-tool=")[1].rstrip("]")
+                t.page.click(".align-tool[data-group~='" + key + "']", button="right"); time.sleep(0.25)
+                t.page.click("#alignFlyout .align-fly-item[data-tool=" + key + "]")
+            time.sleep(0.3)
         v0 = vals()
         pick(".align-tool[data-tool=rotate]")
         drag(0, 60)
@@ -3762,7 +3787,7 @@ def scenario_align_tools(t, name, photos):
         pick(".align-guide[data-guide=cross]")
         pick(".align-guide[data-guide=edges]")
         d = st()
-        check(t, "align tools: the two guides switch off on their own: no cross, no handles, nothing outside the canvas", not d["cross"] and d["clean"] and d["handle"] == "none" and d["clip"].startswith("inset(") and d["guides"] == ["cross", "edges"] and d["tools"][4] == "pan*", d)
+        check(t, "align tools: the two guides switch off on their own: no cross, no handles, nothing outside the canvas", not d["cross"] and d["clean"] and d["handle"] == "none" and d["clip"].startswith("inset(") and d["guides"] == ["cross", "edges", "size"] and d["tools"][2] == "pan*", d)
         t.page.mouse.move(box["x"] + box["width"] * 0.7, box["y"] + box["height"] * 0.5)
         time.sleep(1.2)
         t.shot("align-tools-clean")

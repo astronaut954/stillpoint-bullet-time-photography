@@ -77,7 +77,7 @@ Manter esta lista em dia sempre que algo entrar, sair ou for publicado.
   antiga "Save sessions" (duas caixas), com `Your marks` (seletor) e `Save bands (PDF)` dentro do Automatic, o "?"
   redondo com as instruções em cada caixa e o `Fire`; a tela Prepare deixou de existir. Manual: as fotos vão direto
   para a tela de ajuste, sem correção. Vale no Align cameras e na etapa `3 Alignment` do Update profile.
-- **Manual: referência fixa de tamanho** (dono, 2026-12-18; prototipar mais adiante): hoje a tela de ajuste tem a
+- **FEITO (2026-12-19, T1 escolhido pelo dono): guias de tamanho com três estados (duas horizontais; duas horizontais e duas verticais; nada), atalho `D`; Move, Rotate e Resize passaram a dividir um botão.** Manual: referência fixa de tamanho (dono, 2026-12-18; prototipar mais adiante): hoje a tela de ajuste tem a
   cruz no centro (posição e inclinação) e as fotos vizinhas; falta um alvo fixo para o tamanho, por exemplo duas
   linhas horizontais que a pessoa posiciona uma vez (cabeça e pés). Protótipo antes. Essas guias precisam de um
   atalho de teclado para ligar e desligar, como os da cruz (`W`), das alças (`E`) e da edição de todas (`G`)
