@@ -3699,3 +3699,8 @@ button.cs-step:not(.on):hover { border-color: var(--noct-border); color: var(--n
 
 /* A etiqueta de sessão alinhada sem moldura, como uma linha de texto verde (E2, pedido do dono em 2026-12-19) */
 .missing-tag.aligned-tag, .aligned-tag.calc { border: 0; padding-left: 0; padding-right: 0; }
+
+/* Etiqueta da proporção da sessão, nas duas listas (Sessions e Export): caixa neutra, na mesma linha do Mixed ratios */
+.missing-tag.ratio-tag { display: inline-block; vertical-align: top; margin-right: 6px; border-color: var(--noct-border-strong); color: var(--noct-text); cursor: help; }
+.missing-tag.ratio-tag + .missing-tag.mixed-tag { display: inline-block; vertical-align: top; }
+.missing-tag.ratio-tag.chip-locked svg { width: 10px; height: 10px; margin-left: 5px; vertical-align: -1px; }

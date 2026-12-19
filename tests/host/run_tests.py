@@ -823,7 +823,7 @@ def scenario_export_trash(t, name, photos):
     lock = lambda: t.js("""() => ({ note: (document.querySelector('#exportSettings .lock-note') || {}).textContent || '',
         seg: [...document.querySelectorAll('#exportSettings .segmented button')].some(b => /^(1:1|16:9|As shot)$/.test(b.textContent.trim()) && !b.disabled),
         align: [...document.querySelectorAll('#exportSettings .framing-align-btn')].map(b => b.disabled),
-        chip: !!document.querySelector('#exportList li.export-item.active .export-chip.chip-locked') })""")
+        chip: !!document.querySelector('#exportList li.export-item.active .ratio-tag.chip-locked') })""")
     step1()
     k = lock()
     check(t, "Sessions, while in Lightroom: Framing locked (note, ratio buttons and Align photos off, lock on the chip)",
@@ -1289,7 +1289,7 @@ def scenario_orientation(t, name, photos):
     time.sleep(0.6)
     ratios = lambda: t.js("() => [...document.querySelectorAll('#exportSettings .ratio-group .segmented:not(.orient-seg) button')].map(b => b.textContent.trim() + (b.classList.contains('on') ? '*' : ''))")
     orient = lambda: t.js("() => [...document.querySelectorAll('#exportSettings .orient-seg button')].map(b => (b.classList.contains('on') ? 'on' : 'off') + (b.disabled ? ' disabled' : ''))")
-    chip = lambda: t.js("(n) => (document.querySelector('#exportList li.export-item[data-name=\"' + n + '\"] .export-chip') || {}).textContent || ''", s)
+    chip = lambda: t.js("(n) => (document.querySelector('#exportList li.export-item[data-name=\"' + n + '\"] .ratio-tag') || {}).textContent || ''", s)
     pick = lambda label: t.js("(l) => [...document.querySelectorAll('#exportSettings .ratio-group .segmented:not(.orient-seg) button')].find(b => b.textContent.trim() === l).click()", label)
     pick("As shot")
     time.sleep(0.6)

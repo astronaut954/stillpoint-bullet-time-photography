@@ -2404,9 +2404,8 @@
       li.querySelector(".folder-meta").textContent = [plural(count, "photo", "photos"), label.detail].filter(Boolean).join(" · ");
       if (deletedBySession[s.name]) li.querySelector(".folder-meta").after(deletedTag(deletedBySession[s.name]));
       if (s.missing > 0) li.querySelector(".folder-meta").after(missingTag(s.missing));
-      if (mixed) li.querySelector(".folder-meta").after(mixedTag(s.name, ratioInfoCached(s.name)));
-      // (a etiqueta de alinhada fica acima do Mixed ratios; pedido do dono, 2026-12-19)
-      { const at = alignedTag(s); if (at) li.querySelector(".folder-meta").after(at); }
+      // (alinhada em cima, depois a proporção e o Mixed ratios; as mesmas etiquetas da lista do Export; dono, 2026-12-19)
+      framingTagsAfter(li.querySelector(".folder-meta"), s, mixed);
       if (editTagFor(s.name)) li.querySelector(".folder-meta").after(editTagFor(s.name));
       if (projectOpen) {
         // Só a etiqueta de editadas (estar no projeto é a posição na lista)
@@ -2763,6 +2762,22 @@
     t.dataset.itip = !onRig ? "The photos of this session were lined up by hand in Align photos. They are shown and exported that way."
       : "The photos of this session are shown and exported with the camera alignment of the rig" + (rig.savedAt ? " (saved " + alWhen(rig.savedAt) + ")" : "") + (say.endsWith("Manual") ? ", with adjustments made by hand in Align photos on top of it." : ".");
     return t;
+  }
+  // Etiqueta com a proporção da sessão (pedido do dono, 2026-12-19): igual na lista Sessions e na lista do Export
+  function ratioTag(session) {
+    const st = settingsFor(session.name); cropLoad(session, st);
+    const say = ratioShown(session.name, st), asShot = st.crop.ratio === "asshot" || !st.crop.ratio;
+    const t = el("span", "missing-tag ratio-tag export-chip-like", say); t.dataset.session = session.name;
+    t.dataset.itip = asShot ? "Aspect ratio: as shot. The photos of this session are shown and exported in the shape they came out of the camera, with no crop."
+      : "Aspect ratio: " + say + ". The photos of this session are shown and exported cropped to this shape.";
+    if (framingLocked(session)) { t.classList.add("chip-locked"); t.insertAdjacentHTML("beforeend", LOCK_SVG); t.dataset.itip += " " + FRAMING_LOCKED_WHY.replace("The framing is locked", "Framing locked"); }
+    return t;
+  }
+  // As etiquetas de enquadramento de uma sessão, na mesma ordem nas duas listas: alinhada, proporção, Mixed ratios
+  function framingTagsAfter(anchor, session, mixed) {
+    if (mixed) anchor.after(mixedTag(session.name, ratioInfoCached(session.name)));
+    anchor.after(ratioTag(session));
+    const at = alignedTag(session); if (at) anchor.after(at);
   }
   function mixedTag(name, info) {
     const t = el("span", "missing-tag mixed-tag", "Mixed ratios");
@@ -6279,17 +6294,11 @@
       if (s.inProject && s.edited > 0) li.querySelector(".folder-meta").after(projectTag(s));  // "Edited n / m" também aqui
       if (s.saved) li.querySelector(".folder-meta").after(savedTag());
       if (exp.step === 1) {
-        // Passo 1: o selo com o Framing da sessão ("3:2 · aligned", "As shot · mixed ratios" em âmbar)
-        const sst = settingsFor(s.name); cropLoad(s, sst);
-        const r = ratioInfoCached(s.name), asShot = sst.crop.ratio === "asshot", aligned = sessionAligned(s, sst);
-        const chip = el("span", "export-chip" + (asShot && r && r.mixed && !aligned ? " warn" : !asShot || aligned ? " ok" : ""),
-          ratioShown(s.name, sst) + (aligned ? " · aligned" : asShot && r && r.mixed ? " · mixed ratios" : ""));
-        // Âmbar: por que o aviso (pedido do dono, 2026-11-06)
-        if (asShot && r && r.mixed && !aligned)
-          chip.dataset.itip = ratioText(r) + " With As shot, the sequence jumps between shapes. Choose an aspect ratio (" +
-            r.suggest + " keeps " + r.keep[r.suggest] + "%) or align the photos.";
-        if (framingLocked(s)) { chip.classList.add("chip-locked"); chip.insertAdjacentHTML("beforeend", LOCK_SVG); chip.title = FRAMING_LOCKED_WHY.replace("The framing is locked", "Framing locked"); }
-        li.querySelector(".export-summary").replaceWith(chip);
+        // Passo 1: as mesmas etiquetas da lista Sessions da janela principal (alinhada, proporção, Mixed ratios), no
+        // lugar do selo antigo ("3:2 · aligned", "As shot · mixed ratios"); pedido do dono, 2026-12-19
+        const r = ratioInfoCached(s.name);
+        li.querySelector(".export-summary").remove();
+        framingTagsAfter(li.querySelector(".folder-meta"), s, !!(r && r.mixed));
       } else if (exp.step === 2) {
         // Passo 2 (Edit): no lugar do resumo, a etiqueta In Lightroom (a Edited n / m já está acima)
         const tag = editTagFor(s.name, true);
