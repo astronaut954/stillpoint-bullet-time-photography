@@ -3649,3 +3649,9 @@ button.cs-step:not(.on):hover { border-color: var(--noct-border); color: var(--n
 .al-behind-box b { font: 700 22px/1 var(--noct-font-mono); letter-spacing: .2em; text-transform: uppercase; color: var(--noct-primary); }
 .al-behind-box span { font: 400 15px/1.5 var(--noct-font-sans); color: var(--noct-text-muted); }
 .al-behind-box span.dim { color: var(--noct-text-dim); }
+
+/* Align photos › Alignment: RIG | AS SHOT no lugar do menu (N3, 2026-12-19) */
+.align-auto .align-mode-seg { display: inline-flex; height: 30px; }
+.align-auto .align-mode-seg button { height: 28px; padding: 0 14px; font-size: 11px; }
+.align-mode-when { font: 500 11px var(--noct-font-mono); letter-spacing: .06em; color: var(--noct-text-muted); white-space: nowrap; }
+.align-mode-when.edited { color: var(--noct-pending, #f0a020); }

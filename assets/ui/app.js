@@ -3502,8 +3502,12 @@
   }
   function alChooseRender() {
     const o = $("alModeOverlay"), inUpd = al.host === "upd", wait = al.firing || al.measuring;
+    const shown = !o.classList.contains("hidden") && !!o.firstChild;
     o.innerHTML = ""; o.classList.remove("hidden");
     const dlg = el("div", "dialog mode-dialog al-mode-dialog");
+    // (a janela é refeita a cada clique; a animação de entrada só vale quando ela abre, senão piscava ao escolher
+    // Automatic ou Manual; gravação do dono, 2026-12-19)
+    if (shown) dlg.style.animation = "none";
     dlg.setAttribute("role", "dialog"); dlg.setAttribute("aria-label", "Align cameras");
     dlg.appendChild(el("h3", "", "Align cameras"));
     // Tirando as fotos (ou medindo-as, no manual): só o andamento, sem as caixas por trás (pedido do dono, 2026-12-18)
@@ -3905,7 +3909,6 @@
         probe.src = url;
       });
     });
-    al.ratioWarned = false;
     if (al.mode === "manual") { alEditOff(); al.edit = null; alManualStart(); return; }
     al.doneMode = "auto";
     if (al.ref) alFindAll([]);
@@ -3925,11 +3928,26 @@
       .then(() => { if (al.measure) { al.measure.done += 1; alMeasureShow(); } }))).then(() => {
       if (!al.open || al.session !== session || !al.measuring) return;
       al.measuring = false;
-      al.solved = {}; al.doneMode = "manual"; al.ratioWarned = false;
+      al.solved = {}; al.doneMode = "manual";
       al.photos.forEach((p) => { const d = al.data[p.camera]; if (d && d.w) { d.tried = true; al.solved[p.camera] = { dx: 0, dy: 0, rot: 0, scale: 1 }; } });
       if (!Object.keys(al.solved).length) { alRender(); toast("The photos could not be read. Fire again."); return; }
-      al.step = 3; exp.alignSoloOn = false; alignScreen.panelScroll = 0;
-      alRender();
+      // A tela de ajuste só abre com a primeira foto grande já carregada (antes abria em "Loading photo" e parecia
+      // travada; gravação do dono, 2026-12-19). Se a foto demorar demais, abre assim mesmo.
+      const first = list.find((p) => al.solved[p.camera]);
+      const w = $("alModeMeasure"); if (w) w.querySelector(".al-wait-line").textContent = "Opening the first photo";
+      al.measuring = true; al.measure = null;
+      const go = () => {
+        if (!al.open || al.session !== session || !al.measuring) return;
+        al.measuring = false;
+        al.step = 3; exp.alignSoloOn = false; alignScreen.panelScroll = 0;
+        alRender();
+      };
+      let done = false; const once = () => { if (!done) { done = true; go(); } };
+      setTimeout(once, 20000);
+      Promise.resolve(first ? orderPhoto(session, first.file, 1600) : "").then((url) => {
+        if (!url) { once(); return; }
+        const im = new Image(); im.onload = im.onerror = once; im.src = url;
+      }).catch(once);
     });
   }
   // ----- As marcas -----
@@ -5182,7 +5200,6 @@
       [!gone.length ? "Save alignment" : gone.length === 1 ? "Save without it" : "Save without them", "btn-primary", alSave,
         { disabled: !alLive().some((p) => al.solved[p.camera]), title: ed.ratioOpen ? "The cameras shot in different shapes. Choose an aspect ratio in New sessions first." : "" }]]);
     alFootWarn();
-    alRatioWarn(ed);
     if (ed.ready) alEditFootNote(ed);
   }
   // A coluna rola até a Aspect ratio e a borda dela pisca duas vezes
@@ -5194,14 +5211,6 @@
     if (sc) sc.scrollTo({ top: sc.scrollHeight, behavior: "smooth" }); else row.scrollIntoView({ block: "end", behavior: "smooth" });
     row.classList.remove("al-ratio-flash"); void row.offsetWidth; row.classList.add("al-ratio-flash");
     setTimeout(() => row.classList.remove("al-ratio-flash"), 1600);
-  }
-  // Câmeras de formatos diferentes e nenhuma proporção escolhida: os ajustes à mão só valem depois dela. Ao entrar na
-  // tela de ajuste o app avisa uma vez e mostra onde escolher (pedido do dono, 2026-12-18; no manual isso aparece logo)
-  function alRatioWarn(ed) {
-    if (!ed || !ed.ratioOpen || al.ratioWarned) return;
-    al.ratioWarned = true;
-    toast("Mixed ratios: the cameras shot in different shapes. Choose an aspect ratio in New sessions before adjusting the photos.", TOAST_MS * 2, { warn: true });
-    setTimeout(() => { if (al.open && al.step === 3 && al.edit === ed && ed.ratioOpen) alRatioReveal(); }, 500);
   }
   // O que o Save grava (null se ainda falta algo: sem câmera resolvida, ou sem proporção escolhida, com o aviso)
   function alSavePrep() {
@@ -7914,8 +7923,21 @@
           rigApply(session, st, true).then(() => { expTrack(); rerender(); });
         }
       });
+      // N3 (escolha do dono, 2026-12-19): no lugar do menu, dois botões lado a lado, RIG | AS SHOT, com a data do
+      // alinhamento ao lado. O select fica escondido, só guardando a escolha (o resto do código conversa com ele).
+      sel.classList.add("hidden"); sel.setAttribute("aria-hidden", "true"); sel.tabIndex = -1;
       boxA.appendChild(sel);
-      appSelect(sel);
+      const seg = el("div", "segmented align-mode-seg"); seg.id = "alignModeSeg";
+      [["rig", "Rig", rig ? "The camera alignment that was saved when this session was shot" : "This session was shot without a camera alignment (Camera settings › Test shot › Align cameras)"],
+       ["none", "As shot", "The photos as they came out of the camera"]].forEach(([v, label, tip]) => {
+        const b = el("button", mode === v ? "on" : "", label); b.type = "button"; b.dataset.v = v; b.title = tip;
+        b.setAttribute("aria-pressed", mode === v ? "true" : "false");
+        if (v === "rig" && !rig) b.disabled = true;
+        b.addEventListener("click", () => { if (sel.value === v) return; sel.value = v; sel.dispatchEvent(new Event("change")); });
+        seg.appendChild(b);
+      });
+      boxA.appendChild(seg);
+      if (rig) { const when = el("span", "align-mode-when", alWhen(rig.savedAt)); when.id = "alignModeWhen"; when.dataset.base = when.textContent; boxA.appendChild(when); }
       // (o "Back to automatic" saiu daqui: fazia o mesmo que o Reset all, que agora diz para onde volta; escolha R2 do
       // dono, 2026-12-16)
       const keeps = el("span", "align-keeps"); keeps.id = "alignKeeps";
@@ -8154,6 +8176,7 @@
         if (!sel.dataset.base) sel.dataset.base = sel.options[0].textContent;
         sel.options[0].textContent = sel.dataset.base + (any ? " · edited" : "");
         sel.classList.toggle("edited", any && sel.value === "rig");
+        const when = $("alignModeWhen"); if (when) { when.textContent = when.dataset.base + (any && sel.value === "rig" ? " · edited" : ""); when.classList.toggle("edited", any && sel.value === "rig"); }
       }
       expAlignTopFit();
     };
@@ -8643,7 +8666,9 @@
       const wrap = el("div", "rs-split");
       const main = button(label, () => resetTo(all), { kind: "btn-secondary", title: tip });
       wrap.appendChild(main);
-      if (rigOn()) {
+      // (N3: a seta dos dois destinos fica só no Reset photo; o Reset all volta todas para o que estiver escolhido em
+      // RIG | AS SHOT, e a troca entre os dois é feita lá)
+      if (rigOn() && !all) {
         const more = el("button", "rs-more"); more.type = "button";
         more.title = "Choose where it goes back to: the rig alignment or as shot";
         more.setAttribute("aria-label", label + ": choose where it goes back to");

@@ -61,7 +61,7 @@ Manter esta lista em dia sempre que algo entrar, sair ou for publicado.
   alinhamento só dela ali, sem passar pelo Export. Não implementar antes dessa conversa; depois, protótipo.
 - **Copiar o alinhamento de um Rig profile para outro** (pedido do dono, 2026-12-16): poder levar o alinhamento
   das câmeras de um perfil para outro. Ainda sem desenho; precisa de protótipo antes.
-- **Revisitar o menu `ALIGNMENT` do Align photos** (pedido do dono, 2026-12-16): o menu com "Rig · data · edited" e
+- **FEITO (2026-12-19, N3 escolhido pelo dono): `RIG | AS SHOT` no lugar do menu, `RESET ALL` sem seta.** Revisitar o menu `ALIGNMENT` do Align photos (pedido do dono, 2026-12-16): o menu com "Rig · data · edited" e
   "None" pode não fazer mais sentido como está. Decidir o que ele mostra e para que serve; precisa de protótipo antes.
 - **`RESET PHOTO` e `RESET ALL` do Align photos** (dono, 2026-12-16): feito o R2 (seta pequena com os dois destinos,
   rig ou as shot; commit `2a81c2a`). **Levar em conta na revisão do menu `ALIGNMENT` acima** (pedido do dono,

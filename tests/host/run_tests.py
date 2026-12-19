@@ -2475,13 +2475,17 @@ def scenario_align_cameras(t, name, photos):
               hb[0] <= 16 and hb[1] <= 18 and hb[0] < hb[2] / 4 and mn == ["To the rig alignment", "To the photo as shot"] and gone and len(shot) == 1 and back_off() is False and [float(x) for x in fields] == [0, 0, 100, 0], (hb, mn, gone, one, fields))
         more(0); time.sleep(0.3); pick("To the rig alignment")
         ok_rig = t.wait(lambda: saved() == auto_text and back_off() is True, 8)
-        more(1); time.sleep(0.3); mn2 = menu(); pick("To the photos as shot"); time.sleep(1.2)
+        # N3 (dono, 2026-12-19): RIG | AS SHOT no lugar do menu; o Reset all não tem mais a seta
+        seg = lambda: t.js("() => [[...document.querySelectorAll('#alignModeSeg button')].map((b) => b.textContent + (b.classList.contains('on') ? '*' : '')), (document.getElementById('alignModeWhen') || {}).textContent || '', !!document.querySelectorAll('#exportSettings .align-resets .rs-split')[1].querySelector('.rs-more'), getComputedStyle(document.getElementById('alignModeSel')).display]")
+        sg0 = seg()
+        t.js("() => [...document.querySelectorAll('#alignModeSeg button')].find((b) => b.dataset.v === 'none').click()"); time.sleep(1.2)
+        mn2 = seg()
         v2 = sel()
         none_now = bool(v2) and v2[0] == "none" and all(re.search(r":0\.00,0\.00,1\.00000,0\.000,", x) for x in saved().split(";") if x and not x.startswith("@") and ":" in x)
-        t.js("() => { const s = document.getElementById('alignModeSel'); s.value = 'rig'; s.dispatchEvent(new Event('change')); }")
+        t.js("() => [...document.querySelectorAll('#alignModeSeg button')].find((b) => b.dataset.v === 'rig').click()")
         back_rig = t.wait(lambda: saved() == auto_text, 8)
-        check(t, "Align photos: 'To the rig alignment' goes back to the rig; in Reset all, 'To the photos as shot' is the same as choosing None in Alignment (and Rig brings the rig back)",
-              ok_rig and mn2 == ["To the rig alignment", "To the photos as shot"] and none_now and back_rig, (ok_rig, mn2, v2, saved()))
+        check(t, "Align photos: 'To the rig alignment' goes back to the rig; Alignment is two buttons, RIG | AS SHOT, with the date beside them (no menu), and Reset all has no arrow; AS SHOT leaves every photo as it came out and RIG brings the rig back",
+              ok_rig and sg0[0] == ["Rig*", "As shot"] and re.match(r"^\w{3} \d", sg0[1] or "") and sg0[2] is False and sg0[3] == "none" and mn2[0] == ["Rig", "As shot*"] and none_now and back_rig, (ok_rig, sg0, mn2, v2, saved()))
         b.click(modifiers=["Shift"]); time.sleep(0.8); reset("Reset photo"); t.wait(lambda: saved() == auto_text, 8)
         t.undo()
         check(t, "Align photos: undo of 'Reset photo' brings the adjustment back in one step", t.wait(lambda: saved() != auto_text and len(parse(saved())) == 4, 8), saved())
@@ -3579,10 +3583,9 @@ def scenario_align_entry(t, name, photos):
         check(t, "align, manual: choosing Manual and Fire opens the adjusting screen directly (no marks, no Mark and aim, no steps at the top), every photo with no correction",
               picked == ["auto", "manual*"] and opened and mn["title"] == "Align cameras · manual" and mn["steps"] == "none" and mn["aim"] == 0 and mn["fields"] == [0, 0, 100, 0]
               and mn["foot"] == ["← Back", "Cancel", "Save alignment"] and mn["note"] == "|0" and mn["back"] == "Clear all adjustments" and mn["dlg"], (picked, opened, mn))
-        mixed = t.js("() => !!document.querySelector('#alignNewSessions .al-ratio-row') && document.querySelector('#csAlignMain .align-stage').classList.contains('ratio-open')")
-        warned = t.js("() => (document.querySelector('.toast-text') || {}).textContent || ''")
-        check(t, "align, manual with cameras of different shapes: the screen opens with the Mixed ratios warning, which says to choose an aspect ratio in New sessions first",
-              not mixed or warned.startswith("Mixed ratios: the cameras shot in different shapes."), (mixed, warned))
+        # (2026-12-19: a tela abre sem aviso de proporção; o aviso só vem ao tentar salvar sem ela. E abre com a foto grande já carregada)
+        opened = t.js("() => [(document.querySelector('.toast-text') || {}).textContent || '', !!document.querySelector('#csAlignMain .stage-loading')]")
+        check(t, "align, manual: the adjusting screen opens with the big photo already loaded and with no warning about the aspect ratio", not opened[0].startswith("Mixed ratios") and not opened[1], opened)
         # ajusta a primeira foto e salva
         # (com as câmeras em formas diferentes, primeiro a proporção das sessões novas: sem ela os ajustes não valem)
         if t.js("() => !!document.querySelector('#alignNewSessions .al-ratio-row')"): rig_ratio(t, "3:2")
