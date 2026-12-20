@@ -1493,6 +1493,10 @@ def scenario_rig_state(t, name, photos):
     t.dialog_click("Keep the cameras as they are")
     time.sleep(2)
     check(t, "... and Keep again leaves the project as it was", open(rig_file).read() == before and t.dialog_title() != TITLE)
+    # (2026-12-20) o Keep dado na pergunta que voltou pelo ⌘Z não vira outro passo: o ⌘Z seguinte não reabre a pergunta
+    t.undo(); time.sleep(1.5)
+    check(t, "... and the next undo does not bring the question back again (Keep on the re-asked question is not a new step)", t.dialog_title() != TITLE, t.dialog_title())
+    t.dismiss(); t.redo(); time.sleep(1.0); t.dismiss()
     t.js("() => window.setCameraSetting('SL3_1', 'tv', '200')")
     t.wait(lambda: value("fake1", "tv") == 200, 8)
     check(t, "... what is changed afterwards is saved; the difference that was kept is not", value("fake1", "tv") == 200 and value("fake1", "iso") == 100, cam("fake1"))

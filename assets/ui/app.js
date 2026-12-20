@@ -11941,7 +11941,10 @@
       if (!e.applied) {
         log(ask && ask.profile ? 'Cameras kept as they are; rig profile "' + ask.profile + '" shows them as unsaved changes.' : "Cameras kept as they are; the project keeps its settings.");
         // ⌘Z do Keep: o aviso volta para a pessoa escolher de novo (decisão do dono, 2026-11-11)
-        if (ask) recordAction({ label: "Keep the cameras as they are", undo: () => { window.rigAnswer("reask", String(e.id)); rigAsk(ask); return false; }, redo: () => false });
+        // (se a pergunta voltou por causa do ⌘Z e a resposta foi Keep de novo, não entra outro passo: senão cada ⌘Z
+        // reabria a pergunta e nunca se chegava aos passos anteriores; relato do dono, 2026-12-20)
+        if (ask && ask.reasked) { ask.reasked = false; return; }
+        if (ask) recordAction({ label: "Keep the cameras as they are", undo: () => { ask.reasked = true; window.rigAnswer("reask", String(e.id)); rigAsk(ask); return false; }, redo: () => false });
         return;
       }
       const text = (ask && ask.profile ? "Profile settings" : "Project settings") + " applied to " + plural(e.cameras, "camera", "cameras");
