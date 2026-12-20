@@ -2569,6 +2569,7 @@
   }
   function headTags(session, r) {
     const f = document.createDocumentFragment();
+    f.appendChild(ratioTag(session));  // (a proporção à direita do nome, também no alto da tela cheia; dono, 2026-12-19)
     { const at = alignedTag(session); if (at) f.appendChild(at); }
     if (r && r.mixed) f.appendChild(mixedTag(session.name, r));
     if (deletedBySession[session.name]) f.appendChild(deletedTag(deletedBySession[session.name]));
@@ -5905,7 +5906,7 @@
   function setWarnText(node, text) {
     node.textContent = "";
     String(text).split("⚠").forEach((part, i) => {
-      if (i > 0) { const w = el("span", "warn-icon"); w.innerHTML = icon("alert", 14); w.title = "Check the lenticular settings: the printer cannot separate the photos well"; node.appendChild(w); }
+      if (i > 0) { const w = el("span", "warn-icon"); w.innerHTML = icon("alert", 14); w.dataset.itip = "Check the lenticular settings: the printer cannot separate the photos well."; node.appendChild(w); }  // (caixa de dica padrão, a do "?"; pedido do dono, 2026-12-19)
       if (part) node.appendChild(document.createTextNode(part));
     });
   }

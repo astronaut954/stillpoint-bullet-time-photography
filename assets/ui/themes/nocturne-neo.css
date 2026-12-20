@@ -707,7 +707,7 @@ input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; marg
 .segmented button.on { background: var(--noct-primary); color: var(--noct-on-primary); }
 .segmented button:disabled { opacity: .35; cursor: not-allowed; }
 
-.export-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); }
+.export-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 316px minmax(0, 1fr); }  /* (300 → 316 px em 2026-12-19: o nome da sessão com "16:9" ao lado, na mesma linha) */
 .export-sessions { border-right: 1px solid var(--noct-border); display: flex; flex-direction: column; min-height: 0; }
 .export-sessions .save-tools { padding: 10px 12px 6px 8px; }
 .export-list { list-style: none; margin: 0; padding: 4px 12px 12px; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
@@ -3738,3 +3738,13 @@ button.cs-step:not(.on):hover { border-color: var(--noct-border); color: var(--n
 @keyframes folder-reveal { 0% { outline: 2px solid var(--noct-primary); outline-offset: -2px; box-shadow: var(--noct-glow-primary-soft); } 50% { outline: 2px solid transparent; outline-offset: -2px; box-shadow: none; } }
 .project-row-warns .missing-tag.ratio-tag { margin-right: 0; }
 .project-row-warns .missing-tag.ratio-tag + .missing-tag.mixed-tag, .project-row-warns .missing-tag { display: block; }
+
+/* Export › 4 Review: colunas com a largura do que carregam (pedido do dono, 2026-12-19). Session e Folder têm sempre o
+   mesmo número de letras e não quebram; Framing fica estreita; Outputs, que é a que mais varia, fica com o resto */
+.export-review td:nth-child(2), .export-review td:nth-child(5), .export-review th:nth-child(2), .export-review th:nth-child(5) { white-space: nowrap; }
+.export-review th:nth-child(1), .export-review td:nth-child(1) { width: 64px; }
+.export-review th:nth-child(3), .export-review td:nth-child(3) { width: 240px; }
+.export-review th:nth-child(4), .export-review td:nth-child(4) { width: auto; }
+.warn-icon[data-itip] { cursor: help; }
+.gallery-title .missing-tag.ratio-tag { margin-right: 0; }
+.export-review th:nth-child(2), .export-review td:nth-child(2), .export-review th:nth-child(5), .export-review td:nth-child(5) { width: 1%; padding-right: 22px; }

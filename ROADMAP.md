@@ -73,6 +73,10 @@ Manter esta lista em dia sempre que algo entrar, sair ou for publicado.
   a proporção única deva ser a de **saída**, com as câmeras fotografando na área cheia quando der; (3) a pergunta
   única precisa de um padrão já escolhido para não travar o primeiro disparo; (4) sessões antigas em `AS SHOT`
   precisam de regra de passagem; (5) a proporção descoberta por foto só existe depois de um disparo.
+- **Nomes na exportação, opção avançada** (pedido do dono, 2026-12-19): melhorar a experiência do `NAME` da etapa
+  final do Export com uma opção avançada que dê mais versatilidade à nomenclatura: prefixo e sufixo, uso das labels,
+  nomear os **arquivos das fotos** (não só as pastas), e por aí vai. Antes de desenhar, pensar junto quais opções são
+  realmente relevantes. Protótipo antes.
 - **Label da sessão** (pedido do dono, 2026-12-19): melhorar a experiência da label (o nome que a pessoa dá à
   sessão), de forma que as labels fiquem **abaixo de todas as outras etiquetas** da sessão, e com a possibilidade de
   uma sessão ter **várias labels**. Protótipo antes.
