@@ -3759,3 +3759,6 @@ button.cs-step:not(.on):hover { border-color: var(--noct-border); color: var(--n
 #sessionList li.folder > div, .export-item > span:last-child { min-width: 0; }
 /* Sessão sem alinhamento: etiqueta simples, de verde mais fraco que o neon da alinhada */
 .missing-tag.aligned-tag.none { border-color: var(--noct-border-strong); color: var(--noct-text-dim); }
+
+/* Menu do Rig profile: o perfil em uso não tem mais a linha acesa na esquerda (pedido do dono, 2026-12-20) */
+.rig-profile-menu .rig-prof-row.on, .rig-profile-menu .rig-prof-item.on { border-left-color: transparent; }

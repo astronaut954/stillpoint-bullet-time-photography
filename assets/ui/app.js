@@ -12068,8 +12068,18 @@
               redo: () => rigProfCall("import", v, blob).then(() => rigProfCall("use", v)) }));
           });
         };
+        // Blank profile com mudanças não salvas no perfil em uso: uma segunda janela pergunta antes (pedido do dono, 2026-12-20)
+        const blankAsk = () => {
+          const d = rigProf.data;
+          if (!d || !d.current || !d.unsaved) { make("blank"); return; }
+          const parts = d.parts.filter((p) => p.status === "changed").map((p) => RIG_PARTS[p.key].toLowerCase());
+          const list = parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : parts[0] || "rig";
+          setTimeout(() => dialog("Discard all the unsaved changes?",
+            "The " + list + " changed and " + (parts.length > 1 ? "are" : "is") + ' not saved in "' + d.current + '". A blank profile starts empty: these changes are not saved in "' + d.current + '" nor in "' + v + '".',
+            [{ label: "Cancel" }, { label: "Discard changes", primary: true, onClick: () => make("blank") }]), 0);
+        };
         dialog('Start "' + v + '" from…', "Use current settings: the profile starts with the camera order, the camera settings and the alignment this project has now. Blank profile: it starts empty and you save each part when you want.",
-          [{ label: "Cancel" }, { label: "Blank profile", onClick: () => make("blank") }, { label: "Use current settings", primary: true, onClick: () => make("current") }]);
+          [{ label: "Cancel" }, { label: "Blank profile", onClick: () => blankAsk() }, { label: "Use current settings", primary: true, onClick: () => make("current") }]);
       });
   }
   function rigProfRename(from) {

@@ -73,6 +73,10 @@ Manter esta lista em dia sempre que algo entrar, sair ou for publicado.
   a proporção única deva ser a de **saída**, com as câmeras fotografando na área cheia quando der; (3) a pergunta
   única precisa de um padrão já escolhido para não travar o primeiro disparo; (4) sessões antigas em `AS SHOT`
   precisam de regra de passagem; (5) a proporção descoberta por foto só existe depois de um disparo.
+- **Etiqueta `SETTINGS DIFFER` nas câmeras** (pedido do dono, 2026-12-20): revisitar. Ver se ela realmente faz
+  sentido, se pode ficar mais compacta e se deve ter a caixa de explicação do "?" como as outras.
+- **Rig profile apagado vai para a lixeira** (pedido do dono, 2026-12-20; a frase chegou cortada): apagar um Rig
+  profile deveria mandá-lo para a `Trash`, de onde pode ser restaurado. Falta confirmar com o dono o resto do pedido.
 - **Nomes na exportação, opção avançada** (pedido do dono, 2026-12-19): melhorar a experiência do `NAME` da etapa
   final do Export com uma opção avançada que dê mais versatilidade à nomenclatura: prefixo e sufixo, uso das labels,
   nomear os **arquivos das fotos** (não só as pastas), e por aí vai. Antes de desenhar, pensar junto quais opções são
