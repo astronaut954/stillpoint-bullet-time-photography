@@ -55,10 +55,12 @@ namespace RigProfile
     // O desfazer de um Restore: o perfil volta para a lixeira na mesma pasta (mesmo nome e mesma data de antes)
     bool Retrash(const std::filesystem::path& root, const std::string& name, const std::string& entry);
     // Uma parte retirada do perfil (Remove) vai para a lixeira; at = quando ela tinha sido guardada no perfil
-    std::string TrashPart(const std::filesystem::path& root, const std::string& profile, const std::string& part, const std::string& at);
-    // A parte volta para o perfil dela (que precisa existir). Se o perfil já tem essa parte de novo, a de agora vai
-    // para a lixeira (swapped = a pasta dela) e a restaurada entra no lugar
-    bool RestoreTrashedPart(const std::filesystem::path& root, const std::string& entry, std::string* swapped, std::string* error);
+    // (entry: a pasta a usar, no desfazer de um Restore; vazia = uma pasta nova, com a hora de agora)
+    std::string TrashPart(const std::filesystem::path& root, const std::string& profile, const std::string& part, const std::string& at, const std::string& entry = std::string());
+    // A parte volta para o perfil dela (que precisa existir). Se o perfil já tem essa parte de novo: sem overwrite,
+    // não volta e conflict fica true (o app pergunta); com overwrite, entra no lugar da de agora, como um Overwrite
+    // (decisão do dono, 2026-12-20)
+    bool RestoreTrashedPart(const std::filesystem::path& root, const std::string& entry, bool overwrite, bool* conflict, std::string* error);
     void RenameTrashedParts(const std::filesystem::path& root, const std::string& from, const std::string& to);
     // Nome que pode virar pasta: sem barras, sem ponto no começo, até 80 letras
     bool ValidName(const std::string& name);

@@ -1910,6 +1910,7 @@
   new MutationObserver((list) => { if (list.some((m) => !m.target.classList || !m.target.classList.contains("gallery-head"))) queueHeadFit(); })
     .observe(ui.sessionGallery, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["class"] });
   const editActions = [
+    moveToBox(sessionGallery, ["sessionMoveTo", "sessionMoveGo"]),
     button("", () => sessionGallery.moveSelected(-1), { icon: "left", title: "Move the selected photo earlier" }),
     button("", () => sessionGallery.moveSelected(1), { icon: "right", title: "Move the selected photo later" }),
     button("Cancel", () => stopReorder(false)),
@@ -5414,19 +5415,18 @@
       log(w.text, w.warn ? "warn" : undefined);
     });
   }
-  // R1 (decisão do dono, 2026-12-05): "Move to" leva a foto escolhida a uma posição digitada; sem espaço na linha,
-  // Move earlier / Move later ficam só com as setas (o nome vai para a dica)
-  {
-    const lbl = (b, text) => { b.lastChild.remove(); b.appendChild(el("span", "order-lbl", text)); b.title = text; b.setAttribute("aria-label", text); return b; };
+  // "Move to": leva a foto escolhida a uma posição digitada. A mesma caixa no Reorder cameras e no Reorder das fotos
+  // da sessão (janela principal e tela cheia; pedido do dono, 2026-12-20)
+  function moveToBox(gallery, ids) {
     const moveTo = el("span", "order-moveto");
     const input = document.createElement("input");
-    input.type = "text"; input.inputMode = "numeric"; input.id = "orderMoveTo"; input.spellcheck = false; input.autocomplete = "off";
+    input.type = "text"; input.inputMode = "numeric"; if (ids) input.id = ids[0]; input.spellcheck = false; input.autocomplete = "off";
     const go = button("Move", () => {
       const n = parseInt(input.value, 10);
       if (!n || n < 1) { input.focus(); return; }
-      orderGallery.moveTo(Math.min(n, orderGallery.items.length));
+      gallery.moveTo(Math.min(n, gallery.items.length));
     }, { kind: "btn-primary" });
-    go.id = "orderMoveGo";
+    if (ids) go.id = ids[1];
     // Só algarismos, e o mesmo jeito das caixas de número do Align photos (dono, 2026-12-16): o que não é algarismo é
     // barrado antes de entrar; clicar seleciona o número inteiro; Enter confirma e sai da caixa; Esc desiste; as setas
     // para cima e para baixo somam e tiram 1; ⌘Z na caixa desfaz como fora dela
@@ -5443,12 +5443,12 @@
     input.addEventListener("pointerdown", (e) => { if (document.activeElement !== input && e.button === 0) { e.preventDefault(); input.focus(); input.select(); } });
     input.addEventListener("focus", () => input.select());
     input.addEventListener("keydown", (e) => {
-      const n = orderGallery.items.length;
+      const n = gallery.items.length;
       if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); const ok = parseInt(input.value, 10) >= 1; go.click(); if (ok) input.blur(); return; }
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); input.value = ""; input.blur(); return; }
       if (e.key === "ArrowUp" || e.key === "ArrowDown") {
         e.preventDefault(); e.stopPropagation();
-        const cur = parseInt(input.value, 10) || (orderGallery.selection[0] || 0) + 1;
+        const cur = parseInt(input.value, 10) || (gallery.selection[0] || 0) + 1;
         input.value = String(Math.max(1, Math.min(Math.max(1, n), cur + (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 10 : 1)))); input.select(); return;
       }
       if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === "z" || e.key === "Z" || e.key === "y")) {
@@ -5458,6 +5458,13 @@
       }
     });
     moveTo.append(document.createTextNode("Move to"), input, go);
+    return moveTo;
+  }
+  // R1 (decisão do dono, 2026-12-05): "Move to" leva a foto escolhida a uma posição digitada; sem espaço na linha,
+  // Move earlier / Move later ficam só com as setas (o nome vai para a dica)
+  {
+    const lbl = (b, text) => { b.lastChild.remove(); b.appendChild(el("span", "order-lbl", text)); b.title = text; b.setAttribute("aria-label", text); return b; };
+    const moveTo = moveToBox(orderGallery, ["orderMoveTo", "orderMoveGo"]);
     // Sobre a foto grande (dono, 2026-12-16): Identify (meio toque no disparador desta câmera) e Reshoot (uma foto nova
     // só desta câmera; as outras fotos e a ordem ficam)
     {
@@ -15985,7 +15992,7 @@
       // O campo já trata Enter/Esc; com o foco num botão da caixa (Tab), o Esc também desiste dela
       if (open === "promptOverlay") { if (e.target === $("promptInput")) return false; e.overlayHandled = true; e.preventDefault(); e.stopImmediatePropagation(); $("promptCancel").click(); return true; }
       // Numa caixa de número do alinhamento, o Esc só desiste do que foi digitado (a caixa trata); a tela continua
-      if (e.target && e.target.classList && (e.target.classList.contains("align-num") || e.target.id === "orderMoveTo")) return false;  // (e na caixa do Move to)
+      if (e.target && e.target.classList && (e.target.classList.contains("align-num") || e.target.id === "orderMoveTo" || e.target.id === "sessionMoveTo")) return false;  // (e na caixa do Move to)
       e.overlayHandled = true;
       e.preventDefault(); e.stopImmediatePropagation();
       // Dentro de "Align photos", o Esc volta ao Framing, como "Done aligning" (decisão do dono, 2026-11-04)
@@ -16607,6 +16614,8 @@
     $g("cgBack").addEventListener("click", () => { if (st && st.step > 0) { st.step--; render(); } });
     $g("cgCancel").addEventListener("click", () => { if (!st) return; const api = st.api; close(); api.cancel && api.cancel(); });
     $g("cgOpen").addEventListener("click", () => { if (!st) return; const api = st.api; close(); api.openSettings(); });
+    // Clicar fora da janela é o Cancel, como nas outras janelas (relato do dono, 2026-12-20)
+    $g("catGuideOverlay").addEventListener("click", (e) => { if (e.target === $g("catGuideOverlay")) $g("cgCancel").click(); });
     document.addEventListener("keydown", (e) => {
       if (!st) return;
       if (e.key === "ArrowRight") { e.preventDefault(); e.stopPropagation(); $g("cgNext").click(); }
@@ -17167,7 +17176,12 @@
         const group = tree.filter((n) => n.group === inProject);
         if (!group.length) return;
         if (tree.some((n) => n.group !== inProject) || inProject)
-          list.appendChild(el("li", "trash-group", inProject ? "In the project " + (r.project || "") : "In the app"));
+        {
+          // (o nome do projeto em destaque, para diferenciar do texto fixo; pedido do dono, 2026-12-20)
+          const g = el("li", "trash-group", inProject ? "In the project " : "In the app");
+          if (inProject) g.appendChild(el("b", "", r.project || ""));
+          list.appendChild(g);
+        }
         // Descendentes de um item (o que foi apagado antes e depende dele), em qualquer nível
         const descendants = (id) => tree.filter((n) => n.under === id).flatMap((n) => [n, ...descendants(n.item.id)]);
         // Os de cima de um item, do mais alto ao mais baixo
@@ -17192,7 +17206,9 @@
           if (item.editsOnly) { kindIcon.appendChild(el("span", "trash-app lr", psAll ? "Ps" : psSome ? "Ed" : "Lr")); kindIcon.title = "Edited photos from " + appWords; }
           else {
             // (Rig profile apagado: o mesmo ícone do seletor de perfis; pedido do dono, 2026-12-20)
-            const rigSvg = item.isRig && $("rigProfileBtn") && $("rigProfileBtn").querySelector("svg");
+            // (cada parte com o ícone do botão dela no painel Cameras: Reorder cameras, Camera settings, Align cameras)
+            const rigFrom = item.isRig && $({ order: "orderBtn", settings: "camSettingsBtn", alignment: "alignBtn" }[item.rigPart] || "rigProfileBtn");
+            const rigSvg = rigFrom && rigFrom.querySelector("svg");
             if (rigSvg) { const c = rigSvg.cloneNode(true); c.setAttribute("width", 15); c.setAttribute("height", 15); kindIcon.appendChild(c); }
             else kindIcon.innerHTML = icon(item.isProject ? "folder" : item.whole ? "session" : "photo", level ? 13 : 15);
             kindIcon.title = item.isRig ? (item.rigPart ? "A part of a rig profile" : "A rig profile") : item.isProject ? "A whole project" : item.whole ? "A whole session" : "Photos from a session";
@@ -17392,13 +17408,20 @@
     const done = (r, mode) => {
       if (!r || !r.ok) { toast((r && r.error) || "Could not restore this item.", 8000, { warn: true }); return null; }
       let t;
-      if (item.rigPart) t = RIG_PARTS[item.rigPart] + ' restored to the rig profile "' + item.session + '"' + (r.swapped ? " · the one the profile had went to the Trash" : "");
+      if (item.rigPart) t = RIG_PARTS[item.rigPart] + ' restored to the rig profile "' + item.session + '"' + (mode === "replace" ? ", in place of the one it had" : "");
       else if (mode === "both") t = 'Rig profile restored as "' + r.name + '" (there is already a "' + item.session + '")';
       else if (mode === "replace") t = 'Rig profile restored: ' + r.name + ' · the "' + item.session + '" that was in the list went to the Trash';
       else t = "Rig profile restored: " + (r.name || item.session);
       toast(t, 6000); log(t, "ok");
       forgetDelete((x) => x.rig === item.id);
-      if (mode) {
+      if (mode && item.rigPart) {
+        // (por cima da parte que o perfil tinha, como um Overwrite: o ⌘Z devolve o perfil ao de antes e a parte à Trash)
+        const act = { label: "Restore " + RIG_PARTS[item.rigPart] + ' · rig profile "' + item.session + '"' };
+        const shown = () => { if (!$("trashOverlay").classList.contains("hidden")) renderTrash(); };
+        act.undo = () => rigProfCall("retrashpart", item.session, item.rigPart, item.id.slice(4)).then(() => rigProfCall("import", item.session, partBefore)).then(shown);
+        act.redo = () => Promise.resolve(window.trashRestore(item.id, "replace")).then(() => rigProfCall("list")).then(shown);
+        recordAction(act);
+      } else if (mode) {
         const wasInUse = !!(rigProf.data && rigProf.data.current === item.session);
         const act = { label: 'Restore rig profile "' + item.session + '"', res: r };
         act.undo = () => rigProfCall("retrash", act.res.name, item.id.slice(4))
@@ -17409,10 +17432,18 @@
       }
       return r;
     };
+    let partBefore = "";
     return Promise.resolve(window.trashRestore(item.id, "")).then((r) => {
       if (!r || !r.conflict) return done(r, "");
       return new Promise((resolve) => {
         const go = (mode) => Promise.resolve(window.trashRestore(item.id, mode)).then((x) => resolve(done(x, mode)));
+        if (item.rigPart) {
+          const what = RIG_PARTS[item.rigPart].toLowerCase();
+          dialog('The rig profile "' + item.session + '" already has a ' + what,
+            "Restoring puts the " + what + " from the Trash in place of the one the profile has now, the same as an Overwrite. Go on?",
+            [{ label: "Cancel", onClick: () => resolve(null) }, { label: "Restore and replace", primary: true, onClick: () => rigProfBlob("export", item.session).then((b) => { partBefore = b; go("replace"); }) }]);
+          return;
+        }
         dialog('There is already a rig profile "' + item.session + '"',
           'Replace: the "' + item.session + '" that is in the list goes to the Trash and the restored one takes its place. Keep both: the restored one comes back with a number after its name.',
           [{ label: "Cancel", onClick: () => resolve(null) }, { label: "Replace", onClick: () => go("replace") }, { label: "Keep both", primary: true, onClick: () => go("both") }]);

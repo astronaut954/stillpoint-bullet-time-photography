@@ -212,7 +212,7 @@ namespace RigProfile
         return !ec;
     }
 
-    std::string TrashPart(const fs::path& root, const std::string& profile, const std::string& part, const std::string& at)
+    std::string TrashPart(const fs::path& root, const std::string& profile, const std::string& part, const std::string& at, const std::string& wanted)
     {
         if (!Exists(root, profile)) return "";
         const Profile p = Load(root, profile);
@@ -222,6 +222,13 @@ namespace RigProfile
         const std::string stamp = std::to_string(TrashNow());
         std::string entry = stamp + "-" + profile;
         for (int n = 2; fs::exists(TrashDir(root) / fs::path(entry), ec); ++n) entry = stamp + "~" + std::to_string(n) + "-" + profile;
+        if (!wanted.empty())
+        {
+            long long when = 0;
+            std::string base;
+            if (!TrashEntryOk(wanted) || !TrashSplit(wanted, when, base) || fs::exists(TrashDir(root) / fs::path(wanted), ec)) return "";
+            entry = wanted;
+        }
         const fs::path folder = TrashDir(root) / fs::path(entry);
         fs::create_directories(folder, ec);
         Rig::State only;
@@ -232,7 +239,7 @@ namespace RigProfile
         return entry;
     }
 
-    bool RestoreTrashedPart(const fs::path& root, const std::string& entry, std::string* swapped, std::string* error)
+    bool RestoreTrashedPart(const fs::path& root, const std::string& entry, bool overwrite, bool* conflict, std::string* error)
     {
         std::error_code ec;
         const fs::path folder = TrashDir(root) / fs::path(entry);
@@ -243,12 +250,7 @@ namespace RigProfile
         if (!Exists(root, info.profile)) return fail("The rig profile of this part does not exist anymore.");
         Profile p = Load(root, info.profile);
         const bool has = info.part == "order" ? p.hasOrder : info.part == "settings" ? p.hasSettings : p.hasAlignment;
-        if (has)
-        {
-            const std::string now = TrashPart(root, info.profile, info.part, info.part == "order" ? p.orderAt : info.part == "settings" ? p.settingsAt : p.alignmentAt);
-            if (now.empty()) return fail("The part the profile has now could not be moved to the trash.");
-            if (swapped) *swapped = now;
-        }
+        if (has && !overwrite) { if (conflict) *conflict = true; return false; }
         const Rig::State saved = Rig::Load(folder / "rig.json");
         ClearPart(info.part, p.state);
         CopyPart(info.part, saved, p.state);

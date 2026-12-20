@@ -3762,3 +3762,8 @@ button.cs-step:not(.on):hover { border-color: var(--noct-border); color: var(--n
 
 /* Menu do Rig profile: o perfil em uso não tem mais a linha acesa na esquerda (pedido do dono, 2026-12-20) */
 .rig-profile-menu .rig-prof-row.on, .rig-profile-menu .rig-prof-item.on { border-left-color: transparent; }
+
+/* A janela do catálogo vazio do Lightroom abre por cima do Export (ficava atrás dele; relato do dono, 2026-12-20) */
+#catGuideOverlay { z-index: 14; }
+/* Lixeira: o nome do projeto no título do grupo, em destaque */
+.trash-group b { color: var(--noct-primary); font-weight: 700; font-size: 12px; letter-spacing: .06em; margin-left: 2px; }

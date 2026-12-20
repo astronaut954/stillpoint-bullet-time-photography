@@ -1033,6 +1033,19 @@ def scenario_selection_kept(t, name, photos):
     if not a:
         check(t, "a new session for this scenario", False)
         return
+    # Reorder das fotos da sessão (janela principal e tela cheia): a mesma caixa "Move to" do Reorder cameras (2026-12-20)
+    nums = lambda: t.js("() => [...document.querySelectorAll('#sessionGallery .carousel > li')].map(li => { const i = li.querySelector('img'), u = i ? i.src : ''; return u.length + ':' + u.slice(-24); })")
+    t.page.keyboard.press("f"); time.sleep(0.8)
+    t.wait(lambda: all(not n.startswith("0:") for n in nums()) and len(set(nums())) == len(nums()), 10)
+    t.js("() => [...document.querySelectorAll('#sessionGallery .gallery-head button')].find(b => /order of the photos/.test(b.title)).click()"); time.sleep(0.6)
+    t.js("() => document.querySelector('#sessionGallery .carousel > li').click()"); time.sleep(0.3)
+    before = nums()
+    t.page.fill("#sessionMoveTo", "3"); t.page.press("#sessionMoveTo", "Enter"); time.sleep(0.6)
+    moved = nums()
+    t.js("() => [...document.querySelectorAll('#sessionGallery .gallery-head button')].find(b => b.textContent.trim() === 'Cancel').click()"); time.sleep(0.6)
+    t.page.keyboard.press("f"); time.sleep(0.6)
+    check(t, "session Reorder (full screen): 'Move to' takes the chosen photo to the typed position, as in Reorder cameras; Cancel leaves the order as it was",
+          len(before) >= 3 and moved[:3] == [before[1], before[2], before[0]] and nums() == before, (before, moved, nums()))
     ticked = lambda: t.js("() => [...document.querySelectorAll('#exportList li.export-item')].filter(li => li.querySelector('.export-check input').checked).map(li => li.dataset.name)")
     listed = lambda: t.js("() => [...document.querySelectorAll('#exportList li.export-item')].map(li => li.dataset.name)")
     def open_export():
@@ -5057,7 +5070,23 @@ def scenario_rig_profile(t, name, photos):
     api("use", "Twin")
     st = [p["key"] for p in api("list")["parts"] if p["status"] != "none"]
     check(t, "rig profile trash: Restore on the part brings the profile back too, with the part in it", back and "order" in st, (names(), tl(), st))
+    # A parte volta quando o perfil já tem essa parte de novo: o programa pergunta e ela entra por cima, como um Overwrite
+    api("remove", "order"); time.sleep(0.3)
+    api("save", "order"); refresh()
+    pid = tl()[0]["id"]
+    t.page.keyboard.press("Escape"); time.sleep(0.3)
+    t.js("() => document.querySelector('.trash-bar').click()"); time.sleep(0.8)
+    icon_same = t.js("() => { const li = [...document.querySelectorAll('#trashList li.trash-row')].find(l => l.dataset.id.startsWith('rig/')); const a = li.querySelector('.trash-kind svg'), b = document.querySelector('#orderBtn svg'); return !!a && !!b && a.innerHTML === b.innerHTML; }")
+    row_btn("Camera order · Twin", "Restore"); time.sleep(0.6)
+    ask = (t.dialog_title(), dlg_buttons())
+    check(t, "rig profile trash: a part shows the icon of its own button (Reorder cameras); restoring it when the profile has that part again asks first (Cancel · Restore and replace)",
+          icon_same and ask == ('The rig profile "Twin" already has a camera order', ["Cancel", "Restore and replace"]), (icon_same, ask))
+    dlg_click("Restore and replace"); time.sleep(0.8)
+    check(t, "rig profile trash: Restore and replace puts the part in the profile and nothing goes to the Trash (as an Overwrite)", not tl() and "order" in [p["key"] for p in api("list")["parts"] if p["status"] != "none"], tl())
     t.page.keyboard.press("Escape"); time.sleep(0.4)
+    t.page.keyboard.press("Control+z"); time.sleep(1.0)
+    after = tl()
+    check(t, "rig profile trash: undoing it puts the part back in the Trash as it was there", len(after) == 1 and after[0]["id"] == pid and after[0].get("rigPart") == "order", (pid, after))
     api("none")
     for n in ("Path rig", "Other path rig", "Twin", "Twin 2"):
         api("delete", n)

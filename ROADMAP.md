@@ -75,6 +75,9 @@ Manter esta lista em dia sempre que algo entrar, sair ou for publicado.
   precisam de regra de passagem; (5) a proporção descoberta por foto só existe depois de um disparo.
 - **Etiqueta `SETTINGS DIFFER` nas câmeras** (pedido do dono, 2026-12-20): revisitar. Ver se ela realmente faz
   sentido, se pode ficar mais compacta e se deve ter a caixa de explicação do "?" como as outras.
+- **Alinhamento e ordem das fotos dentro do `EDIT` do Export** (ideia do dono, 2026-12-20; para quando o alinhamento
+  de fotos for repensado): o Align photos sai de `1 SESSIONS` e vira uma subetapa de `EDIT`; antes dele entra o
+  reordenamento das fotos. As duas funções também poderiam ser abertas fora do Export.
 - **Rig profile apagado vai para a lixeira** (feito em 2026-12-20; pedido do dono, 2026-12-20): apagar um Rig profile manda-o para a
   `Trash`, de onde pode ser restaurado, como projetos, sessões, fotos e edições. Fazer antes do item abaixo.
 - **O rig atual passa a ser do app, não do projeto** (decisão do dono, 2026-12-20; entra junto com o Alinhamento,

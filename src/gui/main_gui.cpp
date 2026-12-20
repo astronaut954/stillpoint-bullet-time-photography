@@ -4653,8 +4653,21 @@ namespace
             // "untrashpart", id da lixeira: o ⌘Z de retirar uma parte (a parte volta da lixeira para o perfil)
             else if (op == "untrashpart")
             {
-                std::string swapped;
-                RigProfile::RestoreTrashedPart(root, a, &swapped, &error);
+                RigProfile::RestoreTrashedPart(root, a, true, nullptr, &error);
+                trashTouched = true;
+            }
+            // "retrashpart", perfil, parte, id da lixeira: o ⌘Z de restaurar uma parte por cima da que o perfil tinha
+            // (a parte restaurada volta para a lixeira como estava lá; a página depois devolve o perfil ao de antes)
+            else if (op == "retrashpart")
+            {
+                const std::string entry = args.size() > 3 ? args[3] : std::string();
+                if (!RigProfile::Exists(root, a)) error = "That profile no longer exists.";
+                else
+                {
+                    const RigProfile::Profile p = RigProfile::Load(root, a);
+                    if (RigProfile::TrashPart(root, a, b, b == "order" ? p.orderAt : b == "settings" ? p.settingsAt : p.alignmentAt, entry).empty())
+                        error = "The part could not go back to the trash.";
+                }
                 trashTouched = true;
             }
             // "retrash", nome, id da lixeira: o ⌘Z de um Restore (o perfil volta para a lixeira como estava lá)
@@ -7666,14 +7679,14 @@ namespace
                 // "both" = volta como "<nome> 2"; "replace" = o perfil de agora vai para a lixeira e este entra no lugar
                 const std::filesystem::path profRoot = RigProfile::Root(Platform::AppDataFolder());
                 const std::string entry = args[0].substr(4), mode = args.size() > 1 ? args[1] : std::string();
-                std::string name, replaced, swapped, part, wanted;
+                std::string name, replaced, part, wanted;
                 for (const auto& t : RigProfile::ListTrashed(profRoot))
                     if (t.entry == entry) { part = t.part; wanted = t.name; }
                 bool back = false, conflict = false;
                 {
                     std::lock_guard<std::mutex> lock(rigMutex);
                     if (wanted.empty()) error = "This item is not in the trash anymore.";
-                    else if (!part.empty()) back = RigProfile::RestoreTrashedPart(profRoot, entry, &swapped, &error);
+                    else if (!part.empty()) back = RigProfile::RestoreTrashedPart(profRoot, entry, mode == "replace", &conflict, &error);
                     else if (RigProfile::Exists(profRoot, wanted) && mode.empty()) conflict = true;
                     else
                     {
@@ -7689,7 +7702,7 @@ namespace
                 emitTrash();
                 if (back) listener.Emit(Json("rigProfilesChanged"));
                 return Json("restore").Add("ok", back).Add("error", error).Add("conflict", conflict).Add("name", part.empty() ? name : wanted)
-                    .Add("replaced", replaced).Add("swapped", swapped).Add("files", files).Str();
+                    .Add("replaced", replaced).Add("files", files).Str();
             }
             // Um projeto que volta da lixeira volta também para os recentes
             std::string projectFolder;
