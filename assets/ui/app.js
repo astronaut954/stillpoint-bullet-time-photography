@@ -17319,7 +17319,8 @@
               const counts = [["part", "parts", (o) => !!o.isRig], ["session", "sessions", (o) => o.whole && !o.isProject && !o.isRig], ["photo item", "photo items", (o) => !o.whole && !o.isProject && !o.editsOnly], ["edit", "edits", (o) => o.editsOnly]]
                 .map(([one, many, f]) => { const k = below.filter((n) => f(n.item)).length; return k ? plural(k, one, many) : ""; }).filter(Boolean);
               const what = item.isRig ? "the profile" : item.isProject ? "the project" : item.whole ? "the session" : item.photos === 1 ? "the photo" : "the photos";
-              dialog("Restore " + what + "?", "The trash also has " + counts.join(", ") + (item.isRig ? " removed from it before it was deleted" : " deleted before " + what) + ". Restore them too?", [
+              dialog("Restore " + what + "?", "The trash also has " + counts.join(", ") + (item.isRig ? " removed from it before it was deleted" : " deleted before " + what) + ". Restore them too?"
+                + (below.some((a) => a.item.rigPart && below.some((b) => b !== a && b.item.rigPart === a.item.rigPart)) ? " Of the parts of the same kind, only the most recent comes back; the older ones stay in the Trash." : ""), [
                 { label: "Cancel" },
                 { label: "Only " + what, onClick: () => restoreTrashItem(item, label) },
                 { label: "Restore all", primary: true, onClick: () => restoreEverything(new Set([item.id, ...below.map((n) => n.item.id)])) },
@@ -17481,8 +17482,13 @@
       const prev = rows[i - 1];
       const lvl = (x) => (x && x.classList.contains("trash-row") ? (x.className.match(/lvl(\d)/) || [])[1] : null);
       const join = !!prev && lvl(li) > 0 && lvl(prev) === lvl(li) && prev.dataset.under === li.dataset.under;
-      li.classList.toggle("join", join);
-      if (join) li.style.setProperty("--join", Math.round(prev.offsetHeight / 2) + "px"); else li.style.removeProperty("--join");
+      // (o primeiro filho: a linha sobe até encostar na moldura do ícone do item de cima; dono, 2026-12-20)
+      const kind = prev && prev.querySelector(".trash-kind");
+      const first = !join && !!prev && lvl(li) > 0 && Number(lvl(prev)) === lvl(li) - 1 && !!kind;
+      li.classList.toggle("join", join || first);
+      if (join) li.style.setProperty("--join", Math.round(prev.offsetHeight / 2) + "px");
+      else if (first) li.style.setProperty("--join", Math.max(0, Math.round(prev.getBoundingClientRect().bottom - kind.getBoundingClientRect().bottom)) + "px");
+      else li.style.removeProperty("--join");
     });
   }
   function restoreTrashItem(item, label) {
@@ -17522,6 +17528,14 @@
       const key = (i) => i.session + "|" + i.deletedAt + "|" + (i.editsOnly ? "e" : i.isRig ? "r" + (i.rigPart || "") : i.whole ? "s" : i.isProject ? "p" : "f");
       const onlyKeys = only ? new Set(((r && r.items) || []).filter((i) => only.has(i.id)).map(key)) : null;
       if (only && n === 0) onlyKeys.forEach((k) => wanted.add(k));
+      // Partes repetidas do mesmo tipo do mesmo Rig profile (dois "Camera order"...): num Restore de vários itens volta
+      // só a mais recente de cada tipo; as antigas ficam na lixeira (decisão do dono, 2026-12-20)
+      if (n === 0) {
+        const cand = ((r && r.items) || []).filter((i) => i.isRig && i.rigPart && (!only || only.has(i.id)));
+        cand.forEach((i) => {
+          if (cand.some((o) => o.id !== i.id && o.session === i.session && o.rigPart === i.rigPart && (o.deletedAt > i.deletedAt || (o.deletedAt === i.deletedAt && o.id > i.id)))) tried.add(i.id);
+        });
+      }
       const ready = trashTree((r && r.items) || []).filter((x) => !x.item.restored && !x.blockedBy && !tried.has(x.item.id) && !(x.item.isProject && !x.item.reachable)
         && (!only || wanted.has(key(x.item)))).map((x) => x.item);
       if (!ready.length || n > 6) return;

@@ -3776,3 +3776,6 @@ button.cs-step:not(.on):hover { border-color: var(--noct-border); color: var(--n
 /* Reorder da sessão: Move to, as setas e o "?" numa linha, embaixo do nome da sessão */
 .gallery.editing .gallery-head .gallery-sub { display: flex !important; align-items: center; gap: 8px; margin-top: 10px; text-transform: none; letter-spacing: 0; overflow: visible; }
 .gallery.editing .gallery-sub .reorder-help { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-left: 4px; border: 1px solid var(--noct-border-strong); color: var(--noct-text-muted); font: 700 10px/1 var(--noct-font-mono); cursor: help; }
+
+/* Os "?" da lixeira e do Reorder: moldura redonda, como os outros "?" do app (dono, 2026-12-20) */
+.trash-dialog h3 .trash-help, .gallery.editing .gallery-sub .reorder-help { border-radius: 50%; width: 18px; height: 18px; font-size: 11px; box-sizing: border-box; padding-left: .5px; }
