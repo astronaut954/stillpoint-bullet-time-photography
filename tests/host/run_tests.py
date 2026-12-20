@@ -1696,7 +1696,9 @@ def scenario_photoshop(t, name, photos):
     # Salva no Photoshop: a foto sai do Lightroom
     time.sleep(1.2)
     save_as_photoshop(copy1, (90, 40, 160))
-    t.wait(lambda: marks()[0] == "PS", 15)
+    # (40 s: em duas rodadas completas de 2026-12-20 a saída do Lightroom chegou depois dos 15 s; a captura da falha já
+    # mostrava o estado certo)
+    t.wait(lambda: marks()[0] == "PS" and lrbox()["state"] == "In Lightroom Classic · 2 photos", 40)
     check(t, "saving in Photoshop a photo that is in Lightroom: it leaves Lightroom (PS and ED, no LR; 2 photos there)", marks()[0] == "PS" and lrbox()["state"] == "In Lightroom Classic · 2 photos" and lrbox()["note"] == "Photos 01, 03 stay out: edited in Photoshop.", (marks(), lrbox()))
     t.dismiss()
     os.remove(copy1)
