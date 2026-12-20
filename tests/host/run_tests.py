@@ -1486,16 +1486,10 @@ def scenario_rig_state(t, name, photos):
     time.sleep(4)
     check(t, "Keep the cameras as they are: the project file does not change", open(rig_file).read() == before)
     check(t, "... and Stillpoint does not ask again while the project stays open", t.dialog_title() != TITLE, t.dialog_title())
-    # ⌘Z do Keep: o aviso volta, com a mesma linha (pedido do dono, 2026-11-11)
-    t.undo()
-    back = t.wait(lambda: t.dialog_title() == TITLE, 5)
-    check(t, "undo after Keep the cameras as they are: the dialog comes back, with the same row", bool(back) and rows() == ["02|SL3_1|ISO|400|100"], rows())
-    t.dialog_click("Keep the cameras as they are")
-    time.sleep(2)
-    check(t, "... and Keep again leaves the project as it was", open(rig_file).read() == before and t.dialog_title() != TITLE)
-    # (2026-12-20) o Keep dado na pergunta que voltou pelo ⌘Z não vira outro passo: o ⌘Z seguinte não reabre a pergunta
+    # O Keep não é um passo do desfazer (decisão do dono, 2026-12-20, no lugar da de 2026-11-11): ⌘Z não reabre a pergunta
     t.undo(); time.sleep(1.5)
-    check(t, "... and the next undo does not bring the question back again (Keep on the re-asked question is not a new step)", t.dialog_title() != TITLE, t.dialog_title())
+    check(t, "undo after Keep the cameras as they are: the question does not come back (Keep is not an undo step) and the project stays as it was",
+          t.dialog_title() != TITLE and open(rig_file).read() == before, t.dialog_title())
     t.dismiss(); t.redo(); time.sleep(1.0); t.dismiss()
     t.js("() => window.setCameraSetting('SL3_1', 'tv', '200')")
     t.wait(lambda: value("fake1", "tv") == 200, 8)
