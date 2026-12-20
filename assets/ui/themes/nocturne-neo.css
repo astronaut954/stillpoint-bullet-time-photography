@@ -3754,6 +3754,8 @@ button.cs-step:not(.on):hover { border-color: var(--noct-border); color: var(--n
    lugar da antiga "Mixed ratios" (2026-12-19) */
 .missing-tag.ratio-tag.mixed, #sessionList .missing-tag.ratio-tag.mixed, .export-item .missing-tag.ratio-tag.mixed { border: 1px dashed var(--noct-pending); color: var(--noct-pending); }
 
-/* Um só sinal de alerta no app: o "⚠" do Camera settings (antes havia também um triângulo desenhado, de outra forma) */
-.warn-icon.glyph { width: auto; height: auto; font: 14px/1 var(--noct-font-mono); vertical-align: -1px; }
-.mixed-warn-icon.glyph { font: 16px/1 var(--noct-font-mono); }
+/* Listas de sessões (janela principal e Export): "n photos · label" numa linha só, com "…" quando não cabe */
+#sessionList .folder-meta, .export-item .folder-meta { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 100%; }
+#sessionList li.folder > div, .export-item > span:last-child { min-width: 0; }
+/* Sessão sem alinhamento: etiqueta simples, de verde mais fraco que o neon da alinhada */
+.missing-tag.aligned-tag.none { border-color: var(--noct-border-strong); color: var(--noct-text-dim); }

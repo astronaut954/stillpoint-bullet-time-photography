@@ -1816,10 +1816,14 @@
     alignLoad(session, st); cropLoad(session, st);
     if (alignModeOf(session, st) !== "rig" || needsRatio(session, st) || st.align.rigBusy) return Promise.resolve(false);
     const key = st.crop.ratio + "/" + (st.crop.orient || "") + "/" + (st.crop.res || "") + "/" + rigOf(session).savedAt;
-    if (st.align.rigKey === key) return Promise.resolve(false);
+    // (a conta vale para as fotos que havia na hora: se a sessão ganhou fotos depois, é refeita; antes, uma sessão
+    // mostrada enquanto as fotos ainda chegavam ficava com parte delas sem o alinhamento; 2026-12-19)
+    const count = sessionItems(session).length;
+    if (st.align.rigKey === key && st.align.rigCount === count) return Promise.resolve(false);
     st.align.rigBusy = true;
     return rigApply(session, st, false).then((changed) => {
-      st.align.rigBusy = false; st.align.rigKey = key; st.align.autoTried = true;
+      st.align.rigBusy = false; st.align.rigKey = key; st.align.rigCount = count; st.align.autoTried = true;
+      { const now = sessions.find((x) => x.name === session.name); if (now && sessionItems(now).length !== count) setTimeout(() => mainRigRefresh(now), 300); }
       rigModeSave(session, st, "rig");
       alignedTagsRefresh(session.name);
       if (!changed || !currentSession || currentSession.name !== session.name) return true;
@@ -1963,7 +1967,11 @@
     if (firstOfProject) { pendingProjectFocus = false; notInProjectOpen = false; showSession(firstOfProject); return; }
 
     if (!newest) showSession(null);
-    else if (!current || arrivedNewer) showSession(newest);
+    else if (!current || arrivedNewer) {
+      // Sessão nova de um disparo: aparece em Aligned, mesmo que a anterior estivesse em Original (relato do dono, 2026-12-19)
+      if (arrivedNewer) mainView.aligned = true;
+      showSession(newest);
+    }
     else if (filesOf(current) !== filesOf(currentSession)) {
       // Mesmas fotos com outra numeração (ordem mudada aqui ou no Desfazer): desliza em vez de redesenhar
       const camKey = (it) => (it.group || "").replace(/^\d+_/, "") + "|" + (it.files || []).map((f) => f.file.replace(/^\d+_/, "")).join("+");
@@ -2402,6 +2410,7 @@
       if (sessSel.has(s.name) && selectionActive()) li.classList.add("multi");
       li.querySelector(".folder-date").textContent = s.label ? s.label + " · " + label.date : label.date;
       li.querySelector(".folder-meta").textContent = [plural(count, "photo", "photos"), label.detail].filter(Boolean).join(" · ");
+      metaClip(li.querySelector(".folder-meta"));
       if (deletedBySession[s.name]) li.querySelector(".folder-meta").after(deletedTag(deletedBySession[s.name]));
       if (s.missing > 0) li.querySelector(".folder-meta").after(missingTag(s.missing));
       // (alinhada em cima, depois a proporção e o Mixed ratios; as mesmas etiquetas da lista do Export; dono, 2026-12-19)
@@ -2740,13 +2749,23 @@
     Promise.resolve(mainRigRefresh(s)).then((did) => { if (!did) { st.align.autoTried = true; alignedTagsRefresh(name); } next(); }, () => { st.align.autoTried = true; alignedTagsRefresh(name); next(); });
   }
   // As etiquetas desta sessão que estão na tela (lista, Project window, tela cheia) são trocadas pela de agora
+  // "n photos · label" numa linha só nas listas de sessões: o que não cabe vira "…" e o texto inteiro aparece na
+  // caixa de dica (pedido do dono, 2026-12-19)
+  function metaClip(m) {
+    requestAnimationFrame(() => { if (m.scrollWidth > m.clientWidth + 1) m.dataset.itip = m.textContent; else delete m.dataset.itip; });
+  }
   function alignedTagsRefresh(name) {
     const s = sessions.find((x) => x.name === name); if (!s) return;
     document.querySelectorAll(".aligned-tag").forEach((old) => { if (old.dataset.session !== name) return; const t = alignedTag(s); if (t) old.replaceWith(t); else old.remove(); });
   }
   function alignedTag(session) {
     let say = ""; try { say = alignedSay(session); } catch (e) { say = ""; }
-    if (!say) return null;
+    // Sem alinhamento: etiqueta simples, de verde mais fraco (pedido do dono, 2026-12-19)
+    if (!say) {
+      const n = el("span", "missing-tag aligned-tag none", "No alignment"); n.dataset.session = session.name;
+      n.dataset.itip = "This session has no alignment: the photos are shown and exported as they were shot.";
+      return n;
+    }
     const t = el("span", "missing-tag aligned-tag" + (say === "calc" ? " calc" : "")); t.dataset.session = session.name;
     const ic = $("alignBtn") && $("alignBtn").querySelector("svg");
     // (traço mais grosso que o do botão: neste tamanho o traço fino ficava com um verde mais apagado que o do texto)
@@ -5929,7 +5948,7 @@
   function setWarnText(node, text) {
     node.textContent = "";
     String(text).split("⚠").forEach((part, i) => {
-      if (i > 0) { const w = el("span", "warn-icon glyph", "⚠");  /* (o mesmo sinal de alerta do Camera settings, em todo o app; pedido do dono, 2026-12-19) */ w.dataset.itip = "Check the lenticular settings: the printer cannot separate the photos well."; node.appendChild(w); }  // (caixa de dica padrão, a do "?"; pedido do dono, 2026-12-19)
+      if (i > 0) { const w = el("span", "warn-icon"); w.innerHTML = icon("alert", 14); w.dataset.itip = "Check the lenticular settings: the printer cannot separate the photos well."; node.appendChild(w); }  // (caixa de dica padrão, a do "?"; pedido do dono, 2026-12-19)
       if (part) node.appendChild(document.createTextNode(part));
     });
   }
@@ -6327,6 +6346,7 @@
       // Com o nome dado à sessão, como na lista da janela principal ("Teste · 30 Oct, 01:51:00"; pedido do dono, 2026-11-10)
       li.querySelector(".folder-date").textContent = sessionTitle(s);
       li.querySelector(".folder-meta").textContent = [plural(sessionItems(s).length, "photo", "photos"), label.detail].filter(Boolean).join(" · ");
+      metaClip(li.querySelector(".folder-meta"));
       if (deletedBySession[s.name]) li.querySelector(".folder-meta").after(deletedTag(deletedBySession[s.name]));
       if (s.missing > 0) li.querySelector(".folder-meta").after(missingTag(s.missing));
       if (s.inProject && s.edited > 0) li.querySelector(".folder-meta").after(projectTag(s));  // "Edited n / m" também aqui
@@ -7307,7 +7327,7 @@
   const MIXED_EFFECT = '"As shot" keeps each photo as it is: the sequence will jump (black bands come and go), and in the lenticular print the subject changes size between photos. Choose a ratio to give every photo the same frame.';
   function mixedWarn(text) {
     const d = el("div", "export-note exp-warn mixed-warn");
-    const ic = el("span", "mixed-warn-icon glyph", "⚠"); ic.setAttribute("aria-hidden", "true");
+    const ic = el("span", "mixed-warn-icon"); ic.innerHTML = icon("alert"); ic.setAttribute("aria-hidden", "true");
     d.append(ic, el("span", "", text));
     return d;
   }

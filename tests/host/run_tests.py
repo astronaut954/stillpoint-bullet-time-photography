@@ -3622,6 +3622,10 @@ def scenario_align_entry(t, name, photos):
         tip = t.js("() => (document.querySelector('#sessionList .aligned-tag') || { dataset: {} }).dataset.itip || ''")
         above = t.js("() => { const li = document.querySelector('#sessionList li.folder'), a = li.querySelector('.aligned-tag'), m = li.querySelector('.ratio-tag'); return !a || !m ? null : a.getBoundingClientRect().top > m.getBoundingClientRect().top; }")
         check(t, "aligned session: in the list the tag sits below the name and the aspect ratio (which is amber when the cameras shot different shapes; no Mixed ratios tag)", above is not False, above)
+        none = t.js("() => { const g = document.querySelector('#sessionList .aligned-tag.none'), a = document.querySelector('#sessionList .aligned-tag:not(.none)'); return g ? [g.textContent, g.querySelectorAll('svg').length, getComputedStyle(g).color !== getComputedStyle(a).color] : null; }")
+        check(t, "session with no alignment: a plain 'No alignment' tag, with no icon and a weaker green than the aligned one", len(tl) < 2 or none == ["No alignment", 0, True], (tl, none))
+        clip = t.js("() => { const m = document.querySelector('#sessionList .folder-meta'), full = m.textContent; m.textContent = full + ' · A very long session label that cannot fit in one line of the list'; const cs = getComputedStyle(m), r = [cs.whiteSpace, cs.textOverflow, m.scrollWidth > m.clientWidth, m.getBoundingClientRect().height < 20]; m.textContent = full; return r; }")
+        check(t, "sessions list: 'n photos · label' stays in one line and ends in an ellipsis when it does not fit", clip == ["nowrap", "ellipsis", True, True], clip)
         t.js("() => document.getElementById('projectWindowBtn').click()"); time.sleep(0.8)
         tp = t.js("() => [...document.querySelectorAll('#projectOverlay .aligned-tag')].map((x) => x.textContent)")
         # 2026-12-19: a proporção também na linha do Project window; o Show fecha a janela, rola a lista até a sessão e a faz piscar
