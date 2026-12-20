@@ -75,8 +75,14 @@ Manter esta lista em dia sempre que algo entrar, sair ou for publicado.
   precisam de regra de passagem; (5) a proporção descoberta por foto só existe depois de um disparo.
 - **Etiqueta `SETTINGS DIFFER` nas câmeras** (pedido do dono, 2026-12-20): revisitar. Ver se ela realmente faz
   sentido, se pode ficar mais compacta e se deve ter a caixa de explicação do "?" como as outras.
-- **Rig profile apagado vai para a lixeira** (pedido do dono, 2026-12-20; a frase chegou cortada): apagar um Rig
-  profile deveria mandá-lo para a `Trash`, de onde pode ser restaurado. Falta confirmar com o dono o resto do pedido.
+- **Rig profile apagado vai para a lixeira** (pedido do dono, 2026-12-20): apagar um Rig profile manda-o para a
+  `Trash`, de onde pode ser restaurado, como projetos, sessões, fotos e edições. Fazer antes do item abaixo.
+- **O rig atual passa a ser do app, não do projeto** (decisão do dono, 2026-12-20; entra junto com o Alinhamento,
+  depois de exauridos os outros itens): hoje cada projeto guarda uma cópia de trabalho do rig e, ao abrir, o perfil
+  passa por cima dela. Passa a ser: o rig atual (ordem, configurações, alinhamento e o perfil carregado) é do app e
+  sobrevive a fechar, abrir e trocar de projeto; o Rig profile é só um "salvo" dele; o projeto fica só com as
+  sessões (cada uma com o alinhamento do disparo); mudanças não salvas só somem ao carregar outro perfil sem
+  salvar. Pontos a tratar: projetos antigos (regra de passagem) e quem usa rigs diferentes em projetos diferentes.
 - **Nomes na exportação, opção avançada** (pedido do dono, 2026-12-19): melhorar a experiência do `NAME` da etapa
   final do Export com uma opção avançada que dê mais versatilidade à nomenclatura: prefixo e sufixo, uso das labels,
   nomear os **arquivos das fotos** (não só as pastas), e por aí vai. Antes de desenhar, pensar junto quais opções são

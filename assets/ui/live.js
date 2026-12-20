@@ -384,8 +384,11 @@ window.Live = (function () {
       const len = Math.hypot(dx, dy) || 1, off = 30;
       const lx = (p.x * w) / 100 + (dx / len) * off, ly = (p.y * h) / 100 + (dy / len) * off;
       // No círculo a última câmera fica ao lado da primeira: o número que cairia em cima de outro não aparece
-      if (placed.some((q) => Math.abs(q[0] - lx) < 34 && Math.abs(q[1] - ly) < 16)) return;
-      placed.push([lx, ly]);
+      // (a folga conta a largura de cada número: antes era fixa, para três algarismos, e o "10" sumia por estar
+      // "perto demais" do "1", mesmo cabendo; captura do dono, 2026-12-20)
+      const chars = String(num).length;
+      if (placed.some((q) => Math.abs(q[0] - lx) < (q[2] + chars) * 3.75 + 6 && Math.abs(q[1] - ly) < 16)) return;
+      placed.push([lx, ly, chars]);
       const t = document.createElement("span");
       t.className = "live-ten";
       t.textContent = num;
