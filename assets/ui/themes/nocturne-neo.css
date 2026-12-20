@@ -3730,3 +3730,11 @@ button.cs-step:not(.on):hover { border-color: var(--noct-border); color: var(--n
 .folder-head > .folder-date { white-space: nowrap; }
 #sessionList .folder-head > .missing-tag.ratio-tag, .export-item .folder-head > .missing-tag.ratio-tag { display: block; flex: none; margin: 0; }
 .export-item > span:last-child > .folder-head { flex-basis: 100%; }
+
+/* Sessão selecionada na lista Sessions sem a linha acesa na esquerda (pedido do dono, 2026-12-19): fica só o fundo */
+.folder.active { border-left-color: transparent; }
+/* Show da janela Project: a linha da sessão pisca três vezes */
+.folder.reveal { animation: folder-reveal .4s steps(1, end) 3; }
+@keyframes folder-reveal { 0% { outline: 2px solid var(--noct-primary); outline-offset: -2px; box-shadow: var(--noct-glow-primary-soft); } 50% { outline: 2px solid transparent; outline-offset: -2px; box-shadow: none; } }
+.project-row-warns .missing-tag.ratio-tag { margin-right: 0; }
+.project-row-warns .missing-tag.ratio-tag + .missing-tag.mixed-tag, .project-row-warns .missing-tag { display: block; }

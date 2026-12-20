@@ -2839,6 +2839,17 @@
       others);
   }
 
+  // A sessão aparece na lista Sessions: a lista rola até ela, depressa, e a linha pisca (Show da janela Project, na
+  // janela principal e na tela cheia; pedido do dono, 2026-12-19)
+  function revealSession(name) {
+    setTimeout(() => {
+      const li = [...$("sessionList").querySelectorAll("li.folder")].find((x) => x.dataset.name === name);
+      if (!li) return;
+      li.scrollIntoView({ block: "center", behavior: "smooth" });
+      li.classList.remove("reveal"); void li.offsetWidth; li.classList.add("reveal");
+      setTimeout(() => li.classList.remove("reveal"), 1500);
+    }, 120);
+  }
   function showSession(session, keepIndex) {
     // Tela cheia tocando: a sessão seguinte continua tocando (pausada, fica pausada)
     const resume = !!playTimer && isFullscreen();
@@ -17706,6 +17717,7 @@
       else { const t = document.createElement("span"); t.className = "project-tag dim"; t.textContent = "originals"; ed.appendChild(t); }
       // Avisos na coluna Session, embaixo da data, como na lista Sessions (a coluna Edited fica só com as editadas)
       const warnBox = el("span", "project-row-warns");
+      warnBox.appendChild(ratioTag(s));  // (a proporção da sessão também aqui; pedido do dono, 2026-12-19)
       { const at = alignedTag(s); if (at) warnBox.appendChild(at); }
       { const ri = ratioInfoCached(s.name); if (ri && ri.mixed) warnBox.appendChild(mixedTag(s.name, ri)); }
       if (s.missing > 0) warnBox.appendChild(missingTag(s.missing));
@@ -17715,7 +17727,7 @@
       // (O botão direito "Edit in Lightroom Classic" saiu: a edição fica no Export › Edit — M1, 2026-11-07)
       const first = s.photos.find((p) => p.previewable);
       if (first) thumbFill(li.querySelector(".export-thumb"), "pr|" + s.name, () => sessionPhoto(s.name, first.file, 320));
-      li.querySelector(".project-row-play").addEventListener("click", () => { closeProjectWindow(); showSession(s); });
+      li.querySelector(".project-row-play").addEventListener("click", () => { closeProjectWindow(); showSession(s); revealSession(s.name); });
       li.dataset.name = s.name;
       ul.appendChild(li);
     });

@@ -3621,7 +3621,14 @@ def scenario_align_entry(t, name, photos):
         check(t, "aligned session: in the list the tag sits above Mixed ratios", above is not False, above)
         t.js("() => document.getElementById('projectWindowBtn').click()"); time.sleep(0.8)
         tp = t.js("() => [...document.querySelectorAll('#projectOverlay .aligned-tag')].map((x) => x.textContent)")
-        t.page.keyboard.press("Escape"); time.sleep(0.5)
+        # 2026-12-19: a proporção também na linha do Project window; o Show fecha a janela, rola a lista até a sessão e a faz piscar
+        pr = t.js("() => { const r = document.querySelector('#projectOverlay .project-row'); return [(r.querySelector('.ratio-tag') || {}).textContent || '', r.querySelector('.project-row-play').textContent]; }")
+        t.js("() => document.querySelector('#projectOverlay .project-row .project-row-play').click()")
+        rev = t.wait(lambda: t.js("() => document.getElementById('projectOverlay').classList.contains('hidden') && !!document.querySelector('#sessionList li.folder.reveal')"), 3, 0.05)
+        edge = t.js("() => getComputedStyle(document.querySelector('#sessionList li.folder.active')).borderLeftColor")
+        check(t, "project window: each row shows the aspect ratio of the session; Show closes the window and the session blinks in the Sessions list; the selected session has no lit line on its left",
+              pr[0] != "" and pr[1] == "Show" and rev and edge in ("rgba(0, 0, 0, 0)", "transparent"), (pr, rev, edge))
+        time.sleep(1.6)
         t.page.keyboard.press("f"); time.sleep(0.9)
         tf = t.js("() => [...document.querySelectorAll('.aligned-tag')].filter((x) => !x.closest('#sessionList') && !x.closest('#projectOverlay') && x.getBoundingClientRect().width > 0).map((x) => x.textContent)")
         t.page.keyboard.press("f"); time.sleep(0.6)
