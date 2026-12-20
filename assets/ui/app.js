@@ -2571,7 +2571,6 @@
     const f = document.createDocumentFragment();
     f.appendChild(ratioTag(session));  // (a proporção à direita do nome, também no alto da tela cheia; dono, 2026-12-19)
     { const at = alignedTag(session); if (at) f.appendChild(at); }
-    if (r && r.mixed) f.appendChild(mixedTag(session.name, r));
     if (deletedBySession[session.name]) f.appendChild(deletedTag(deletedBySession[session.name]));
     if (editTagFor(session.name)) f.appendChild(editTagFor(session.name));
     return f.childNodes.length ? f : null;
@@ -2771,13 +2770,36 @@
     const t = el("span", "missing-tag ratio-tag export-chip-like", say); t.dataset.session = session.name;
     t.dataset.itip = asShot ? "Aspect ratio: as shot. The photos of this session are shown and exported in the shape they came out of the camera, with no crop."
       : "Aspect ratio: " + say + ". The photos of this session are shown and exported cropped to this shape.";
+    // Câmeras de formatos diferentes na sessão (2026-12-19, decisão do dono): não há mais a etiqueta "Mixed ratios";
+    // a da proporção fica âmbar e a caixa de dica traz a mesma explicação, arrumada (um formato por linha, com as
+    // câmeras de cada um; a lista comprida vira resumo) e, embaixo, o que acontece com as fotos.
+    const info = ratioInfoCached(session.name);
+    if (info && info.mixed) {
+      t.classList.add("mixed");
+      const keep = asShot ? null : keepShown(session.name, st);
+      const what = asShot ? "As shot: the sequence jumps between shapes. Choose an aspect ratio in Export sessions" + (info.suggest && info.keep ? " (" + info.suggest + " keeps " + info.keep[info.suggest] + "%)" : "") + ", or align the photos."
+        : "Crop on export: " + say + (keep != null ? " (keeps " + keep + "%)" : "") + ". Every photo goes through the same frame, so nothing jumps.";
+      t.dataset.itip = "Mixed ratios. " + ratioText(info) + " " + what;
+      t.itipBuild = () => {
+        const f = document.createDocumentFragment();
+        f.appendChild(el("div", "list-tip-head", "Mixed ratios · aspect ratio " + say));
+        const g = el("div", "list-tip-groups");
+        info.present.slice().sort((a, b) => (a === info.common) - (b === info.common)).forEach((r) => {
+          const cams = Object.keys(info.byGroup).filter((k) => info.byGroup[k] === r).map(groupNumber).sort();
+          g.append(el("span", "v", r), el("span", "", r === info.common ? (cams.length === 1 ? "the other camera" : "the other " + cams.length + " cameras")
+            : (cams.length === 1 ? "Camera " : "Cameras ") + fewOf(cams)));
+        });
+        f.appendChild(g);
+        f.appendChild(el("div", "list-tip-explain", what));
+        return f;
+      };
+    }
     if (framingLocked(session)) { t.classList.add("chip-locked"); t.insertAdjacentHTML("beforeend", LOCK_SVG); t.dataset.itip += " " + FRAMING_LOCKED_WHY.replace("The framing is locked", "Framing locked"); }
     return t;
   }
   // As etiquetas de enquadramento de uma sessão, na mesma ordem nas duas listas: alinhada, proporção, Mixed ratios
   // (a proporção fica à direita do nome da sessão, na mesma linha; pedido do dono, 2026-12-19)
   function framingTagsAfter(anchor, session, mixed) {
-    if (mixed) anchor.after(mixedTag(session.name, ratioInfoCached(session.name)));
     const dateEl = anchor.parentElement.querySelector(".folder-date");
     if (dateEl) { const row = el(dateEl.tagName === "SPAN" ? "span" : "div", "folder-head"); dateEl.before(row); row.append(dateEl, ratioTag(session)); }
     else anchor.after(ratioTag(session));
@@ -5907,7 +5929,7 @@
   function setWarnText(node, text) {
     node.textContent = "";
     String(text).split("⚠").forEach((part, i) => {
-      if (i > 0) { const w = el("span", "warn-icon"); w.innerHTML = icon("alert", 14); w.dataset.itip = "Check the lenticular settings: the printer cannot separate the photos well."; node.appendChild(w); }  // (caixa de dica padrão, a do "?"; pedido do dono, 2026-12-19)
+      if (i > 0) { const w = el("span", "warn-icon glyph", "⚠");  /* (o mesmo sinal de alerta do Camera settings, em todo o app; pedido do dono, 2026-12-19) */ w.dataset.itip = "Check the lenticular settings: the printer cannot separate the photos well."; node.appendChild(w); }  // (caixa de dica padrão, a do "?"; pedido do dono, 2026-12-19)
       if (part) node.appendChild(document.createTextNode(part));
     });
   }
@@ -7285,7 +7307,7 @@
   const MIXED_EFFECT = '"As shot" keeps each photo as it is: the sequence will jump (black bands come and go), and in the lenticular print the subject changes size between photos. Choose a ratio to give every photo the same frame.';
   function mixedWarn(text) {
     const d = el("div", "export-note exp-warn mixed-warn");
-    const ic = el("span", "mixed-warn-icon"); ic.innerHTML = icon("alert"); ic.setAttribute("aria-hidden", "true");
+    const ic = el("span", "mixed-warn-icon glyph", "⚠"); ic.setAttribute("aria-hidden", "true");
     d.append(ic, el("span", "", text));
     return d;
   }
@@ -17721,7 +17743,6 @@
       const warnBox = el("span", "project-row-warns");
       warnBox.appendChild(ratioTag(s));  // (a proporção da sessão também aqui; pedido do dono, 2026-12-19)
       { const at = alignedTag(s); if (at) warnBox.appendChild(at); }
-      { const ri = ratioInfoCached(s.name); if (ri && ri.mixed) warnBox.appendChild(mixedTag(s.name, ri)); }
       if (s.missing > 0) warnBox.appendChild(missingTag(s.missing));
       if (deletedBySession[s.name]) warnBox.appendChild(deletedTag(deletedBySession[s.name]));
       if (editTagFor(s.name)) warnBox.appendChild(editTagFor(s.name));

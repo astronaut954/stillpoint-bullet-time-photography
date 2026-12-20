@@ -1344,7 +1344,7 @@ def scenario_orientation(t, name, photos):
     check(t, "with an edited photo the orientation is locked too", orient() == ["off disabled", "on disabled"], orient())
     t.close_export()
     time.sleep(0.8)
-    tip = t.js("(n) => { const g = document.querySelector('#sessionList li.folder[data-name=\"' + n + '\"] .mixed-tag'); return g ? g.dataset.itip : null; }", s)
+    tip = t.js("(n) => { const g = document.querySelector('#sessionList li.folder[data-name=\"' + n + '\"] .ratio-tag.mixed'); return g ? g.dataset.itip : null; }", s)
     check(t, "main window: the Mixed ratios note names the crop standing (2:3), not 3:2", bool(tip) and "Crop on export: 2:3 (keeps" in tip, tip)
 
 
@@ -2349,7 +2349,10 @@ def scenario_align_cameras(t, name, photos):
               (info.get("alignment") or {}).get("savedAt") == al.get("savedAt"), list(info.keys()))
         # Decisões B e M1 (2026-11-26): a sessão nasce com a proporção do alinhamento e a janela Mixed ratios não abre
         check(t, "align: a new session starts with the ratio saved with the alignment (session.json)", info.get("crop") == "3:2|0.500|0.500", info.get("crop"))
-        tag = t.js("(n) => { const g = document.querySelector('#sessionList li.folder[data-name=\"' + n + '\"] .mixed-tag'); return g ? g.dataset.itip : ''; }", s)
+        tag = t.js("(n) => { const g = document.querySelector('#sessionList li.folder[data-name=\"' + n + '\"] .ratio-tag.mixed'); return g ? g.dataset.itip : ''; }", s)
+        nomix = t.js("(n) => { const li = document.querySelector('#sessionList li.folder[data-name=\"' + n + '\"]'), g = li.querySelector('.ratio-tag.mixed'); const b = g && g.itipBuild ? g.itipBuild() : null; const d = document.createElement('div'); if (b) d.appendChild(b); return [document.querySelectorAll('.mixed-tag').length, getComputedStyle(g).borderTopStyle, [...d.querySelectorAll('.list-tip-groups span')].map(x => x.textContent).join('|')]; }", s)
+        check(t, "mixed ratios: no Mixed ratios tag anymore; the aspect ratio tag turns amber (dashed) and its tip lists each shape with its cameras",
+              nomix[0] == 0 and nomix[1] == "dashed" and nomix[2].startswith("16:9|Camera 02|3:2|the other"), nomix)
         check(t, "align: with the cameras aligned, the Mixed ratios window does not open after the shot; the label stays in the list, with the crop",
               not t.mixed_asked and "Camera 02 shot 16:9" in (tag or "") and "Crop on export: 3:2" in (tag or ""), (t.mixed_asked, tag))
         # ---- Parte 4: o Export usa o alinhamento da sessão (Align photos, seletor Alignment) ----
@@ -3617,8 +3620,8 @@ def scenario_align_entry(t, name, photos):
         t.wait(lambda: "Aligned · Rig" in tagl(), 8)
         tl = tagl()
         tip = t.js("() => (document.querySelector('#sessionList .aligned-tag') || { dataset: {} }).dataset.itip || ''")
-        above = t.js("() => { const li = document.querySelector('#sessionList li.folder'), a = li.querySelector('.aligned-tag'), m = li.querySelector('.mixed-tag'); return !a || !m ? null : a.getBoundingClientRect().top < m.getBoundingClientRect().top; }")
-        check(t, "aligned session: in the list the tag sits above Mixed ratios", above is not False, above)
+        above = t.js("() => { const li = document.querySelector('#sessionList li.folder'), a = li.querySelector('.aligned-tag'), m = li.querySelector('.ratio-tag'); return !a || !m ? null : a.getBoundingClientRect().top > m.getBoundingClientRect().top; }")
+        check(t, "aligned session: in the list the tag sits below the name and the aspect ratio (which is amber when the cameras shot different shapes; no Mixed ratios tag)", above is not False, above)
         t.js("() => document.getElementById('projectWindowBtn').click()"); time.sleep(0.8)
         tp = t.js("() => [...document.querySelectorAll('#projectOverlay .aligned-tag')].map((x) => x.textContent)")
         # 2026-12-19: a proporção também na linha do Project window; o Show fecha a janela, rola a lista até a sessão e a faz piscar

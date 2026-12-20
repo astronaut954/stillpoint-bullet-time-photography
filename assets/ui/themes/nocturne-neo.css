@@ -3749,3 +3749,11 @@ button.cs-step:not(.on):hover { border-color: var(--noct-border); color: var(--n
 .gallery-title .missing-tag.ratio-tag { margin-right: 0; }
 .export-review th:nth-child(2), .export-review td:nth-child(2), .export-review th:nth-child(5), .export-review td:nth-child(5) { width: 1%; padding-right: 22px; }
 .gallery-title .missing-tag.ratio-tag { vertical-align: 2px; }  /* (na mesma altura das outras etiquetas do alto da tela cheia) */
+
+/* Proporção de uma sessão com câmeras de formatos diferentes: a etiqueta fica âmbar e tracejada (fora do padrão), no
+   lugar da antiga "Mixed ratios" (2026-12-19) */
+.missing-tag.ratio-tag.mixed, #sessionList .missing-tag.ratio-tag.mixed, .export-item .missing-tag.ratio-tag.mixed { border: 1px dashed var(--noct-pending); color: var(--noct-pending); }
+
+/* Um só sinal de alerta no app: o "⚠" do Camera settings (antes havia também um triângulo desenhado, de outra forma) */
+.warn-icon.glyph { width: auto; height: auto; font: 14px/1 var(--noct-font-mono); vertical-align: -1px; }
+.mixed-warn-icon.glyph { font: 16px/1 var(--noct-font-mono); }
