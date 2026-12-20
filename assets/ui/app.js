@@ -5801,7 +5801,8 @@
                    outputs: { photos: true, sequence: false, lenticular: false },
                    // original: copiar como a câmera salvou; convert + format: uma cópia convertida (os dois podem)
                    // sameSize sempre ligado (decisão do dono, 2026-11-03): um recorte para a sessão inteira, todas as fotos no mesmo tamanho
-                   photos: { original: true, convert: false, format: "jpg", quality: "high", sameSize: true },
+                   // (2026-12-19, pedido do dono: o Converted já vem marcado, em JPG, em toda sessão nova)
+                   photos: { original: true, convert: true, format: "jpg", quality: "high", sameSize: true },
                    // Parte 4 da Proporção: um recorte por sessão (Converted e Sequence; Lenticular usa só a posição)
                    crop: { ratio: "asshot", orient: "", res: "high", x: 0.5, y: 0.5, loaded: false },
                    // Pedaço 2 do Framing: alinhamento por foto (arquivo → { dx, dy, scale, rot }), em session.json

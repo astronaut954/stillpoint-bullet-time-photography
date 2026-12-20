@@ -3748,3 +3748,4 @@ button.cs-step:not(.on):hover { border-color: var(--noct-border); color: var(--n
 .warn-icon[data-itip] { cursor: help; }
 .gallery-title .missing-tag.ratio-tag { margin-right: 0; }
 .export-review th:nth-child(2), .export-review td:nth-child(2), .export-review th:nth-child(5), .export-review td:nth-child(5) { width: 1%; padding-right: 22px; }
+.gallery-title .missing-tag.ratio-tag { vertical-align: 2px; }  /* (na mesma altura das outras etiquetas do alto da tela cheia) */
