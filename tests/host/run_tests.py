@@ -5000,8 +5000,28 @@ def scenario_rig_profile(t, name, photos):
     check(t, "path 1: a project with its own rig and no profile offers to save the rig as a profile (Not now · Save as a rig profile…)",
           t.dialog_title() == "This project keeps its own rig" and dlg_buttons() == ["Not now", "Save as a rig profile…"], (t.dialog_title(), dlg_buttons()))
     dlg_click("Not now")
-    for n in ("Path rig", "Other path rig"):
+    # Lixeira dos perfis (2026-12-20): o perfil apagado vai para a Trash e volta de lá (pelo Restore e pelo undo do app)
+    tl = lambda: [i for i in t.js("() => window.trashList()")["items"] if i.get("isRig")]
+    t.js("() => window.trashEmpty()")
+    api("delete", "Path rig"); refresh(); time.sleep(0.4)
+    one = tl()
+    names = lambda: [p["name"] for p in api("list")["profiles"]]
+    check(t, "rig profile trash: a deleted profile leaves the list and shows in the Trash as one item (id rig/…, its name, its cameras)",
+          len(one) == 1 and one[0]["id"].startswith("rig/") and one[0]["session"] == "Path rig" and "Path rig" not in names(), (one, names()))
+    t.js("() => document.querySelector('.trash-bar').click()"); time.sleep(0.8)
+    row = t.js("() => { const li = [...document.querySelectorAll('#trashList li.trash-row')].find(l => l.dataset.id.startsWith('rig/')); return li ? [li.querySelector('.trash-main b').textContent, li.querySelector('.trash-main small').textContent, [...li.querySelectorAll('button')].map(b => b.textContent)] : null; }")
+    check(t, "rig profile trash: the Trash window shows the profile by its name, as 'Rig profile · n cameras', with Restore",
+          bool(row) and row[0] == "Path rig" and row[1].startswith("Rig profile · ") and "Restore" in row[2], row)
+    t.js("() => { const li = [...document.querySelectorAll('#trashList li.trash-row')].find(l => l.dataset.id.startsWith('rig/')); [...li.querySelectorAll('button')].find(b => b.textContent === 'Restore').click(); }")
+    back = t.wait(lambda: "Path rig" in names() and not tl(), 5)
+    check(t, "rig profile trash: Restore puts the profile back in the list and takes it out of the Trash", back, (names(), tl()))
+    t.page.keyboard.press("Escape"); time.sleep(0.4)
+    api("new", "Twin"); api("delete", "Twin"); api("new", "Twin")
+    r = t.js("(id) => window.trashRestore(id)", tl()[0]["id"])
+    check(t, "rig profile trash: restoring a profile whose name is taken brings it back as '<name> 2'", r.get("ok") and r.get("name") == "Twin 2" and "Twin 2" in names(), (r, names()))
+    for n in ("Path rig", "Other path rig", "Twin", "Twin 2"):
         api("delete", n)
+    t.js("() => window.trashEmpty()")
     t.env["STILLPOINT_FAKE_CAMERAS"] = "4"
 
 

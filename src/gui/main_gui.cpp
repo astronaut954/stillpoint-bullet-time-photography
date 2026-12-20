@@ -1468,6 +1468,11 @@ namespace
                     bytes += item.bytes;
                     ++count;
                 }
+            for (const auto& t : RigProfile::ListTrashed(RigProfile::Root(Platform::AppDataFolder())))  // (perfis apagados)
+            {
+                bytes += t.bytes;
+                ++count;
+            }
             listener.Emit(Json("trash").Add("count", count).Raw("bytes", std::to_string(bytes)).Add("days", kTrashDays));
         };
         auto emitSessions = [&]
@@ -4533,7 +4538,8 @@ namespace
                 text << in.rdbuf();
                 return text.str();
             };
-            std::string blob;
+            std::string blob, trashed;
+            bool trashTouched = false;
             // O estado do Project que o blob descreve entra no lugar das três partes (o painel Bullet time não muda)
             const auto takeState = [&](const Rig::State& from)
             {
@@ -4621,8 +4627,18 @@ namespace
             }
             else if (op == "delete")
             {
-                if (!RigProfile::Remove(root, a)) error = "The profile could not be deleted.";
+                // (vai para a lixeira dos perfis: volta pela janela Trash; pedido do dono, 2026-12-20)
+                trashed = RigProfile::Trash(root, a);
+                if (trashed.empty()) error = "The profile could not be deleted.";
                 else if (a == current) { RigProfile::SetInUse(rigFolder, ""); current.clear(); }
+                trashTouched = true;
+            }
+            // "untrash", id da lixeira: o ⌘Z de apagar o perfil (o perfil volta da lixeira)
+            else if (op == "untrash")
+            {
+                std::string back;
+                if (!RigProfile::RestoreTrashed(root, a, &back)) error = "The profile is not in the trash anymore.";
+                trashTouched = true;
             }
             else if (op == "none" && hasProject) { RigProfile::SetInUse(rigFolder, ""); current.clear(); }
             else if (op == "use" && hasProject) { current = RigProfile::Exists(root, a) ? a : std::string(); RigProfile::SetInUse(rigFolder, current); if (!current.empty()) rigLegacy = false; }
@@ -4824,7 +4840,8 @@ namespace
             if (!current.empty())
                 for (const char* part : kParts)
                     if (!unsaved) unsaved = RigProfile::PartStatus(part, cur, rigState, &unsavedWhy) == "changed";
-            return Json("rigProfiles").Add("hasProject", hasProject).Add("current", current).Add("error", error).Add("blob", blob)
+            if (trashTouched) emitTrash();
+            return Json("rigProfiles").Add("hasProject", hasProject).Add("current", current).Add("error", error).Add("blob", blob).Add("trashed", trashed)
                 .Add("unsaved", unsaved).Add("unsavedWhy", unsavedWhy).Add("legacy", hasProject && current.empty() && rigLegacy).Raw("rigCameras", rigCams + "]").Raw("profileCameras", profCams + "]")
                 .Raw("profiles", profiles + "]").Raw("parts", parts + "]").Str();
         });
@@ -7571,6 +7588,18 @@ namespace
                         for (size_t i = 0; i < item.editBases.size(); ++i) b += (i ? "," : "") + JsonString(item.editBases[i]);
                         return b + "]";
                     }()).Str();
+            // Os Rig profiles apagados (id "rig/<pasta>"): um item inteiro, da lixeira do app
+            {
+                const std::filesystem::path profRoot = RigProfile::Root(Platform::AppDataFolder());
+                RigProfile::PurgeTrashed(profRoot, kTrashDays);
+                for (const auto& t : RigProfile::ListTrashed(profRoot))
+                    list += std::string(list.size() > 1 ? "," : "") + Json("item").Add("id", "rig/" + t.entry).Add("session", t.name)
+                        .Add("whole", true).Add("photos", 0).Raw("bytes", std::to_string(t.bytes))
+                        .Raw("deletedAt", std::to_string(t.deletedAt)).Add("order", "")
+                        .Add("inProject", false).Add("isProject", false).Add("isRig", true).Add("cameras", t.cameras).Add("reachable", true)
+                        .Add("sessions", 0).Add("parent", "").Add("restored", false)
+                        .Add("edits", 0).Add("editsOnly", false).Raw("psBases", "[]").Raw("bases", "[]").Raw("editBases", "[]").Str();
+            }
             return Json("trash").Raw("items", list + "]").Add("days", kTrashDays)
                 .Add("project", project.IsOpen() ? project.Name() : std::string()).Str();
         });
@@ -7606,6 +7635,15 @@ namespace
             const auto args = ParseStringArgs(request);
             std::string error;
             std::vector<std::string> files;
+            // Um Rig profile que volta da lixeira (com outro nome, se o dele já está em uso por outro perfil)
+            if (!args.empty() && args[0].rfind("rig/", 0) == 0)
+            {
+                std::string name;
+                const bool back = RigProfile::RestoreTrashed(RigProfile::Root(Platform::AppDataFolder()), args[0].substr(4), &name);
+                emitTrash();
+                if (back) listener.Emit(Json("rigProfilesChanged"));
+                return Json("restore").Add("ok", back).Add("error", back ? "" : "Could not restore this profile.").Add("name", name).Add("files", files).Str();
+            }
             // Um projeto que volta da lixeira volta também para os recentes
             std::string projectFolder;
             if (!args.empty() && args[0].rfind("app/project-", 0) == 0)
@@ -7662,13 +7700,15 @@ namespace
         window.bind("trashDelete", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
-            const bool ok = !args.empty() && store.DeleteTrashItem(args[0]);
+            const bool ok = !args.empty() && (args[0].rfind("rig/", 0) == 0
+                ? RigProfile::DeleteTrashed(RigProfile::Root(Platform::AppDataFolder()), args[0].substr(4)) : store.DeleteTrashItem(args[0]));
             emitTrash();
             return Json("delete").Add("ok", ok).Str();
         });
         window.bind("trashEmpty", [&](const std::string&) -> std::string
         {
             store.EmptyTrash();
+            RigProfile::EmptyTrashed(RigProfile::Root(Platform::AppDataFolder()));
             emitTrash();
             return Json("empty").Add("ok", true).Str();
         });

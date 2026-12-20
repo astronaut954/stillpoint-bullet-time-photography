@@ -12095,12 +12095,15 @@
   }
   function rigProfDelete(name) {
     const inUse = !!(rigProf.data && rigProf.data.current === name);
-    dialog('Delete rig profile "' + name + '"?', "The profile is deleted for every project. The cameras and this project stay as they are.",
+    dialog('Delete rig profile "' + name + '"?', "The profile goes to the Trash (for every project) and can be restored from there. The cameras and this project stay as they are.",
       [{ label: "Cancel" }, { label: "Delete profile", danger: true, onClick: () => rigProfBlob("export", name).then((blob) => rigProfCall("delete", name).then((r) => {
         if (!r || r.error) return;
-        recordAction({ label: 'Delete rig profile "' + name + '"',
-          undo: () => rigProfCall("import", name, blob).then(() => (inUse ? rigProfCall("use", name) : rigProfCall("list"))),
-          redo: () => rigProfCall("delete", name) });
+        // (o perfil foi para a Trash; o ⌘Z o traz de lá. Se ele já saiu de lá, volta pela cópia guardada)
+        const act = { label: 'Delete rig profile "' + name + '"', trash: { rig: "rig/" + (r.trashed || "") } };
+        act.undo = () => rigProfCall("untrash", act.trash.rig.slice(4)).then((u) => (u && !u.error ? u : rigProfCall("import", name, blob))).then(() => (inUse ? rigProfCall("use", name) : rigProfCall("list")));
+        act.redo = () => rigProfCall("delete", name).then((d) => { if (d && d.trashed) act.trash.rig = "rig/" + d.trashed; });
+        recordAction(act);
+        toast('Rig profile deleted: ' + name);
       })) }]);
   }
   // Guardar, sobrescrever ou retirar uma parte do perfil em uso (entra no ⌘Z: o perfil volta a ser o de antes)
@@ -17179,8 +17182,11 @@
           const appWords = psAll ? "Photoshop" : psSome ? "Lightroom Classic and Photoshop" : "Lightroom Classic";
           if (item.editsOnly) { kindIcon.appendChild(el("span", "trash-app lr", psAll ? "Ps" : psSome ? "Ed" : "Lr")); kindIcon.title = "Edited photos from " + appWords; }
           else {
-            kindIcon.innerHTML = icon(item.isProject ? "folder" : item.whole ? "session" : "photo", level ? 13 : 15);
-            kindIcon.title = item.isProject ? "A whole project" : item.whole ? "A whole session" : "Photos from a session";
+            // (Rig profile apagado: o mesmo ícone do seletor de perfis; pedido do dono, 2026-12-20)
+            const rigSvg = item.isRig && $("rigProfileBtn") && $("rigProfileBtn").querySelector("svg");
+            if (rigSvg) { const c = rigSvg.cloneNode(true); c.setAttribute("width", 15); c.setAttribute("height", 15); kindIcon.appendChild(c); }
+            else kindIcon.innerHTML = icon(item.isProject ? "folder" : item.whole ? "session" : "photo", level ? 13 : 15);
+            kindIcon.title = item.isRig ? "A rig profile" : item.isProject ? "A whole project" : item.whole ? "A whole session" : "Photos from a session";
           }
           li.appendChild(kindIcon);
           const offDisk = item.isProject && !item.reachable && !item.restored;
@@ -17193,7 +17199,7 @@
           const insidePhoto = parentNode && !parentNode.item.whole && !parentNode.item.isProject && !parentNode.item.editsOnly;
           // O nome: o projeto; a data da sessão; "Photo 01" (ou "3 photos") dentro da sessão dela; senão com a data
           let name;
-          if (item.isProject) name = item.session;
+          if (item.isProject || item.isRig) name = item.session;
           else if (item.whole) name = label.date + (label.detail ? " · " + label.detail : "");
           else {
             const what = item.editsOnly ? (bases.length === 1 && num(bases[0]) ? "Edit of photo " + num(bases[0]) : plural(item.edits, "edit", "edits"))
@@ -17205,7 +17211,8 @@
           main.appendChild(title);
           const left = Math.max(0, Math.ceil((item.deletedAt + r.days * 86400 - now) / 86400));
           const parts = [];
-          if (item.isProject) parts.push("Project" + (item.sessions ? " · " + plural(item.sessions, "session", "sessions") : ""));
+          if (item.isRig) parts.push("Rig profile · " + plural(item.cameras || 0, "camera", "cameras"));
+          else if (item.isProject) parts.push("Project" + (item.sessions ? " · " + plural(item.sessions, "session", "sessions") : ""));
           else if (item.whole) parts.push("Session");
           else if (item.editsOnly && !(insideSession || insidePhoto)) parts.push(appWords);
           if (+item.bytes) parts.push(fmtBytes(+item.bytes));
@@ -17267,12 +17274,12 @@
                 { label: "Only " + what, onClick: () => restoreTrashItem(item, label) },
                 { label: "Restore all", primary: true, onClick: () => restoreEverything(new Set([item.id, ...below.map((n) => n.item.id)])) },
               ]);
-            }, { kind: "btn-secondary btn-small", title: blockedBy ? "Also brings back " + up.reverse().join(" and ") : item.isProject ? "Put the project folder back" : item.whole ? "Put the session back in the list" : "Put the photos back in their session" });
+            }, { kind: "btn-secondary btn-small", title: blockedBy ? "Also brings back " + up.reverse().join(" and ") : item.isRig ? "Put the profile back in the list of rig profiles" : item.isProject ? "Put the project folder back" : item.whole ? "Put the session back in the list" : "Put the photos back in their session" });
             if (offDisk) { restore.disabled = true; restore.title = "Connect the disk with this project first"; }
             li.appendChild(restore);
             // ···: apagar de vez (leva junto o que dependia dele) e, para a editada apagada antes da foto, voltar ou apagar só ela
             const linked = tree.filter((n) => n.under === item.id).map((n) => n.item).filter((o) => !o.restored);
-            const deleteRow = () => dialog("Delete permanently?", (item.isProject ? "The project " + item.session + " and everything in its folder" : (item.editsOnly ? (item.edits === 1 ? "This edit of " : "These edits of ") : item.whole ? "The session " : item.photos === 1 ? "This photo of " : "These photos of ") + label.date) + " will be deleted for good" +
+            const deleteRow = () => dialog("Delete permanently?", (item.isRig ? 'The rig profile "' + item.session + '"' : item.isProject ? "The project " + item.session + " and everything in its folder" : (item.editsOnly ? (item.edits === 1 ? "This edit of " : "These edits of ") : item.whole ? "The session " : item.photos === 1 ? "This photo of " : "These photos of ") + label.date) + " will be deleted for good" +
               (linked.length ? (item.isProject ? ", together with " + plural(linked.length, "item", "items") + " that " + (linked.length === 1 ? "was" : "were") + " in its trash"
                 : ", together with " + plural(linked.reduce((t, o) => t + (o.photos || o.edits || 0), 0), "photo", "photos") + " of it deleted before") : "") + ". This cannot be undone.", [
               { label: "Cancel" },
@@ -17365,6 +17372,13 @@
   function restoreTrashItem(item, label) {
     Promise.resolve(window.trashRestore(item.id)).then((r) => {
       if (!r || !r.ok) { toast((r && r.error) || "Could not restore this item.", 8000, { warn: true }); return; }
+      if (item.isRig) {
+        // (volta para a lista de perfis; se já há outro com o nome dele, volta com um número no fim)
+        const t = "Rig profile restored: " + (r.name || item.session) + (r.name && r.name !== item.session ? ' (there is already a "' + item.session + '")' : "");
+        toast(t, 6000); log(t, "ok"); renderTrash();
+        forgetDelete((x) => x.rig === item.id);
+        return;
+      }
       if (item.isProject) {
         // Sem projeto aberto, o restaurado já abre (senão parecia que tinha sumido); com outro aberto, fica nos recentes
         const opens = !project.open && r.folder;
@@ -17407,7 +17421,7 @@
         const item = ordered[k];
         tried.add(item.id);
         return Promise.resolve(window.trashRestore(item.id)).then((x) => {
-          if (x && x.ok) done.push({ session: item.session, whole: item.whole, files: x.files || [], project: item.isProject ? x.folder : "" });
+          if (x && x.ok) done.push({ session: item.session, whole: item.whole, files: x.files || [], project: item.isProject ? x.folder : "", rig: item.isRig ? item.id : "" });
           else { failed++; log("Could not restore " + (item.isProject ? "the project " + item.session : sessionLabel(item.session).date) + ": " + ((x && x.error) || "unknown reason"), "warn"); }
           // Projeto que voltou com nada aberto: abre já, para a lixeira dele (sessões, fotos, editadas) entrar na
           // próxima rodada (teste do dono, 2026-11-06: antes elas ficavam para trás)
@@ -17431,7 +17445,7 @@
         else refreshSessions();
         if (projects.length) toast(text + " · " + (projects.length === 1 ? "the project " + projects[0].session + (project.open ? " is in Recent" : " is open again") : plural(projects.length, "project", "projects") + " back in Recent"), 6000);
         // Restaurar pela lixeira não é um passo do ⌘Z (decisão do dono, 2026-11-06): os "apagar" do que voltou saem da pilha
-        done.forEach((d) => forgetDelete((t) => d.project ? t.project === d.session || t.project === d.project : (t.sessions || []).includes(d.session)));
+        done.forEach((d) => forgetDelete((t) => d.rig ? t.rig === d.rig : d.project ? t.project === d.session || t.project === d.project : (t.sessions || []).includes(d.session)));
       });
     }
   }

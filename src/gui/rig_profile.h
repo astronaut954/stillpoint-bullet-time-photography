@@ -33,6 +33,24 @@ namespace RigProfile
     bool Save(const std::filesystem::path& root, const Profile& profile);
     bool Remove(const std::filesystem::path& root, const std::string& name);
     bool Rename(const std::filesystem::path& root, const std::string& from, const std::string& to);
+
+    // Lixeira dos perfis (pedido do dono, 2026-12-20): apagar um perfil leva a pasta dele para
+    // <dados do app>/rig-profiles/.trash/<segundos>-<nome>/, de onde volta pela janela Trash (como projetos,
+    // sessões, fotos e edições). entry = o nome dessa pasta.
+    struct Trashed
+    {
+        std::string entry, name;
+        long long deletedAt = 0;
+        int cameras = 0;
+        unsigned long long bytes = 0;
+    };
+    std::string Trash(const std::filesystem::path& root, const std::string& name);  // devolve entry ("" se falhou)
+    std::vector<Trashed> ListTrashed(const std::filesystem::path& root);
+    // Volta com o nome que tinha; se já existe outro com esse nome, "<nome> 2", "<nome> 3"... (o nome final em name)
+    bool RestoreTrashed(const std::filesystem::path& root, const std::string& entry, std::string* name);
+    bool DeleteTrashed(const std::filesystem::path& root, const std::string& entry);
+    void EmptyTrashed(const std::filesystem::path& root);
+    void PurgeTrashed(const std::filesystem::path& root, int days);
     // Nome que pode virar pasta: sem barras, sem ponto no começo, até 80 letras
     bool ValidName(const std::string& name);
 

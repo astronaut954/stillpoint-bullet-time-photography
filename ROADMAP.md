@@ -75,7 +75,7 @@ Manter esta lista em dia sempre que algo entrar, sair ou for publicado.
   precisam de regra de passagem; (5) a proporção descoberta por foto só existe depois de um disparo.
 - **Etiqueta `SETTINGS DIFFER` nas câmeras** (pedido do dono, 2026-12-20): revisitar. Ver se ela realmente faz
   sentido, se pode ficar mais compacta e se deve ter a caixa de explicação do "?" como as outras.
-- **Rig profile apagado vai para a lixeira** (pedido do dono, 2026-12-20): apagar um Rig profile manda-o para a
+- **Rig profile apagado vai para a lixeira** (feito em 2026-12-20; pedido do dono, 2026-12-20): apagar um Rig profile manda-o para a
   `Trash`, de onde pode ser restaurado, como projetos, sessões, fotos e edições. Fazer antes do item abaixo.
 - **O rig atual passa a ser do app, não do projeto** (decisão do dono, 2026-12-20; entra junto com o Alinhamento,
   depois de exauridos os outros itens): hoje cada projeto guarda uma cópia de trabalho do rig e, ao abrir, o perfil

@@ -1,5 +1,8 @@
 #include "rig_profile.h"
 
+#include <chrono>
+#include <algorithm>
+
 #include "json_lite.h"
 
 #include <algorithm>
@@ -109,6 +112,94 @@ namespace RigProfile
         std::error_code ec;
         fs::remove_all(root / fs::path(name), ec);
         return !ec;
+    }
+
+    namespace
+    {
+        long long TrashNow() { return static_cast<long long>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count()); }
+        fs::path TrashDir(const fs::path& root) { return root / ".trash"; }
+        // "<segundos>-<nome>" (com "~2", "~3"... antes do nome se repetir no mesmo segundo: "<segundos>~2-<nome>")
+        bool TrashSplit(const std::string& entry, long long& at, std::string& name)
+        {
+            const size_t dash = entry.find('-');
+            if (dash == std::string::npos || dash == 0 || dash + 1 >= entry.size()) return false;
+            const std::string head = entry.substr(0, dash);
+            const std::string digits = head.substr(0, head.find('~'));
+            if (digits.empty() || digits.find_first_not_of("0123456789") != std::string::npos) return false;
+            at = std::stoll(digits);
+            name = entry.substr(dash + 1);
+            return true;
+        }
+        bool TrashEntryOk(const std::string& entry)
+        {
+            return !entry.empty() && entry.find('/') == std::string::npos && entry.find('\\') == std::string::npos && entry != "." && entry != "..";
+        }
+    }
+
+    std::string Trash(const fs::path& root, const std::string& name)
+    {
+        if (!Exists(root, name)) return "";
+        std::error_code ec;
+        fs::create_directories(TrashDir(root), ec);
+        const std::string stamp = std::to_string(TrashNow());
+        std::string entry = stamp + "-" + name;
+        for (int n = 2; fs::exists(TrashDir(root) / fs::path(entry), ec); ++n) entry = stamp + "~" + std::to_string(n) + "-" + name;
+        fs::rename(root / fs::path(name), TrashDir(root) / fs::path(entry), ec);
+        return ec ? std::string() : entry;
+    }
+
+    std::vector<Trashed> ListTrashed(const fs::path& root)
+    {
+        std::vector<Trashed> out;
+        std::error_code ec;
+        for (fs::directory_iterator it(TrashDir(root), ec), end; !ec && it != end; it.increment(ec))
+        {
+            Trashed t;
+            t.entry = it->path().filename().string();
+            if (!it->is_directory(ec) || !TrashSplit(t.entry, t.deletedAt, t.name) || !fs::exists(it->path() / "profile.json", ec)) continue;
+            t.cameras = static_cast<int>(Rig::Load(it->path() / "rig.json").cameras.size());
+            std::error_code e2;
+            for (fs::recursive_directory_iterator f(it->path(), e2), fend; !e2 && f != fend; f.increment(e2))
+                if (f->is_regular_file(e2)) t.bytes += static_cast<unsigned long long>(f->file_size(e2));
+            out.push_back(t);
+        }
+        std::sort(out.begin(), out.end(), [](const Trashed& a, const Trashed& b) { return a.deletedAt != b.deletedAt ? a.deletedAt > b.deletedAt : a.entry > b.entry; });
+        return out;
+    }
+
+    bool RestoreTrashed(const fs::path& root, const std::string& entry, std::string* name)
+    {
+        long long at = 0;
+        std::string base;
+        std::error_code ec;
+        if (!TrashEntryOk(entry) || !TrashSplit(entry, at, base) || !fs::exists(TrashDir(root) / fs::path(entry) / "profile.json", ec)) return false;
+        std::string to = base;
+        for (int n = 2; fs::exists(root / fs::path(to), ec); ++n) to = base + " " + std::to_string(n);
+        fs::rename(TrashDir(root) / fs::path(entry), root / fs::path(to), ec);
+        if (ec) return false;
+        if (name) *name = to;
+        return true;
+    }
+
+    bool DeleteTrashed(const fs::path& root, const std::string& entry)
+    {
+        std::error_code ec;
+        if (!TrashEntryOk(entry) || !fs::exists(TrashDir(root) / fs::path(entry), ec)) return false;
+        fs::remove_all(TrashDir(root) / fs::path(entry), ec);
+        return !ec;
+    }
+
+    void EmptyTrashed(const fs::path& root)
+    {
+        std::error_code ec;
+        fs::remove_all(TrashDir(root), ec);
+    }
+
+    void PurgeTrashed(const fs::path& root, int days)
+    {
+        const long long limit = TrashNow() - static_cast<long long>(days) * 86400;
+        for (const Trashed& t : ListTrashed(root))
+            if (t.deletedAt < limit) DeleteTrashed(root, t.entry);
     }
 
     bool Rename(const fs::path& root, const std::string& from, const std::string& to)
