@@ -450,6 +450,33 @@ def scenario_cleared(t, name, photos):
     check(t, "the edit of photo 02 is in the trash", t.wait(lambda: any(i.get("editsOnly") and i["session"] == name for i in t.trash())))
 
 
+def scenario_nested_restore_undo(t, name, photos):
+    """O ÚLTIMO cenário (apaga o projeto aberto): Restore de uma foto de dentro de uma sessão de dentro de um projeto
+    apagado, com outro projeto aberto, e o desfazer (caso do dono, 2026-12-20: o ⌘Z respondia "Session not found")."""
+    line("\n== Restore of a photo inside a session inside a deleted project, with another project open, and its undo")
+    sess = t.shoot()
+    me = t.session(sess)
+    t.js("(a) => window.deletePhotos(a[0], a[1])", [sess, me["photos"][1]["file"]]); time.sleep(1.5)
+    t.js("(n) => window.deleteSession(n)", sess); time.sleep(1.2)
+    d = t.js("() => window.projectDelete()"); time.sleep(1.2)
+    t.js("() => window.projectNew('Nested Other')").get("project"); time.sleep(1.2)
+    t.js("() => location.reload()"); time.sleep(3)
+    snap = lambda: sorted([(i["id"], i["deletedAt"], bool(i.get("restored"))) for i in t.trash() if d.get("id", "?")[4:] in i["id"]])
+    a = snap()
+    t.open_trash()
+    clicked = t.js("(n) => { const li = [...document.querySelectorAll('#trashList li.trash-row')].find(l => l.dataset.id.includes(n) && /^Photo /.test(l.querySelector('.trash-main b').textContent)); if (!li) return false; [...li.querySelectorAll('button')].find(b => b.textContent === 'Restore').click(); return true; }", d.get("id", "?")[4:])
+    gone = t.wait(lambda: snap() == [], 10)
+    t.close_trash()
+    t.undo()
+    back = t.wait(lambda: snap() == a, 10)
+    check(t, "nested Restore with another project open: the photo brings its session and its project back; ⌘Z sends the three back to the Trash exactly as they were (same items, same dates)",
+          len(a) == 3 and clicked and gone and back, (a, clicked, gone, snap()))
+    t.redo()
+    again = t.wait(lambda: snap() == [], 10)
+    t.undo()
+    check(t, "... ⌘⇧Z restores the three again, and ⌘Z undoes it again", again and t.wait(lambda: snap() == a, 10), snap())
+
+
 def scenario_delete_edit_undo(t, name, photos):
     line("\n== 3. Delete edit, ⌘Z and ⌘⇧Z (also quickly)")
     t.open_session(name)
@@ -5392,7 +5419,7 @@ def main():
                 only = os.environ.get("STILLPOINT_TEST_ONLY", "")  # para depurar: só os cenários com este nome
                 for sc in [x for x in (scenario_cleared, scenario_delete_edit_undo, scenario_photo_delete_restore,
                            scenario_remove_from_collection, scenario_delete_session, scenario_cancel, scenario_rapid_in_lightroom, scenario_crop_before_lightroom,
-                           scenario_export_edit, scenario_export_trash, scenario_lightroom_crop, scenario_undo_own_item, scenario_orientation, scenario_selection_kept, scenario_align_undo, scenario_flip, scenario_photoshop, scenario_rig_state, scenario_align_marks, scenario_align_cameras, scenario_camera_tags, scenario_guided_aim, scenario_live_many, scenario_custom_drag, scenario_align_gone, scenario_align_uneven, scenario_align_tools, scenario_align_drag, scenario_align_entry, scenario_resolution, scenario_rig_profile, scenario_work_progress, scenario_rig_update) if any(o in x.__name__ for o in only.split(","))]:  # vários, separados por vírgula
+                           scenario_export_edit, scenario_export_trash, scenario_lightroom_crop, scenario_undo_own_item, scenario_orientation, scenario_selection_kept, scenario_align_undo, scenario_flip, scenario_photoshop, scenario_rig_state, scenario_align_marks, scenario_align_cameras, scenario_camera_tags, scenario_guided_aim, scenario_live_many, scenario_custom_drag, scenario_align_gone, scenario_align_uneven, scenario_align_tools, scenario_align_drag, scenario_align_entry, scenario_resolution, scenario_rig_profile, scenario_work_progress, scenario_rig_update, scenario_nested_restore_undo) if any(o in x.__name__ for o in only.split(","))]:  # vários, separados por vírgula
                     try:
                         sc(t, name, photos)
                     except Exception:  # noqa: BLE001

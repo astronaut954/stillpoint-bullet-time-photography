@@ -2407,6 +2407,18 @@ bool PhotoStore::DeleteTrashItem(const std::string& id) const
 
 void PhotoStore::SetTrashWhen(long long seconds) { trashWhenOverride = seconds; }
 
+fs::path PhotoStore::TrashItemProject(const std::string& id) const
+{
+    if (id.rfind("nested/", 0) != 0)
+        return {};
+    const auto slash = id.find('/', 7);
+    const std::string pointer = slash == std::string::npos ? std::string() : id.substr(7, slash - 7);
+    if (pointer.empty() || pointer.find_first_of("/\\") != std::string::npos || pointer == "..")
+        return {};
+    auto info = ReadTrashInfo(root / kTrashFolder / pointer);
+    return info["kind"] == "project" ? fs::path(info["location"]) : fs::path();
+}
+
 std::string PhotoStore::TrashProject(const fs::path& folder, const std::string& name, int sessions,
                                      std::string& errorMessage) const
 {

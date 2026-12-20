@@ -211,6 +211,9 @@ public:
     // ("" se não deu, com a mensagem em errorMessage). O projeto já deve estar fechado.
     // (o desfazer de um Restore: os próximos itens vão para a lixeira com esta hora; 0 = a hora de agora)
     static void SetTrashWhen(long long seconds);
+    // A pasta do projeto de um item "nested/…" (um item da lixeira de dentro de um projeto que foi apagado; depois de o
+    // projeto voltar, é a pasta dele de novo). Vazio para os outros itens.
+    std::filesystem::path TrashItemProject(const std::string& id) const;
     std::string TrashProject(const std::filesystem::path& folder, const std::string& name, int sessions,
                              std::string& errorMessage) const;
     // Apaga uma sessão de vez, sem passar pela lixeira (ex.: já salva em outro lugar ao fechar)

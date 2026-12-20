@@ -7754,8 +7754,22 @@ namespace
             if (!args.empty())
                 for (const auto& item : store.ListTrash())
                     if (item.id == args[0]) { before = item; known = true; }
-            const bool ok = !args.empty() && store.RestoreTrashItem(args[0], error, &files);
-            if (ok && known && !before.isProject && !before.session.empty())
+            // Item de dentro de um projeto que voltou e não é o que está aberto (outro projeto aberto, ou nenhum): as fotos e
+            // as editadas voltam para a pasta DAQUELE projeto (antes as editadas iam para o projeto aberto), e o Lightroom
+            // do projeto aberto não é mexido. inFolder vai na resposta, para o desfazer do Restore achar o lugar depois.
+            std::filesystem::path inFolder = args.empty() ? std::filesystem::path() : store.TrashItemProject(args[0]);
+            std::error_code pec;
+            const bool elsewhere = !inFolder.empty() && !(project.IsOpen() && std::filesystem::equivalent(project.Root(), inFolder, pec));
+            bool ok = false;
+            if (elsewhere)
+            {
+                PhotoStore other(store.Root());
+                other.SetProject(inFolder / "Originals", inFolder / "Edited");
+                ok = !args.empty() && other.RestoreTrashItem(args[0], error, &files);
+            }
+            else
+                ok = !args.empty() && store.RestoreTrashItem(args[0], error, &files);
+            if (ok && known && !elsewhere && !before.isProject && !before.session.empty())
             {
                 if (before.editsOnly)
                 {
@@ -7786,22 +7800,31 @@ namespace
             if (!ok && error.empty())
                 error = "Could not restore this item.";
             emitSessions();
-            return Json("restore").Add("ok", ok).Add("error", error).Add("files", files).Str();
+            emitTrash();
+            return Json("restore").Add("ok", ok).Add("error", error).Add("files", files).Add("inFolder", elsewhere ? inFolder.string() : std::string()).Str();
         });
-        // trashAgain(tipo, segundos, sessão, arquivos...): o desfazer de um Restore (decisão do dono, 2026-12-20). O que
+        // trashAgain(tipo, segundos, sessão, pasta do projeto, arquivos...): o desfazer de um Restore (decisão do dono, 2026-12-20). O que
         // voltou da lixeira vai para lá de novo, pelos mesmos caminhos de apagar (o Lightroom acompanha), com a hora em
         // que tinha sido apagado. tipo: "photos" (arquivos = as fotos que voltaram), "session", "edits" (arquivos = as
         // fotos originais cujas editadas voltaram)
         window.bind("trashAgain", [&](const std::string& request) -> std::string
         {
             auto args = ParseStringArgs(request);
-            if (args.size() < 3)
+            if (args.size() < 4)
                 return Json("again").Add("ok", false).Add("error", "Nothing to do.").Str();
             const std::string kind = args[0], session = args[2];
-            std::vector<std::string> files(args.begin() + 3, args.end());
+            std::vector<std::string> files(args.begin() + 4, args.end());
+            // pasta do projeto (não vazia): o item voltou para um projeto que não era o aberto; apaga-se lá, com um
+            // PhotoStore à parte apontado para ele, e o Lightroom do projeto aberto não é mexido
+            std::error_code pec;
+            const std::filesystem::path inFolder(args[3]);
+            const bool elsewhere = !inFolder.empty() && !(project.IsOpen() && std::filesystem::equivalent(project.Root(), inFolder, pec));
+            PhotoStore otherStore(store.Root());
+            if (elsewhere) otherStore.SetProject(inFolder / "Originals", inFolder / "Edited");
+            PhotoStore& st = elsewhere ? otherStore : store;
             // "edits": a página manda o nome sem extensão das fotos originais; aqui viram os arquivos delas
             if (kind == "edits")
-                for (const auto& s : store.ListSessions())
+                for (const auto& s : st.ListSessions())
                     if (s.name == session)
                         for (auto& f : files)
                             for (const auto& p : s.photos)
@@ -7810,17 +7833,17 @@ namespace
             PhotoStore::SetTrashWhen(std::atoll(args[1].c_str()));
             std::string error;
             bool ok = false;
-            const auto dir = store.SessionDir(session);
+            const auto dir = st.SessionDir(session);
             if (kind == "session")
             {
-                ok = store.DeleteSession(session);
-                if (ok)
+                ok = st.DeleteSession(session);
+                if (ok && !elsewhere)
                 {
                     auto map = LoadEditing();
                     if (map.erase(session) > 0) { SaveEditing(map); emitEditing(); }
                     Adobe::QueueRemoveCollection(session, "", "", "");
                 }
-                else error = "Session not found.";
+                if (!ok) error = "Session not found.";
             }
             else if (kind == "photos" && !files.empty())
             {
@@ -7830,17 +7853,17 @@ namespace
                     if (std::filesystem::exists(dir / f, fec)) paths.push_back(dir / f);
                 // (as fotos mudaram de nome ou de lugar desde o Restore: nada vai para a lixeira, para não criar um item vazio)
                 if (paths.size() != files.size()) error = "The restored photos are not where they were anymore.";
-                else ok = store.DeletePhotos(session, files, error);
-                if (ok) Adobe::QueuePhotos("remove", session, paths);
+                else ok = st.DeletePhotos(session, files, error);
+                if (ok && !elsewhere) Adobe::QueuePhotos("remove", session, paths);
             }
             else if (kind == "edits" && !files.empty())
             {
                 std::vector<std::filesystem::path> originals;
                 for (const auto& file : files)
-                    if (!store.EditedFiles(session, file).empty())
+                    if (!st.EditedFiles(session, file).empty())
                         originals.push_back(dir / file);
-                ok = store.TrashEdits(session, files, error) > 0;
-                if (ok) Adobe::QueueReset(session, originals);
+                ok = st.TrashEdits(session, files, error) > 0;
+                if (ok && !elsewhere) Adobe::QueueReset(session, originals);
             }
             emitSessions();
             emitTrash();

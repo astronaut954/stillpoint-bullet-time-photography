@@ -17452,9 +17452,10 @@
     const when = String(item.deletedAt || 0);
     let undo;
     if (item.isProject) undo = () => Promise.resolve(window.projectDelete(r.folder || "", when)).then((d) => { if (d && d.project) setProject(d.project); return d; });
-    else if (item.editsOnly) undo = () => Promise.resolve(window.trashAgain("edits", when, item.session, ...(item.bases || [])));
-    else if (item.whole) undo = () => Promise.resolve(window.trashAgain("session", when, item.session));
-    else undo = () => Promise.resolve(window.trashAgain("photos", when, item.session, ...(r.files || [])));
+    // (inFolder: o item voltou para um projeto que não era o aberto; o desfazer apaga lá)
+    else if (item.editsOnly) undo = () => Promise.resolve(window.trashAgain("edits", when, item.session, r.inFolder || "", ...(item.bases || [])));
+    else if (item.whole) undo = () => Promise.resolve(window.trashAgain("session", when, item.session, r.inFolder || ""));
+    else undo = () => Promise.resolve(window.trashAgain("photos", when, item.session, r.inFolder || "", ...(r.files || [])));
     return { item, undo, mode: "" };
   }
   // Um Restore (de um item ou de vários) vira um passo só do ⌘Z: desfazer devolve tudo à lixeira, do último que voltou
@@ -17467,10 +17468,16 @@
       : i.whole ? "session " + sessionLabel(i.session).date : (i.editsOnly ? "edits of " : "photos of ") + sessionLabel(i.session).date;
     const act = { label: "Restore " + (one ? name(first) : plural(steps.length, "item", "items") + " from the trash"), steps };
     const shown = () => { refreshSessions(); if ($("trashOverlay") && !$("trashOverlay").classList.contains("hidden")) renderTrash(); };
-    act.undo = () => act.steps.slice().reverse().reduce((p, st) => p.then((ok) => (ok === false ? false : Promise.resolve(st.undo()).then((x) => {
-      if (x && (x.ok === false || x.error)) { toast(x.error || "Could not send this item back to the trash.", 8000, { warn: true }); return false; }
-      return true;
-    }))), Promise.resolve(true)).then((ok) => { shown(); return ok; });
+    // (se um item não puder voltar para a lixeira, os que já voltaram saem do passo e o passo fica na pilha com o resto,
+    // em vez de sumir sem desfazer nada)
+    act.undo = () => {
+      let left = act.steps.slice();
+      return act.steps.slice().reverse().reduce((p, st) => p.then((ok) => (ok === false ? false : Promise.resolve(st.undo()).then((x) => {
+        if (x && (x.ok === false || x.error)) { toast(x.error || "Could not send this item back to the trash.", 8000, { warn: true }); return false; }
+        left = left.filter((o) => o !== st);
+        return true;
+      }))), Promise.resolve(true)).then((ok) => { shown(); if (ok === false && left.length) { act.steps = left; history.undo.push(act); } return ok; });
+    };
     act.redo = () => {
       const keys = new Set(act.steps.map((st) => trashKey(st.item)));
       const modes = {}; act.steps.forEach((st) => { if (st.mode) modes[trashKey(st.item)] = st.mode; });
