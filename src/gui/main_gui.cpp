@@ -4647,7 +4647,7 @@ namespace
             else if (op == "untrash")
             {
                 std::string back;
-                if (!RigProfile::RestoreTrashed(root, a, &back)) error = "The profile is not in the trash anymore.";
+                if (!RigProfile::RestoreTrashed(root, a, &back, false)) error = "The profile is not in the trash anymore.";
                 trashTouched = true;
             }
             // "untrashpart", id da lixeira: o ⌘Z de retirar uma parte (a parte volta da lixeira para o perfil)
@@ -7629,6 +7629,16 @@ namespace
             {
                 const std::filesystem::path profRoot = RigProfile::Root(Platform::AppDataFolder());
                 RigProfile::PurgeTrashed(profRoot, kTrashDays);
+                // Perfil que já voltou e ainda tem partes dele esperando na lixeira: uma linha "Restored", sem botões
+                std::map<std::string, long long> waiting;
+                for (const auto& t : RigProfile::ListTrashed(profRoot))
+                    if (!t.part.empty() && t.waited && RigProfile::Exists(profRoot, t.name)) waiting[t.name] = std::max(waiting[t.name], t.deletedAt + 1);
+                for (const auto& w : waiting)
+                    list += std::string(list.size() > 1 ? "," : "") + Json("item").Add("id", "rigback/" + w.first).Add("session", w.first)
+                        .Add("whole", true).Add("photos", 0).Raw("bytes", "0").Raw("deletedAt", std::to_string(w.second)).Add("order", "")
+                        .Add("inProject", false).Add("isProject", false).Add("isRig", true).Add("rigPart", "").Add("cameras", 0).Add("reachable", true)
+                        .Add("sessions", 0).Add("parent", "").Add("restored", true)
+                        .Add("edits", 0).Add("editsOnly", false).Raw("psBases", "[]").Raw("bases", "[]").Raw("editBases", "[]").Str();
                 for (const auto& t : RigProfile::ListTrashed(profRoot))
                     list += std::string(list.size() > 1 ? "," : "") + Json("item").Add("id", "rig/" + t.entry).Add("session", t.name)
                         .Add("whole", true).Add("photos", 0).Raw("bytes", std::to_string(t.bytes))

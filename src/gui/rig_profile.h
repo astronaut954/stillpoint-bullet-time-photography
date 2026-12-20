@@ -42,13 +42,16 @@ namespace RigProfile
         std::string entry, name;  // name: o perfil (num item de parte, o perfil de onde ela saiu)
         std::string part;         // "" = o perfil inteiro; "order", "settings" ou "alignment" = só essa parte (Remove)
         long long deletedAt = 0;
+        // (parte) o perfil dela foi apagado depois dela e já voltou da lixeira sem ela: na janela Trash ela fica embaixo
+        // de uma linha "Restored" do perfil, como as fotos de uma sessão restaurada (pedido do dono, 2026-12-20)
+        bool waited = false;
         int cameras = 0;
         unsigned long long bytes = 0;
     };
     std::string Trash(const std::filesystem::path& root, const std::string& name);  // devolve entry ("" se falhou)
     std::vector<Trashed> ListTrashed(const std::filesystem::path& root);
     // Volta com o nome que tinha; se já existe outro com esse nome, "<nome> 2", "<nome> 3"... (o nome final em name)
-    bool RestoreTrashed(const std::filesystem::path& root, const std::string& entry, std::string* name);
+    bool RestoreTrashed(const std::filesystem::path& root, const std::string& entry, std::string* name, bool markWaiting = true);
     bool DeleteTrashed(const std::filesystem::path& root, const std::string& entry);
     void EmptyTrashed(const std::filesystem::path& root);
     void PurgeTrashed(const std::filesystem::path& root, int days);

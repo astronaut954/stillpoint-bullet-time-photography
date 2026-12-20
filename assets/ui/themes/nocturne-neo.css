@@ -3779,3 +3779,9 @@ button.cs-step:not(.on):hover { border-color: var(--noct-border); color: var(--n
 
 /* Os "?" da lixeira e do Reorder: moldura redonda, como os outros "?" do app (dono, 2026-12-20) */
 .trash-dialog h3 .trash-help, .gallery.editing .gallery-sub .reorder-help { border-radius: 50%; width: 18px; height: 18px; font-size: 11px; box-sizing: border-box; padding-left: .5px; }
+
+/* Lixeira, V1: versões do mesmo item (Latest / Older version) */
+.trash-version { display: inline-block; margin-left: 10px; font: 700 10px/12px var(--noct-font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--noct-text-dim); border: 1px solid var(--noct-border-strong); padding: 1px 5px; vertical-align: middle; }
+.trash-version.latest { color: var(--noct-primary); border-color: var(--noct-primary); }
+.trash-row.blocked .trash-main b .trash-version { opacity: 1; }
+.trash-row.blocked .trash-main b:has(.trash-version) { opacity: 1; color: var(--noct-text-muted); }

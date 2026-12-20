@@ -130,7 +130,7 @@ namespace RigProfile
             name = entry.substr(dash + 1);
             return true;
         }
-        struct PartInfo { std::string part, profile, at; };
+        struct PartInfo { std::string part, profile, at; bool waited = false; };
         PartInfo ReadPartInfo(const fs::path& folder)
         {
             PartInfo info;
@@ -143,6 +143,7 @@ namespace RigProfile
             info.part = root.get("part").asString();
             info.profile = root.get("profile").asString();
             info.at = root.get("at").asString();
+            info.waited = root.get("waited").asString() == "1";
             if (info.part != "order" && info.part != "settings" && info.part != "alignment") info.part.clear();
             return info;
         }
@@ -152,6 +153,7 @@ namespace RigProfile
             root.set("part", info.part);
             root.set("profile", info.profile);
             root.set("at", info.at);
+            root.set("waited", std::string(info.waited ? "1" : "0"));
             std::ofstream out(folder / "part.json", std::ios::binary | std::ios::trunc);
             out << JsonLite::Stringify(root);
             return static_cast<bool>(out);
@@ -189,6 +191,7 @@ namespace RigProfile
                 if (info.part.empty()) continue;
                 t.part = info.part;
                 t.name = info.profile;
+                t.waited = info.waited;
             }
             else if (!fs::exists(it->path() / "profile.json", ec)) continue;
             t.cameras = static_cast<int>(Rig::Load(it->path() / "rig.json").cameras.size());
@@ -275,7 +278,7 @@ namespace RigProfile
         }
     }
 
-    bool RestoreTrashed(const fs::path& root, const std::string& entry, std::string* name)
+    bool RestoreTrashed(const fs::path& root, const std::string& entry, std::string* name, bool markWaiting)
     {
         long long at = 0;
         std::string base;
@@ -286,6 +289,19 @@ namespace RigProfile
         fs::rename(TrashDir(root) / fs::path(entry), root / fs::path(to), ec);
         if (ec) return false;
         if (name) *name = to;
+        // As partes retiradas dele antes de ele ser apagado, e que ficaram na lixeira, passam a esperar embaixo da linha
+        // "Restored" do perfil
+        if (to == base && markWaiting)
+            for (fs::directory_iterator it(TrashDir(root), ec), end; !ec && it != end; it.increment(ec))
+            {
+                long long when = 0;
+                std::string n;
+                if (!fs::exists(it->path() / "part.json", ec) || !TrashSplit(it->path().filename().string(), when, n) || when > at) continue;
+                PartInfo info = ReadPartInfo(it->path());
+                if (info.part.empty() || info.profile != base || info.waited) continue;
+                info.waited = true;
+                WritePartInfo(it->path(), info);
+            }
         return true;
     }
 

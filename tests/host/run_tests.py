@@ -5016,7 +5016,8 @@ def scenario_rig_profile(t, name, photos):
           t.dialog_title() == "This project keeps its own rig" and dlg_buttons() == ["Not now", "Save as a rig profile…"], (t.dialog_title(), dlg_buttons()))
     dlg_click("Not now")
     # Lixeira dos perfis (2026-12-20): o perfil apagado vai para a Trash e volta de lá (pelo Restore e pelo undo do app)
-    tl = lambda: [i for i in t.js("() => window.trashList()")["items"] if i.get("isRig")]
+    tl = lambda: [i for i in t.js("() => window.trashList()")["items"] if i.get("isRig") and not i.get("restored")]
+    ghosts = lambda: [i["session"] for i in t.js("() => window.trashList()")["items"] if i.get("isRig") and i.get("restored")]
     t.js("() => window.trashEmpty()")
     api("delete", "Path rig"); refresh(); time.sleep(0.4)
     one = tl()
@@ -5078,6 +5079,9 @@ def scenario_rig_profile(t, name, photos):
     api("save", "order"); time.sleep(1.1); api("remove", "order"); time.sleep(1.1); api("delete", "Joined"); refresh()
     orders = sorted([i for i in tl() if i["session"] == "Joined" and i.get("rigPart") == "order"], key=lambda i: i["deletedAt"])
     t.js("() => document.querySelector('.trash-bar').click()"); time.sleep(0.3); t.js("() => document.querySelector('.trash-bar').click()"); time.sleep(0.9)
+    ver = t.js("() => [...document.querySelectorAll('#trashList li.trash-row')].filter(l => l.dataset.id.startsWith('rig/') && l.querySelector('.trash-version')).map(l => [l.querySelector('.trash-main b').childNodes[0].textContent, l.querySelector('.trash-version').textContent, /removed (at|on) /.test(l.querySelector('.trash-main small').textContent)])")
+    check(t, "trash window: two versions of the same part show 'Latest' on the most recent and 'Older version' on the other, each with the time it was removed",
+          ver == [["Camera order", "Latest", True], ["Camera order", "Older version", True]], ver)
     row_btn("Joined", "Restore"); time.sleep(0.6)
     said = t.js("() => document.getElementById('dialogText').textContent")
     dlg_click("Restore all")
@@ -5085,6 +5089,10 @@ def scenario_rig_profile(t, name, photos):
     left = [i for i in tl() if i["session"] == "Joined"]
     check(t, "rig profile trash: Restore all with two parts of the same kind brings back only the most recent one; the older stays in the Trash, and no question is asked",
           len(orders) == 2 and "only the most recent comes back" in said and len(left) == 1 and left[0]["id"] == orders[0]["id"] and t.js("() => document.getElementById('dialogOverlay').classList.contains('hidden')"), (orders, said, left))
+    t.js("() => document.querySelector('.trash-bar').click()"); time.sleep(0.3); t.js("() => document.querySelector('.trash-bar').click()"); time.sleep(0.9)
+    wait_rows = t.js("() => [...document.querySelectorAll('#trashList li.trash-row')].filter(l => /^rig/.test(l.dataset.id)).map(l => [l.querySelector('.trash-main b').childNodes[0].textContent, !!l.querySelector('.trash-restored'), l.className.match(/lvl\\d/)[0], [...l.querySelectorAll('button')].some(b => b.textContent === 'Restore')])")
+    check(t, "rig profile trash: after Restore all, the profile stays in the Trash as a 'Restored' row with no buttons and the older part waits under it (as photos under a restored session)",
+          ghosts() == ["Joined"] and wait_rows[:2] == [["Joined", True, "lvl0", False], ["Camera order", False, "lvl1", True]], (ghosts(), wait_rows))
     api("delete", "Joined")
     for i in [i for i in tl() if i["session"] == "Joined"]:
         t.js("(id) => window.trashDelete(id)", i["id"])

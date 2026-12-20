@@ -17253,17 +17253,32 @@
           }
           const title = el("b", "", name);
           if (item.restored) title.appendChild(el("span", "trash-restored", "✓ Restored"));
+          // V1 (decisão do dono, 2026-12-20): itens que são o mesmo em versões diferentes (a mesma parte do mesmo Rig
+          // profile, ou perfis com o mesmo nome) ganham "Latest" na mais recente e "Older version" nas outras, e a linha
+          // de baixo diz quando cada uma foi retirada
+          const twins = item.isRig && !item.restored ? items.filter((o) => o.isRig && !o.restored && o.session === item.session && (o.rigPart || "") === (item.rigPart || "")) : [];
+          const versions = twins.length > 1;
+          if (versions) {
+            const newest = !twins.some((o) => o.id !== item.id && (o.deletedAt > item.deletedAt || (o.deletedAt === item.deletedAt && o.id > item.id)));
+            const v = el("span", "trash-version" + (newest ? " latest" : ""), newest ? "Latest" : "Older version");
+            v.dataset.itip = newest ? "The trash has more than one version of this item. This is the most recent one: Restore all brings back only this one."
+              : "The trash has a more recent version of this item. Restore on this row brings back this older one.";
+            title.appendChild(v);
+          }
           main.appendChild(title);
           const left = Math.max(0, Math.ceil((item.deletedAt + r.days * 86400 - now) / 86400));
           const parts = [];
           if (item.isRig && item.rigPart) parts.push("Part of a rig profile");
+          else if (item.isRig && item.restored) parts.push("Rig profile");
           else if (item.isRig) parts.push("Rig profile · " + plural(item.cameras || 0, "camera", "cameras"));
           else if (item.isProject) parts.push("Project" + (item.sessions ? " · " + plural(item.sessions, "session", "sessions") : ""));
           else if (item.whole) parts.push("Session");
           else if (item.editsOnly && !(insideSession || insidePhoto)) parts.push(appWords);
           if (+item.bytes) parts.push(fmtBytes(+item.bytes));
+          if (versions && !blockedBy && !item.restored) parts.push((item.rigPart ? "removed " : "deleted ") + stampText(item.deletedAt));
           if (item.restored) parts.push("waiting for the " + (item.isProject ? "items from its trash" : "items below"));
           else if (offDisk) parts.push("the disk with this project is not connected");
+          else if (blockedBy && versions) parts.push((item.rigPart ? "removed " : "deleted ") + stampText(item.deletedAt));
           else if (blockedBy) parts.push(blockedBy.isRig ? "removed before the profile" : "deleted before the " + (blockedBy.isProject ? "project" : blockedBy.whole ? "session" : "photo"));
           else parts.push(agoText(now - item.deletedAt));
           const meta = el("small", "", parts.join(" · "));
@@ -17476,6 +17491,14 @@
   }
   // Linhas de ligação da árvore da lixeira (pedido do dono, 2026-12-20): irmãos seguidos (mesmo nível, mesmo item de
   // cima, sem nada entre eles) formam uma linha só; quando há linhas de outro nível no meio, a linha recomeça
+  // "20 Dec 13:41:07" (a hora em que algo foi para a lixeira; hoje, só a hora)
+  function stampText(seconds) {
+    const d = new Date(seconds * 1000), p2 = (n) => String(n).padStart(2, "0");
+    const time = p2(d.getHours()) + ":" + p2(d.getMinutes()) + ":" + p2(d.getSeconds());
+    const today = new Date();
+    return d.toDateString() === today.toDateString() ? "at " + time
+      : "on " + d.getDate() + " " + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()] + " " + time;
+  }
   function trashJoin() {
     const rows = [...document.querySelectorAll("#trashList > li")];
     rows.forEach((li, i) => {
