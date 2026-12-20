@@ -3767,3 +3767,12 @@ button.cs-step:not(.on):hover { border-color: var(--noct-border); color: var(--n
 #catGuideOverlay { z-index: 14; }
 /* Lixeira: o nome do projeto no título do grupo, em destaque */
 .trash-group b { color: var(--noct-primary); font-weight: 700; font-size: 12px; letter-spacing: .06em; margin-left: 2px; }
+
+/* Lixeira (2026-12-20): "?" ao lado do título, contagem embaixo da lista, irmãos seguidos com a linha de ligação emendada */
+.trash-dialog h3 .trash-help { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-left: 10px; border: 1px solid var(--noct-border-strong); color: var(--noct-text-muted); font: 700 10px/1 var(--noct-font-mono); letter-spacing: 0; vertical-align: 1px; cursor: help; }
+.trash-dialog .trash-sub { margin: 10px 0 12px; }
+.tD .drow.join::before { top: calc(-1 * var(--join, 0px)); }
+.trash-group b { color: inherit; font-size: inherit; letter-spacing: inherit; margin: 0; }
+/* Reorder da sessão: Move to, as setas e o "?" numa linha, embaixo do nome da sessão */
+.gallery.editing .gallery-head .gallery-sub { display: flex !important; align-items: center; gap: 8px; margin-top: 10px; text-transform: none; letter-spacing: 0; overflow: visible; }
+.gallery.editing .gallery-sub .reorder-help { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-left: 4px; border: 1px solid var(--noct-border-strong); color: var(--noct-text-muted); font: 700 10px/1 var(--noct-font-mono); cursor: help; }

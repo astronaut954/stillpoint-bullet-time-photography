@@ -5065,6 +5065,16 @@ def scenario_rig_profile(t, name, photos):
     rows = t.js("() => [...document.querySelectorAll('#trashList li.trash-row')].filter(l => l.dataset.id.startsWith('rig/')).map(l => [l.querySelector('.trash-main b').textContent, l.className.match(/lvl\\d/)[0], l.classList.contains('blocked')])")
     check(t, "rig profile trash: with the profile deleted afterwards, the part sits under it (one level in, waiting for the profile)",
           rows == [["Twin", "lvl0", False], ["Camera order", "lvl1", True]], rows)
+    # 2026-12-20: "?" ao lado do título com a explicação; a contagem embaixo da lista; irmãos seguidos com a linha emendada
+    api("new", "Joined"); api("remove", "settings"); time.sleep(1.1); api("remove", "order"); time.sleep(1.1); api("delete", "Joined"); refresh()
+    t.js("() => document.querySelector('.trash-bar').click()"); time.sleep(0.3); t.js("() => document.querySelector('.trash-bar').click()"); time.sleep(0.9)
+    lay = t.js("() => { const d = document.querySelector('.trash-dialog'), q = d.querySelector('h3 .trash-help'), sub = d.querySelector('.trash-sub'), list = d.querySelector('#trashList'); const rows = [...list.querySelectorAll('li.trash-row')].filter(l => l.dataset.id.startsWith('rig/')); const j = rows.filter(l => l.classList.contains('join')).map(l => l.querySelector('.trash-main b').textContent); return [!!q && /rows above it/.test(q.dataset.itip), !d.querySelector('.dhint'), sub.getBoundingClientRect().top > list.getBoundingClientRect().bottom - 1, /^Deleted items stay here for 15 days\\. \\d+ items/.test(sub.textContent), j, rows.map(l => l.className.match(/lvl\\d/)[0]).join(' ')]; }")
+    check(t, "trash window: the explanation is in a '?' next to the title, the count sits under the list, and consecutive rows of the same level under the same item share one connecting line (the first of each run does not)",
+          lay[0] and lay[1] and lay[2] and lay[3] and len(lay[4]) == 1 and lay[5].count("lvl1") == 3, lay)
+    api("untrash", [i for i in tl() if i["session"] == "Joined" and not i.get("rigPart")][0]["id"][4:]); api("delete", "Joined")
+    for i in [i for i in tl() if i["session"] == "Joined"]:
+        t.js("(id) => window.trashDelete(id)", i["id"])
+    t.js("() => document.querySelector('.trash-bar').click()"); time.sleep(0.2)
     row_btn("Camera order", "Restore")
     back = t.wait(lambda: "Twin" in names() and not tl(), 6)
     api("use", "Twin")

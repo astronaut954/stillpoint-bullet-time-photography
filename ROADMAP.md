@@ -75,6 +75,15 @@ Manter esta lista em dia sempre que algo entrar, sair ou for publicado.
   precisam de regra de passagem; (5) a proporção descoberta por foto só existe depois de um disparo.
 - **Etiqueta `SETTINGS DIFFER` nas câmeras** (pedido do dono, 2026-12-20): revisitar. Ver se ela realmente faz
   sentido, se pode ficar mais compacta e se deve ter a caixa de explicação do "?" como as outras.
+- **Voltar à ordem inicial das fotos** (pedido do dono, 2026-12-20): toda sessão precisa ter um jeito de voltar à
+  ordem em que as fotos foram tiradas.
+- **Conferir depois: foto salva no Photoshop demorando para sair do Lightroom** (2026-12-20): em duas rodadas
+  completas do teste automático esse passo levou mais de 15 s (o resultado final estava certo; a espera do teste
+  foi para 40 s). O dono não conseguiu conferir no uso real; fica pendente ver se há lentidão de verdade.
+- **Lixeira, pontos em aberto** (2026-12-20): (1) várias partes do mesmo tipo do mesmo perfil na lixeira (dois
+  `Camera order`, por exemplo): no `Restore all` a segunda cai na pergunta `Restore and replace`; decidir se volta só
+  a mais recente de cada tipo; (2) desfazer logo depois de um Restore de um item de dentro (foto de uma sessão de um
+  projeto apagado) tenta desfazer um "apagar" antigo e responde "Nothing to restore for this session".
 - **Alinhamento e ordem das fotos dentro do `EDIT` do Export** (ideia do dono, 2026-12-20; para quando o alinhamento
   de fotos for repensado): o Align photos sai de `1 SESSIONS` e vira uma subetapa de `EDIT`; antes dele entra o
   reordenamento das fotos. As duas funções também poderiam ser abertas fora do Export.

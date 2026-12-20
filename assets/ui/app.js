@@ -1666,7 +1666,7 @@
     }),
     // Botão direito numa foto (miniatura ou foto grande): apagar
     onContext: (e) => {
-      if (editing.on || !currentSession) return;
+      if (!currentSession) return;
       const item = sessionGallery.items[sessionGallery.index];
       if (!item) return;
       const win = upd.info && upd.info.os === "windows";
@@ -1680,11 +1680,14 @@
       const sel = sessionGallery.selection;
       // A edição no Lightroom Classic (mandar, Delete edit) saiu daqui: fica no Export › Edit (M1, decisão do dono,
       // 2026-11-07)
+      // No Reorder o botão direito também abre o menu (pedido do dono, 2026-12-20); apagar fica para depois de salvar
+      // ou cancelar a ordem (o Delete já não vale durante o Reorder)
+      const ro = editing.on, wait = ro ? " (save or cancel the order first)" : "";
       if (sel.length > 1) {
         popupMenuAt(e.clientX, e.clientY, [
           { html: el("div", "project-menu-label", plural(sel.length, "photo", "photos") + " selected") },
           "-",
-          { label: "Delete " + sel.length + " photos…", danger: true, onClick: deleteCurrentPhoto },
+          { label: "Delete " + sel.length + " photos…" + wait, danger: !ro, disabled: ro, dim: ro, onClick: deleteCurrentPhoto },
         ]);
         return;
       }
@@ -1692,7 +1695,7 @@
         { label: win ? "Show in Explorer" : "Show in Finder", disabled: !hasFile, dim: !hasFile, onClick: () => fileAction("reveal") },
         { label: "Open in default app", disabled: !hasFile, dim: !hasFile, onClick: () => fileAction("open") },
         "-",
-        { label: "Delete photo " + pad(item.order || sessionGallery.index + 1) + "…", danger: true, onClick: deleteCurrentPhoto },
+        { label: "Delete photo " + pad(item.order || sessionGallery.index + 1) + "…" + wait, danger: !ro, disabled: ro, dim: ro, onClick: deleteCurrentPhoto },
       ]);
     },
   });
@@ -1909,12 +1912,17 @@
   // (as classes que o próprio fitHead põe na barra não contam, senão ele rodaria sem parar)
   new MutationObserver((list) => { if (list.some((m) => !m.target.classList || !m.target.classList.contains("gallery-head"))) queueHeadFit(); })
     .observe(ui.sessionGallery, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["class"] });
+  // Reorder da sessão (arranjo pedido pelo dono, 2026-12-20): Cancel e Save order no alto à direita; embaixo do nome
+  // da sessão, numa linha só, Move to, as setas e o "?" com a explicação (antes era um texto comprido e os botões
+  // caíam todos para uma segunda linha, à direita)
   const editActions = [
+    button("Cancel", () => stopReorder(false)),
+    button("Save order", () => stopReorder(true), { kind: "btn-primary" }),
+  ];
+  const editTools = [
     moveToBox(sessionGallery, ["sessionMoveTo", "sessionMoveGo"]),
     button("", () => sessionGallery.moveSelected(-1), { icon: "left", title: "Move the selected photo earlier" }),
     button("", () => sessionGallery.moveSelected(1), { icon: "right", title: "Move the selected photo later" }),
-    button("Cancel", () => stopReorder(false)),
-    button("Save order", () => stopReorder(true), { kind: "btn-primary" }),
   ];
   function currentActions() {
     return editing.on ? editActions : isFullscreen() ? viewActions : compactActions;
@@ -2573,9 +2581,15 @@
     const r = ratioInfoCached(session.name);
     const mixed = r && r.mixed;
     sessionGallery.setHead(label.date,  // a data já tem os segundos
-      editing.on ? "Drag the photos, or select and use the arrows (Shift+click or " + (upd.info && upd.info.os === "windows" ? "Ctrl" : "Cmd") + "+click selects several). Then save the order."
-                 : [mixed ? ratioShortText(r) : "", label.detail].filter(Boolean).join(" · "),
+      editing.on ? "" : [mixed ? ratioShortText(r) : "", label.detail].filter(Boolean).join(" · "),
       headTags(session, r));
+    if (editing.on) {
+      const sub = ui.sessionGallery.querySelector(".gallery-sub");
+      const q = el("span", "reorder-help", "?");
+      q.dataset.itip = "Drag the photos, or select one and use Move to or the arrows (Shift+click or " + (upd.info && upd.info.os === "windows" ? "Ctrl" : "Cmd") + "+click selects several). Then save the order.";
+      editTools.forEach((n) => sub.appendChild(n));
+      sub.appendChild(q);
+    }
   }
   function headTags(session, r) {
     const f = document.createDocumentFragment();
@@ -17128,11 +17142,17 @@
       ov = el("div", "overlay hidden"); ov.id = "trashOverlay";
       ov.addEventListener("click", (e) => { if (e.target === ov) closeTrash(); });
       const d = el("div", "dialog trash-dialog tD");
-      d.appendChild(el("h3", "", "Trash"));
-      d.appendChild(el("p", "trash-sub"));
+      // (a explicação num "?" ao lado do título; a contagem embaixo da lista, onde ficava a explicação; dono, 2026-12-20)
+      const h = el("h3", "", "Trash");
+      const q = el("span", "trash-help", "?");
+      q.dataset.itip = "Restore on a row also brings back the rows above it: a photo brings its session, a session brings its project, a part of a rig profile brings the profile. "
+        + "The striped thumbnail with LR is an edit deleted on its own: it comes back with its photo, or alone from the ··· menu of the row. "
+        + "··· also deletes an item for good.";
+      h.appendChild(q);
+      d.appendChild(h);
       const list = el("ul", "trash-list"); list.id = "trashList";
       d.appendChild(list);
-      d.appendChild(el("p", "dhint", "Restore on a row also brings back the rows above it. The striped thumbnail with LR is an edit deleted on its own; it comes back with its photo, or alone from ···."));
+      d.appendChild(el("p", "trash-sub"));
       const actions = el("div", "dialog-actions");
       const empty = button("Empty trash", () => {
         dialog("Empty the trash?", "Everything in the trash is deleted for good" + (trashProjectName ? ", including the items of the project " + trashProjectName : "") + ". This cannot be undone.", [
@@ -17172,15 +17192,14 @@
       if (!items.length) { list.appendChild(el("li", "trash-empty", "The trash is empty.")); return; }
       const now = Date.now() / 1000;
       const tree = trashTree(items);
+      requestAnimationFrame(trashJoin);
       [false, true].forEach((inProject) => {
         const group = tree.filter((n) => n.group === inProject);
         if (!group.length) return;
         if (tree.some((n) => n.group !== inProject) || inProject)
         {
-          // (o nome do projeto em destaque, para diferenciar do texto fixo; pedido do dono, 2026-12-20)
-          const g = el("li", "trash-group", inProject ? "In the project " : "In the app");
-          if (inProject) g.appendChild(el("b", "", r.project || ""));
-          list.appendChild(g);
+          // ("In the current project", sem o nome: correção do dono, 2026-12-20)
+          list.appendChild(el("li", "trash-group", inProject ? "In the current project" : "In the app"));
         }
         // Descendentes de um item (o que foi apagado antes e depende dele), em qualquer nível
         const descendants = (id) => tree.filter((n) => n.under === id).flatMap((n) => [n, ...descendants(n.item.id)]);
@@ -17254,6 +17273,10 @@
           }
           main.appendChild(meta);
           li.appendChild(main);
+          // (o que não cabe vira "…": o texto inteiro aparece na caixa de dica; e os irmãos seguidos ganham a linha de
+          // ligação emendada, ver trashJoin)
+          metaClip(meta); metaClip(title);
+          li.dataset.under = node.under || "";
           // Miniaturas: cada foto do item (selo LR quando a editada foi junto); a editada apagada sozinha antes
           // fica listrada, com o selo LR
           const edits = tree.filter((n) => n.under === item.id && compactEdit(n) && !n.item.restored);
@@ -17448,6 +17471,18 @@
           'Replace: the "' + item.session + '" that is in the list goes to the Trash and the restored one takes its place. Keep both: the restored one comes back with a number after its name.',
           [{ label: "Cancel", onClick: () => resolve(null) }, { label: "Replace", onClick: () => go("replace") }, { label: "Keep both", primary: true, onClick: () => go("both") }]);
       });
+    });
+  }
+  // Linhas de ligação da árvore da lixeira (pedido do dono, 2026-12-20): irmãos seguidos (mesmo nível, mesmo item de
+  // cima, sem nada entre eles) formam uma linha só; quando há linhas de outro nível no meio, a linha recomeça
+  function trashJoin() {
+    const rows = [...document.querySelectorAll("#trashList > li")];
+    rows.forEach((li, i) => {
+      const prev = rows[i - 1];
+      const lvl = (x) => (x && x.classList.contains("trash-row") ? (x.className.match(/lvl(\d)/) || [])[1] : null);
+      const join = !!prev && lvl(li) > 0 && lvl(prev) === lvl(li) && prev.dataset.under === li.dataset.under;
+      li.classList.toggle("join", join);
+      if (join) li.style.setProperty("--join", Math.round(prev.offsetHeight / 2) + "px"); else li.style.removeProperty("--join");
     });
   }
   function restoreTrashItem(item, label) {
