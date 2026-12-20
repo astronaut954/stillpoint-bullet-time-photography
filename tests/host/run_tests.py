@@ -475,6 +475,23 @@ def scenario_delete_edit_undo(t, name, photos):
     check(t, "one more ⌘Z: the edit in both", st[0][1] and st[0][2], st)
     check(t, "no In Lightroom after all that", not t.edit_tag(name))
     check(t, "no collection in Lightroom after all that", t.lr_collection(name) is None, t.lr_collection(name))
+    # Restore de uma editada pela lixeira entra no desfazer (decisão do dono, 2026-12-20)
+    n0 = t.session(name)["edited"]
+    old = [(i["id"], i["deletedAt"]) for i in t.trash() if i["session"] == name and i.get("editsOnly") and not i.get("restored")]
+    t.delete_edit(name, 0)
+    t.wait(lambda: t.session(name)["edited"] == n0 - 1)
+    eds = lambda: [x for x in [(i["id"], i["deletedAt"]) for i in t.trash() if i["session"] == name and i.get("editsOnly") and not i.get("restored")] if x not in old]
+    was = eds()
+    t.open_trash()
+    t.restore_in_trash(item_id=was[0][0]) if was else None
+    t.close_trash()
+    back = t.wait(lambda: t.session(name)["edited"] == n0 and not eds())
+    t.undo()
+    again = t.wait(lambda: t.session(name)["edited"] == n0 - 1 and eds() == was)
+    t.redo()
+    check(t, "an edit restored from the Trash: ⌘Z sends it back to the Trash as it was there (same item, same date); ⌘⇧Z restores it again",
+          len(was) == 1 and back and again and t.wait(lambda: t.session(name)["edited"] == n0 and not eds()), (was, eds(), n0, back, again, t.session(name)["edited"]))
+    time.sleep(3)
 
 
 def scenario_photo_delete_restore(t, name, photos):
@@ -490,9 +507,17 @@ def scenario_photo_delete_restore(t, name, photos):
     t.button("Delete")
     t.wait(lambda: len(t.lr_collection(name) or []) == 3)
     t.open_trash()
+    mine = lambda: [(i["id"], i["deletedAt"]) for i in t.trash() if i["session"] == name and not i.get("whole") and not i.get("restored") and not i.get("editsOnly")]
+    was = mine()
     t.restore_in_trash("Photo 03")
     t.close_trash()
     check(t, "Restore in the trash: photo 03 back in the collection", t.wait(lambda: len(t.lr_collection(name) or []) == 4), t.lr_collection(name))
+    # O Restore entra no desfazer (decisão do dono, 2026-12-20): a foto volta para a lixeira como estava lá
+    t.undo()
+    check(t, "⌘Z after a Restore: photo 03 goes back to the Trash as it was there (same item, same date) and leaves the collection again",
+          t.wait(lambda: mine() == was and len(t.lr_collection(name) or []) == 3) and len(was) == 1, (was, mine(), t.lr_collection(name)))
+    t.redo()
+    check(t, "⌘⇧Z: the Restore is done again (photo 03 back in the session and in the collection)", t.wait(lambda: not mine() and len(t.lr_collection(name) or []) == 4), (mine(), t.lr_collection(name)))
     check(t, "the 4 thumbnails show the LR badge", t.wait(lambda: len(t.badges()) == 4 and all(t.badges())), t.badges())
 
 
@@ -521,6 +546,12 @@ def scenario_delete_session(t, name, photos):
     check(t, "its Restore button is clicked", item is not None and t.restore_in_trash(item_id=item["id"]))
     t.close_trash()
     check(t, "Restore in the trash: the session is back", t.wait(lambda: t.session(name) is not None))
+    whole = lambda: [(i["id"], i["deletedAt"]) for i in t.trash() if i["session"] == name and i.get("whole") and not i.get("restored") and not i.get("isProject")]
+    t.undo()
+    check(t, "⌘Z after a Restore: the session goes back to the Trash as it was there (same item, same date)",
+          t.wait(lambda: t.session(name) is None and whole() == [(item["id"], item["deletedAt"])]), (item and (item["id"], item["deletedAt"]), whole()))
+    t.redo()
+    check(t, "⌘⇧Z: the session is restored again", t.wait(lambda: t.session(name) is not None and not whole()), whole())
     check(t, "... without In Lightroom (only an action in Lightroom puts it back there)", not t.wait(lambda: t.edit_tag(name), 5))
     check(t, "... and Lightroom has no collection", t.lr_collection(name) is None, t.lr_collection(name))
     check(t, "Edit in Lightroom Classic again", t.edit_in_lightroom(name))

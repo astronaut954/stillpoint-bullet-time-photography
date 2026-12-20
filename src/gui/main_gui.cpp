@@ -2601,7 +2601,10 @@ namespace
         window.bind("projectDelete", [&](const std::string& request) -> std::string
         {
             // projectDelete("pasta"): um projeto fechado (o Desfazer do Restore pela lixeira)
+            // projectDelete("pasta", "segundos"): vai para a lixeira com a hora em que tinha sido apagado antes
             const auto args = ParseStringArgs(request);
+            struct WhenGuard { ~WhenGuard() { PhotoStore::SetTrashWhen(0); } } whenGuard;
+            if (args.size() > 1) PhotoStore::SetTrashWhen(std::atoll(args[1].c_str()));
             std::error_code fec;
             if (!args.empty() && !args[0].empty() && !(project.IsOpen() && std::filesystem::equivalent(project.Root(), args[0], fec)))
             {
@@ -4654,6 +4657,25 @@ namespace
             else if (op == "untrashpart")
             {
                 RigProfile::RestoreTrashedPart(root, a, true, nullptr, &error);
+                trashTouched = true;
+            }
+            // "unrestorepart", perfil, parte, id da lixeira: o ⌘Z de restaurar uma parte num perfil que não a tinha (a parte
+            // volta para a lixeira como estava lá e sai do perfil)
+            else if (op == "unrestorepart")
+            {
+                const std::string entry = args.size() > 3 ? args[3] : std::string();
+                if (!RigProfile::Exists(root, a)) error = "That profile no longer exists.";
+                else
+                {
+                    RigProfile::Profile p = RigProfile::Load(root, a);
+                    if (RigProfile::TrashPart(root, a, b, b == "order" ? p.orderAt : b == "settings" ? p.settingsAt : p.alignmentAt, entry).empty())
+                        error = "The part could not go back to the trash.";
+                    else
+                    {
+                        RigProfile::ClearPart(b, p.state); setPart(p, b, false);
+                        if (!RigProfile::Save(root, p)) error = "The profile could not be saved.";
+                    }
+                }
                 trashTouched = true;
             }
             // "retrashpart", perfil, parte, id da lixeira: o ⌘Z de restaurar uma parte por cima da que o perfil tinha
@@ -7765,6 +7787,64 @@ namespace
                 error = "Could not restore this item.";
             emitSessions();
             return Json("restore").Add("ok", ok).Add("error", error).Add("files", files).Str();
+        });
+        // trashAgain(tipo, segundos, sessão, arquivos...): o desfazer de um Restore (decisão do dono, 2026-12-20). O que
+        // voltou da lixeira vai para lá de novo, pelos mesmos caminhos de apagar (o Lightroom acompanha), com a hora em
+        // que tinha sido apagado. tipo: "photos" (arquivos = as fotos que voltaram), "session", "edits" (arquivos = as
+        // fotos originais cujas editadas voltaram)
+        window.bind("trashAgain", [&](const std::string& request) -> std::string
+        {
+            auto args = ParseStringArgs(request);
+            if (args.size() < 3)
+                return Json("again").Add("ok", false).Add("error", "Nothing to do.").Str();
+            const std::string kind = args[0], session = args[2];
+            std::vector<std::string> files(args.begin() + 3, args.end());
+            // "edits": a página manda o nome sem extensão das fotos originais; aqui viram os arquivos delas
+            if (kind == "edits")
+                for (const auto& s : store.ListSessions())
+                    if (s.name == session)
+                        for (auto& f : files)
+                            for (const auto& p : s.photos)
+                                if (std::filesystem::path(p.file).stem().string() == f) f = p.file;
+            struct WhenGuard { ~WhenGuard() { PhotoStore::SetTrashWhen(0); } } whenGuard;
+            PhotoStore::SetTrashWhen(std::atoll(args[1].c_str()));
+            std::string error;
+            bool ok = false;
+            const auto dir = store.SessionDir(session);
+            if (kind == "session")
+            {
+                ok = store.DeleteSession(session);
+                if (ok)
+                {
+                    auto map = LoadEditing();
+                    if (map.erase(session) > 0) { SaveEditing(map); emitEditing(); }
+                    Adobe::QueueRemoveCollection(session, "", "", "");
+                }
+                else error = "Session not found.";
+            }
+            else if (kind == "photos" && !files.empty())
+            {
+                std::vector<std::filesystem::path> paths;
+                std::error_code fec;
+                for (const auto& f : files)
+                    if (std::filesystem::exists(dir / f, fec)) paths.push_back(dir / f);
+                // (as fotos mudaram de nome ou de lugar desde o Restore: nada vai para a lixeira, para não criar um item vazio)
+                if (paths.size() != files.size()) error = "The restored photos are not where they were anymore.";
+                else ok = store.DeletePhotos(session, files, error);
+                if (ok) Adobe::QueuePhotos("remove", session, paths);
+            }
+            else if (kind == "edits" && !files.empty())
+            {
+                std::vector<std::filesystem::path> originals;
+                for (const auto& file : files)
+                    if (!store.EditedFiles(session, file).empty())
+                        originals.push_back(dir / file);
+                ok = store.TrashEdits(session, files, error) > 0;
+                if (ok) Adobe::QueueReset(session, originals);
+            }
+            emitSessions();
+            emitTrash();
+            return Json("again").Add("ok", ok).Add("error", error).Str();
         });
         // trashDelete(id) / trashEmpty(): apaga de vez
         window.bind("trashDelete", [&](const std::string& request) -> std::string

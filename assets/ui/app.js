@@ -17443,7 +17443,42 @@
   // para a Trash e este entra no lugar) ou Keep both (este volta como "<nome> 2"); avisa no toast e no Activity. Nesses
   // dois casos o ⌘Z desfaz: o perfil volta para a Trash com o nome e a data que tinha lá, e o substituído volta
   // (decisões do dono, 2026-12-20). Devolve a resposta do programa (null se a pessoa desistiu ou falhou).
-  function rigRestoreFlow(item) {
+  // A "assinatura" de um item da lixeira que não muda quando o id dele muda (os itens de dentro de um projeto mudam de
+  // id quando o projeto volta)
+  function trashKey(i) { return i.session + "|" + i.deletedAt + "|" + (i.editsOnly ? "e" : i.isRig ? "r" + (i.rigPart || "") : i.whole ? "s" : i.isProject ? "p" : "f"); }
+  // O passo de desfazer de um item que voltou da lixeira (projeto, sessão, fotos, editadas): vai para lá de novo pelos
+  // mesmos caminhos de apagar, com a hora em que tinha sido apagado (os 15 dias dele não recomeçam)
+  function restoreUndoStep(item, r) {
+    const when = String(item.deletedAt || 0);
+    let undo;
+    if (item.isProject) undo = () => Promise.resolve(window.projectDelete(r.folder || "", when)).then((d) => { if (d && d.project) setProject(d.project); return d; });
+    else if (item.editsOnly) undo = () => Promise.resolve(window.trashAgain("edits", when, item.session, ...(item.bases || [])));
+    else if (item.whole) undo = () => Promise.resolve(window.trashAgain("session", when, item.session));
+    else undo = () => Promise.resolve(window.trashAgain("photos", when, item.session, ...(r.files || [])));
+    return { item, undo, mode: "" };
+  }
+  // Um Restore (de um item ou de vários) vira um passo só do ⌘Z: desfazer devolve tudo à lixeira, do último que voltou
+  // ao primeiro (a foto antes da sessão, a sessão antes do projeto), e refazer restaura de novo os mesmos itens
+  function recordRestore(steps) {
+    if (!steps.length) return;
+    const first = steps[0].item;
+    const one = steps.length === 1;
+    const name = (i) => i.isRig ? (i.rigPart ? RIG_PARTS[i.rigPart] + " · " : "rig profile ") + i.session : i.isProject ? "project " + i.session
+      : i.whole ? "session " + sessionLabel(i.session).date : (i.editsOnly ? "edits of " : "photos of ") + sessionLabel(i.session).date;
+    const act = { label: "Restore " + (one ? name(first) : plural(steps.length, "item", "items") + " from the trash"), steps };
+    const shown = () => { refreshSessions(); if ($("trashOverlay") && !$("trashOverlay").classList.contains("hidden")) renderTrash(); };
+    act.undo = () => act.steps.slice().reverse().reduce((p, st) => p.then((ok) => (ok === false ? false : Promise.resolve(st.undo()).then((x) => {
+      if (x && (x.ok === false || x.error)) { toast(x.error || "Could not send this item back to the trash.", 8000, { warn: true }); return false; }
+      return true;
+    }))), Promise.resolve(true)).then((ok) => { shown(); return ok; });
+    act.redo = () => {
+      const keys = new Set(act.steps.map((st) => trashKey(st.item)));
+      const modes = {}; act.steps.forEach((st) => { if (st.mode) modes[trashKey(st.item)] = st.mode; });
+      return restoreEverything(null, { keys, modes, act }).then((n) => { shown(); return n > 0; });
+    };
+    recordAction(act);
+  }
+  function rigRestoreFlow(item, collect, forced) {
     const done = (r, mode) => {
       if (!r || !r.ok) { toast((r && r.error) || "Could not restore this item.", 8000, { warn: true }); return null; }
       let t;
@@ -17452,28 +17487,24 @@
       else if (mode === "replace") t = 'Rig profile restored: ' + r.name + ' · the "' + item.session + '" that was in the list went to the Trash';
       else t = "Rig profile restored: " + (r.name || item.session);
       toast(t, 6000); log(t, "ok");
-      forgetDelete((x) => x.rig === item.id);
-      if (mode && item.rigPart) {
-        // (por cima da parte que o perfil tinha, como um Overwrite: o ⌘Z devolve o perfil ao de antes e a parte à Trash)
-        const act = { label: "Restore " + RIG_PARTS[item.rigPart] + ' · rig profile "' + item.session + '"' };
-        const shown = () => { if (!$("trashOverlay").classList.contains("hidden")) renderTrash(); };
-        act.undo = () => rigProfCall("retrashpart", item.session, item.rigPart, item.id.slice(4)).then(() => rigProfCall("import", item.session, partBefore)).then(shown);
-        act.redo = () => Promise.resolve(window.trashRestore(item.id, "replace")).then(() => rigProfCall("list")).then(shown);
-        recordAction(act);
-      } else if (mode) {
-        const wasInUse = !!(rigProf.data && rigProf.data.current === item.session);
-        const act = { label: 'Restore rig profile "' + item.session + '"', res: r };
-        act.undo = () => rigProfCall("retrash", act.res.name, item.id.slice(4))
-          .then(() => (act.res.replaced ? rigProfCall("untrash", act.res.replaced) : null))
-          .then(() => (act.res.replaced && wasInUse ? rigProfCall("use", item.session) : rigProfCall("list"))).then(() => { if (!$("trashOverlay").classList.contains("hidden")) renderTrash(); });
-        act.redo = () => Promise.resolve(window.trashRestore(item.id, mode)).then((x) => { if (x && x.ok) act.res = x; if (!$("trashOverlay").classList.contains("hidden")) renderTrash(); });
-        recordAction(act);
-      }
+      // O ⌘Z de qualquer Restore devolve o item à lixeira como estava lá (decisão do dono, 2026-12-20)
+      const wasInUse = !!(rigProf.data && rigProf.data.current === item.session);
+      let undo;
+      if (item.rigPart && mode) undo = () => rigProfCall("retrashpart", item.session, item.rigPart, item.id.slice(4)).then(() => rigProfCall("import", item.session, partBefore));
+      else if (item.rigPart) undo = () => rigProfCall("unrestorepart", item.session, item.rigPart, item.id.slice(4));
+      else undo = () => rigProfCall("retrash", r.name || item.session, item.id.slice(4))
+        .then(() => (r.replaced ? rigProfCall("untrash", r.replaced) : null))
+        .then(() => (r.replaced && wasInUse ? rigProfCall("use", item.session) : rigProfCall("list")));
+      const stepDone = { item, undo, mode };
+      if (collect) collect.push(stepDone); else recordRestore([stepDone]);
       return r;
     };
     let partBefore = "";
     return Promise.resolve(window.trashRestore(item.id, "")).then((r) => {
       if (!r || !r.conflict) return done(r, "");
+      // (o refazer repete a escolha que a pessoa fez, sem perguntar de novo)
+      if (forced) return (item.rigPart ? rigProfBlob("export", item.session).then((b) => { partBefore = b; }) : Promise.resolve())
+        .then(() => window.trashRestore(item.id, forced)).then((x) => done(x, forced));
       return new Promise((resolve) => {
         const go = (mode) => Promise.resolve(window.trashRestore(item.id, mode)).then((x) => resolve(done(x, mode)));
         if (item.rigPart) {
@@ -17524,21 +17555,21 @@
         const t = "Project restored: " + item.session + (opens ? "" : ". Open it from the project menu (Recent).");
         toast(t, 6000); log(t, "ok"); renderTrash();
         if (opens) Promise.resolve(window.projectOpen(r.folder)).then(projectResult);
-        // Restaurar pela lixeira não é um passo do ⌘Z (decisão do dono, 2026-11-06): o "apagar" dele sai da pilha
-        forgetDelete((t) => t.project === item.session);
+        recordRestore([restoreUndoStep(item, r)]);  // (o Restore passou a entrar no ⌘Z: decisão do dono, 2026-12-20)
         return;
       }
       const text = (item.whole ? "Session restored: " : plural(item.photos, "photo", "photos") + " restored to ") + label.date;
       toast(text); log(text, "ok");
       renderTrash();
-      // Restaurar pela lixeira não é um passo do ⌘Z (decisão do dono, 2026-11-06): o "apagar" dele sai da pilha
-      forgetDelete((t) => (t.sessions || []).includes(item.session));
+      recordRestore([restoreUndoStep(item, r)]);  // (o Restore passou a entrar no ⌘Z: decisão do dono, 2026-12-20)
     });
   }
   // Restore everything: primeiro as sessões inteiras, depois as fotos (as que dependiam de uma sessão
   // apagada depois delas voltam para dentro dela). Não entra no ⌘Z (decisão X do dono, 2026-11-06).
   // only (opcional): só esses itens (o Restore de um item com os de cima, ou com os de baixo)
-  function restoreEverything(only) {
+  function restoreEverything(only, redo) {
+    const steps = [];
+    if (!(only instanceof Set)) only = null;  // (o botão Restore everything chama com o evento do clique)
     // Em rodadas: o que está liberado volta (sessões e projetos primeiro); o que dependia dele fica
     // liberado na rodada seguinte (fotos apagadas antes, a lixeira de um projeto)
     const done = [];
@@ -17548,9 +17579,10 @@
     const round = (n) => Promise.resolve(window.trashList()).then((r) => {
       // Os ids dos itens de um projeto mudam quando ele volta (a lixeira dele passa a ser a do projeto aberto): o filtro
       // compara também pela sessão e pelo momento em que foi apagado
-      const key = (i) => i.session + "|" + i.deletedAt + "|" + (i.editsOnly ? "e" : i.isRig ? "r" + (i.rigPart || "") : i.whole ? "s" : i.isProject ? "p" : "f");
+      const key = trashKey;
       const onlyKeys = only ? new Set(((r && r.items) || []).filter((i) => only.has(i.id)).map(key)) : null;
       if (only && n === 0) onlyKeys.forEach((k) => wanted.add(k));
+      if (redo && n === 0) { redo.keys.forEach((k) => wanted.add(k)); only = new Set(((r && r.items) || []).filter((i) => redo.keys.has(key(i))).map((i) => i.id)); }
       // Partes repetidas do mesmo tipo do mesmo Rig profile (dois "Camera order"...): num Restore de vários itens volta
       // só a mais recente de cada tipo; as antigas ficam na lixeira (decisão do dono, 2026-12-20)
       if (n === 0) {
@@ -17567,7 +17599,8 @@
         if (k >= ordered.length) return Promise.resolve();
         const item = ordered[k];
         tried.add(item.id);
-        return (item.isRig ? rigRestoreFlow(item).then((x) => x || { ok: false, error: "not restored" }) : Promise.resolve(window.trashRestore(item.id))).then((x) => {
+        return (item.isRig ? rigRestoreFlow(item, steps, redo ? redo.modes[key(item)] || "" : "").then((x) => x || { ok: false, error: "not restored" }) : Promise.resolve(window.trashRestore(item.id))).then((x) => {
+          if (x && x.ok && !item.isRig) steps.push(restoreUndoStep(item, x));
           if (x && x.ok) done.push({ session: item.session, whole: item.whole, files: x.files || [], project: item.isProject ? x.folder : "", rig: item.isRig ? item.id : "" });
           else { failed++; log("Could not restore " + (item.isProject ? "the project " + item.session : sessionLabel(item.session).date) + ": " + ((x && x.error) || "unknown reason"), "warn"); }
           // Projeto que voltou com nada aberto: abre já, para a lixeira dele (sessões, fotos, editadas) entrar na
@@ -17581,18 +17614,19 @@
     });
     {
       const step = round;
-      step(0).then(() => {
+      return step(0).then(() => {
         renderTrash();
+        // Um passo só do ⌘Z para tudo o que voltou (decisão do dono, 2026-12-20); no refazer, o mesmo passo é reaproveitado
+        if (redo) redo.act.steps = steps; else recordRestore(steps);
         const text = "Restored from the trash: " + plural(done.length, "item", "items") + (failed ? " (" + failed + " could not be restored)" : "");
         toast(text, failed ? 8000 : undefined, failed ? { warn: true } : undefined); log(text, failed ? "warn" : "ok");
-        if (!done.length) return;
+        if (!done.length) return 0;
         const projects = done.filter((d) => d.project);
         // Sem projeto aberto: abre o projeto que voltou (o primeiro, se forem vários); os outros ficam nos recentes
         if (projects.length && !project.open) Promise.resolve(window.projectOpen(projects[0].project)).then(projectResult);
         else refreshSessions();
         if (projects.length) toast(text + " · " + (projects.length === 1 ? "the project " + projects[0].session + (project.open ? " is in Recent" : " is open again") : plural(projects.length, "project", "projects") + " back in Recent"), 6000);
-        // Restaurar pela lixeira não é um passo do ⌘Z (decisão do dono, 2026-11-06): os "apagar" do que voltou saem da pilha
-        done.forEach((d) => forgetDelete((t) => d.rig ? t.rig === d.rig : d.project ? t.project === d.session || t.project === d.project : (t.sessions || []).includes(d.session)));
+        return done.length;
       });
     }
   }

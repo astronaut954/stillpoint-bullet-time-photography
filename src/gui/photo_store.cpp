@@ -49,6 +49,10 @@ namespace
     {
         return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
     }
+    // O desfazer de um Restore (2026-12-20) devolve o item à lixeira com a hora em que ele tinha sido apagado (os 15 dias
+    // dele não recomeçam e a pasta do item volta a ter o mesmo nome): PhotoStore::SetTrashWhen liga, 0 desliga
+    long long trashWhenOverride = 0;
+    long long TrashSeconds() { return trashWhenOverride > 0 ? trashWhenOverride : NowSeconds(); }
     // .trashinfo: linhas "chave=valor"
     std::map<std::string, std::string> ReadTrashInfo(const fs::path& entry)
     {
@@ -1835,7 +1839,7 @@ bool PhotoStore::DeletePhotos(const std::string& session, const std::vector<std:
     // Para a lixeira, num item próprio, guardando de onde vieram e quando
     const fs::path trash = NewTrashEntry(dir, session, false);
     fs::create_directories(trash, ec);
-    WriteTrashInfo(trash, session, false, dir, NowSeconds());
+    WriteTrashInfo(trash, session, false, dir, TrashSeconds());
     const std::set<std::string> psEdited = PsEditedBases(dir);
     std::set<std::string> psGone;
     for (const auto& path : toDelete)
@@ -1863,7 +1867,7 @@ bool PhotoStore::DeletePhotos(const std::string& session, const std::vector<std:
         for (const auto& entry : fs::directory_iterator(dir, ec))
             MoveFile(entry.path(), trash / entry.path().filename(), ec);
         fs::remove_all(dir, ec);
-        WriteTrashInfo(trash, session, true, dir, NowSeconds());  // a sessão inteira saiu
+        WriteTrashInfo(trash, session, true, dir, TrashSeconds());  // a sessão inteira saiu
     }
     MarkTrashPs(trash, psGone);
     return true;
@@ -1887,7 +1891,7 @@ int PhotoStore::TrashEdits(const std::string& session, const std::vector<std::st
         return 0;
     const fs::path trash = NewTrashEntry(dir, session, false);
     fs::create_directories(trash / kTrashEdited, ec);
-    WriteTrashInfo(trash, session, false, dir, NowSeconds());
+    WriteTrashInfo(trash, session, false, dir, TrashSeconds());
     MarkTrashKind(trash, "edits");
     const std::set<std::string> psEdited = PsEditedBases(dir);
     std::set<std::string> psGone;
@@ -1920,7 +1924,7 @@ fs::path PhotoStore::NewTrashEntry(const fs::path& dir, const std::string& sessi
     const fs::path base = TrashRootFor(dir);
     std::error_code ec;
     fs::create_directories(base, ec);
-    const std::string stem = std::to_string(NowSeconds()) + "-" + session;
+    const std::string stem = std::to_string(TrashSeconds()) + "-" + session;
     fs::path entry = base / stem;
     for (int n = 2; fs::exists(entry, ec); ++n)
         entry = base / (stem + "-" + std::to_string(n));
@@ -1953,7 +1957,7 @@ bool PhotoStore::DeleteSession(const std::string& session) const
         if (ec) return false;
         fs::remove_all(dir, ec);
     }
-    WriteTrashInfo(trash, session, true, dir, NowSeconds());
+    WriteTrashInfo(trash, session, true, dir, TrashSeconds());
     // As editadas da sessão (Edited/<sessão>/) vão junto
     if (!projectEdited.empty())
     {
@@ -2401,6 +2405,8 @@ bool PhotoStore::DeleteTrashItem(const std::string& id) const
     return RemoveTrashEntry(entry);
 }
 
+void PhotoStore::SetTrashWhen(long long seconds) { trashWhenOverride = seconds; }
+
 std::string PhotoStore::TrashProject(const fs::path& folder, const std::string& name, int sessions,
                                      std::string& errorMessage) const
 {
@@ -2422,7 +2428,7 @@ std::string PhotoStore::TrashProject(const fs::path& folder, const std::string& 
     // Na mesma pasta de cima (mesmo disco): mover é instantâneo e não ocupa espaço no computador
     const fs::path base = folder.parent_path() / kProjectTrash;
     fs::create_directories(base, ec);
-    const std::string stem = std::to_string(NowSeconds()) + "-" + folder.filename().string();
+    const std::string stem = std::to_string(TrashSeconds()) + "-" + folder.filename().string();
     fs::path location = base / stem;
     for (int n = 2; fs::exists(location, ec); ++n)
         location = base / (stem + "-" + std::to_string(n));
@@ -2439,7 +2445,7 @@ std::string PhotoStore::TrashProject(const fs::path& folder, const std::string& 
     for (int n = 2; fs::exists(pointer, ec); ++n)
         pointer = root / kTrashFolder / ("project-" + stem + "-" + std::to_string(n));
     fs::create_directories(pointer, ec);
-    WriteTrashInfo(pointer, name, true, folder, NowSeconds());
+    WriteTrashInfo(pointer, name, true, folder, TrashSeconds());
     {
         std::ofstream out(pointer / kTrashInfo, std::ios::binary | std::ios::app);
         out << "kind=project\n" << "location=" << location.string() << "\n" << "bytes=" << bytes << "\n" << "sessions=" << sessions << "\n";

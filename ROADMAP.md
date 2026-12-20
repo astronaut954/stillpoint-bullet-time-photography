@@ -80,10 +80,10 @@ Manter esta lista em dia sempre que algo entrar, sair ou for publicado.
 - **Conferir depois: foto salva no Photoshop demorando para sair do Lightroom** (2026-12-20): em duas rodadas
   completas do teste automático esse passo levou mais de 15 s (o resultado final estava certo; a espera do teste
   foi para 40 s). O dono não conseguiu conferir no uso real; fica pendente ver se há lentidão de verdade.
-- **Lixeira, pontos em aberto** (2026-12-20): (1) várias partes do mesmo tipo do mesmo perfil na lixeira (dois
-  `Camera order`, por exemplo): no `Restore all` a segunda cai na pergunta `Restore and replace`; decidir se volta só
-  a mais recente de cada tipo; (2) desfazer logo depois de um Restore de um item de dentro (foto de uma sessão de um
-  projeto apagado) tenta desfazer um "apagar" antigo e responde "Nothing to restore for this session".
+- **Lixeira, decisões de 2026-12-20** (feitas): `Restore all` traz só a parte mais recente de cada tipo; versões do
+  mesmo item mostram `LATEST` / `OLDER VERSION`; todo Restore entra no desfazer (o item volta para a lixeira pelos
+  mesmos caminhos de apagar, com a hora em que tinha sido apagado; refazer restaura de novo). Isso substitui a decisão
+  de 2026-11-06 ("restaurar pela lixeira não é um passo do desfazer").
 - **Alinhamento e ordem das fotos dentro do `EDIT` do Export** (ideia do dono, 2026-12-20; para quando o alinhamento
   de fotos for repensado): o Align photos sai de `1 SESSIONS` e vira uma subetapa de `EDIT`; antes dele entra o
   reordenamento das fotos. As duas funções também poderiam ser abertas fora do Export.
