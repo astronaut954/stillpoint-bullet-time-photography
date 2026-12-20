@@ -130,6 +130,32 @@ namespace RigProfile
             name = entry.substr(dash + 1);
             return true;
         }
+        struct PartInfo { std::string part, profile, at; };
+        PartInfo ReadPartInfo(const fs::path& folder)
+        {
+            PartInfo info;
+            std::ifstream in(folder / "part.json", std::ios::binary);
+            std::stringstream text;
+            text << in.rdbuf();
+            bool ok = false;
+            const JsonLite::Value root = JsonLite::Parse(text.str(), &ok);
+            if (!ok || !root.isObject()) return info;
+            info.part = root.get("part").asString();
+            info.profile = root.get("profile").asString();
+            info.at = root.get("at").asString();
+            if (info.part != "order" && info.part != "settings" && info.part != "alignment") info.part.clear();
+            return info;
+        }
+        bool WritePartInfo(const fs::path& folder, const PartInfo& info)
+        {
+            JsonLite::Value root = JsonLite::Value::NewObject();
+            root.set("part", info.part);
+            root.set("profile", info.profile);
+            root.set("at", info.at);
+            std::ofstream out(folder / "part.json", std::ios::binary | std::ios::trunc);
+            out << JsonLite::Stringify(root);
+            return static_cast<bool>(out);
+        }
         bool TrashEntryOk(const std::string& entry)
         {
             return !entry.empty() && entry.find('/') == std::string::npos && entry.find('\\') == std::string::npos && entry != "." && entry != "..";
@@ -156,7 +182,15 @@ namespace RigProfile
         {
             Trashed t;
             t.entry = it->path().filename().string();
-            if (!it->is_directory(ec) || !TrashSplit(t.entry, t.deletedAt, t.name) || !fs::exists(it->path() / "profile.json", ec)) continue;
+            if (!it->is_directory(ec) || !TrashSplit(t.entry, t.deletedAt, t.name)) continue;
+            if (fs::exists(it->path() / "part.json", ec))
+            {
+                const PartInfo info = ReadPartInfo(it->path());
+                if (info.part.empty()) continue;
+                t.part = info.part;
+                t.name = info.profile;
+            }
+            else if (!fs::exists(it->path() / "profile.json", ec)) continue;
             t.cameras = static_cast<int>(Rig::Load(it->path() / "rig.json").cameras.size());
             std::error_code e2;
             for (fs::recursive_directory_iterator f(it->path(), e2), fend; !e2 && f != fend; f.increment(e2))
@@ -165,6 +199,78 @@ namespace RigProfile
         }
         std::sort(out.begin(), out.end(), [](const Trashed& a, const Trashed& b) { return a.deletedAt != b.deletedAt ? a.deletedAt > b.deletedAt : a.entry > b.entry; });
         return out;
+    }
+
+    bool Retrash(const fs::path& root, const std::string& name, const std::string& entry)
+    {
+        long long at = 0;
+        std::string base;
+        std::error_code ec;
+        if (!TrashEntryOk(entry) || !TrashSplit(entry, at, base) || !Exists(root, name) || fs::exists(TrashDir(root) / fs::path(entry), ec)) return false;
+        fs::create_directories(TrashDir(root), ec);
+        fs::rename(root / fs::path(name), TrashDir(root) / fs::path(entry), ec);
+        return !ec;
+    }
+
+    std::string TrashPart(const fs::path& root, const std::string& profile, const std::string& part, const std::string& at)
+    {
+        if (!Exists(root, profile)) return "";
+        const Profile p = Load(root, profile);
+        if (!PartExists(part, p.state)) return "";
+        std::error_code ec;
+        fs::create_directories(TrashDir(root), ec);
+        const std::string stamp = std::to_string(TrashNow());
+        std::string entry = stamp + "-" + profile;
+        for (int n = 2; fs::exists(TrashDir(root) / fs::path(entry), ec); ++n) entry = stamp + "~" + std::to_string(n) + "-" + profile;
+        const fs::path folder = TrashDir(root) / fs::path(entry);
+        fs::create_directories(folder, ec);
+        Rig::State only;
+        CopyPart(part, p.state, only);
+        PartInfo info;
+        info.part = part; info.profile = profile; info.at = at;
+        if (ec || !Rig::Save(folder / "rig.json", only) || !WritePartInfo(folder, info)) { fs::remove_all(folder, ec); return ""; }
+        return entry;
+    }
+
+    bool RestoreTrashedPart(const fs::path& root, const std::string& entry, std::string* swapped, std::string* error)
+    {
+        std::error_code ec;
+        const fs::path folder = TrashDir(root) / fs::path(entry);
+        const auto fail = [&](const char* why) { if (error) *error = why; return false; };
+        if (!TrashEntryOk(entry) || !fs::exists(folder / "part.json", ec)) return fail("This item is not in the trash anymore.");
+        const PartInfo info = ReadPartInfo(folder);
+        if (info.part.empty()) return fail("This item cannot be read.");
+        if (!Exists(root, info.profile)) return fail("The rig profile of this part does not exist anymore.");
+        Profile p = Load(root, info.profile);
+        const bool has = info.part == "order" ? p.hasOrder : info.part == "settings" ? p.hasSettings : p.hasAlignment;
+        if (has)
+        {
+            const std::string now = TrashPart(root, info.profile, info.part, info.part == "order" ? p.orderAt : info.part == "settings" ? p.settingsAt : p.alignmentAt);
+            if (now.empty()) return fail("The part the profile has now could not be moved to the trash.");
+            if (swapped) *swapped = now;
+        }
+        const Rig::State saved = Rig::Load(folder / "rig.json");
+        ClearPart(info.part, p.state);
+        CopyPart(info.part, saved, p.state);
+        if (info.part == "order") { p.hasOrder = true; p.orderAt = info.at; }
+        else if (info.part == "settings") { p.hasSettings = true; p.settingsAt = info.at; }
+        else { p.hasAlignment = true; p.alignmentAt = info.at; }
+        if (!Save(root, p)) return fail("The profile could not be saved.");
+        fs::remove_all(folder, ec);
+        return true;
+    }
+
+    void RenameTrashedParts(const fs::path& root, const std::string& from, const std::string& to)
+    {
+        std::error_code ec;
+        for (fs::directory_iterator it(TrashDir(root), ec), end; !ec && it != end; it.increment(ec))
+        {
+            if (!fs::exists(it->path() / "part.json", ec)) continue;
+            PartInfo info = ReadPartInfo(it->path());
+            if (info.part.empty() || info.profile != from) continue;
+            info.profile = to;
+            WritePartInfo(it->path(), info);
+        }
     }
 
     bool RestoreTrashed(const fs::path& root, const std::string& entry, std::string* name)

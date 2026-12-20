@@ -4612,7 +4612,13 @@ namespace
                         }
                     }
                 }
-                else { RigProfile::ClearPart(a, p.state); setPart(p, a, false); }
+                else
+                {
+                    // (a parte retirada vai para a lixeira dos perfis; pedido do dono, 2026-12-20)
+                    trashed = RigProfile::TrashPart(root, current, a, a == "order" ? p.orderAt : a == "settings" ? p.settingsAt : p.alignmentAt);
+                    trashTouched = true;
+                    RigProfile::ClearPart(a, p.state); setPart(p, a, false);
+                }
                 if (error.empty() && !RigProfile::Save(root, p)) error = "The profile could not be saved.";
             }
             else if (op == "rename")
@@ -4623,7 +4629,11 @@ namespace
                 else if (!RigProfile::ValidName(a)) error = "That name cannot be used.";
                 else if (RigProfile::Exists(root, a)) error = "There is already a profile with that name.";
                 else if (!RigProfile::Rename(root, from, a)) error = "The profile could not be renamed.";
-                else if (from == current) { if (hasProject) RigProfile::SetInUse(rigFolder, a); current = a; }
+                else
+                {
+                    RigProfile::RenameTrashedParts(root, from, a);  // (as partes dele que estão na lixeira acompanham o nome)
+                    if (from == current) { if (hasProject) RigProfile::SetInUse(rigFolder, a); current = a; }
+                }
             }
             else if (op == "delete")
             {
@@ -4638,6 +4648,20 @@ namespace
             {
                 std::string back;
                 if (!RigProfile::RestoreTrashed(root, a, &back)) error = "The profile is not in the trash anymore.";
+                trashTouched = true;
+            }
+            // "untrashpart", id da lixeira: o ⌘Z de retirar uma parte (a parte volta da lixeira para o perfil)
+            else if (op == "untrashpart")
+            {
+                std::string swapped;
+                RigProfile::RestoreTrashedPart(root, a, &swapped, &error);
+                trashTouched = true;
+            }
+            // "retrash", nome, id da lixeira: o ⌘Z de um Restore (o perfil volta para a lixeira como estava lá)
+            else if (op == "retrash")
+            {
+                if (!RigProfile::Retrash(root, a, b)) error = "The profile could not go back to the trash.";
+                else if (a == current) { RigProfile::SetInUse(rigFolder, ""); current.clear(); }
                 trashTouched = true;
             }
             else if (op == "none" && hasProject) { RigProfile::SetInUse(rigFolder, ""); current.clear(); }
@@ -7596,7 +7620,7 @@ namespace
                     list += std::string(list.size() > 1 ? "," : "") + Json("item").Add("id", "rig/" + t.entry).Add("session", t.name)
                         .Add("whole", true).Add("photos", 0).Raw("bytes", std::to_string(t.bytes))
                         .Raw("deletedAt", std::to_string(t.deletedAt)).Add("order", "")
-                        .Add("inProject", false).Add("isProject", false).Add("isRig", true).Add("cameras", t.cameras).Add("reachable", true)
+                        .Add("inProject", false).Add("isProject", false).Add("isRig", true).Add("rigPart", t.part).Add("cameras", t.cameras).Add("reachable", true)
                         .Add("sessions", 0).Add("parent", "").Add("restored", false)
                         .Add("edits", 0).Add("editsOnly", false).Raw("psBases", "[]").Raw("bases", "[]").Raw("editBases", "[]").Str();
             }
@@ -7638,11 +7662,34 @@ namespace
             // Um Rig profile que volta da lixeira (com outro nome, se o dele já está em uso por outro perfil)
             if (!args.empty() && args[0].rfind("rig/", 0) == 0)
             {
-                std::string name;
-                const bool back = RigProfile::RestoreTrashed(RigProfile::Root(Platform::AppDataFolder()), args[0].substr(4), &name);
+                // trashRestore("rig/<pasta>", modo): modo "" = se já há um perfil com o nome, não volta e avisa (conflict);
+                // "both" = volta como "<nome> 2"; "replace" = o perfil de agora vai para a lixeira e este entra no lugar
+                const std::filesystem::path profRoot = RigProfile::Root(Platform::AppDataFolder());
+                const std::string entry = args[0].substr(4), mode = args.size() > 1 ? args[1] : std::string();
+                std::string name, replaced, swapped, part, wanted;
+                for (const auto& t : RigProfile::ListTrashed(profRoot))
+                    if (t.entry == entry) { part = t.part; wanted = t.name; }
+                bool back = false, conflict = false;
+                {
+                    std::lock_guard<std::mutex> lock(rigMutex);
+                    if (wanted.empty()) error = "This item is not in the trash anymore.";
+                    else if (!part.empty()) back = RigProfile::RestoreTrashedPart(profRoot, entry, &swapped, &error);
+                    else if (RigProfile::Exists(profRoot, wanted) && mode.empty()) conflict = true;
+                    else
+                    {
+                        if (RigProfile::Exists(profRoot, wanted) && mode == "replace")
+                        {
+                            replaced = RigProfile::Trash(profRoot, wanted);
+                            if (replaced.empty()) error = "The profile that is there now could not be moved to the trash.";
+                        }
+                        if (error.empty()) back = RigProfile::RestoreTrashed(profRoot, entry, &name);
+                        if (!back && error.empty()) error = "Could not restore this profile.";
+                    }
+                }
                 emitTrash();
                 if (back) listener.Emit(Json("rigProfilesChanged"));
-                return Json("restore").Add("ok", back).Add("error", back ? "" : "Could not restore this profile.").Add("name", name).Add("files", files).Str();
+                return Json("restore").Add("ok", back).Add("error", error).Add("conflict", conflict).Add("name", part.empty() ? name : wanted)
+                    .Add("replaced", replaced).Add("swapped", swapped).Add("files", files).Str();
             }
             // Um projeto que volta da lixeira volta também para os recentes
             std::string projectFolder;

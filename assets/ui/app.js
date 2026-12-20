@@ -12113,9 +12113,18 @@
     const name = d.current;
     rigProfBlob("export", name).then((before) => rigProfCall(op, key).then((r) => {
       if (!r || r.error) return;
-      rigProfBlob("export", name).then((after) => recordAction({
-        label: (op === "remove" ? "Remove " : "Save ") + RIG_PARTS[key] + ' · rig profile "' + name + '"',
-        undo: () => rigProfCall("import", name, before), redo: () => rigProfCall("import", name, after) }));
+      rigProfBlob("export", name).then((after) => {
+        const act = { label: (op === "remove" ? "Remove " : "Save ") + RIG_PARTS[key] + ' · rig profile "' + name + '"',
+          undo: () => rigProfCall("import", name, before), redo: () => rigProfCall("import", name, after) };
+        // Remove: a parte foi para a Trash; o ⌘Z a traz de lá (se já saiu de lá, o perfil volta pela cópia guardada)
+        if (op === "remove" && r.trashed) {
+          act.trash = { rig: "rig/" + r.trashed };
+          act.undo = () => rigProfCall("untrashpart", act.trash.rig.slice(4)).then((u) => (u && !u.error ? u : rigProfCall("import", name, before)));
+          act.redo = () => (rigProf.data && rigProf.data.current === name
+            ? rigProfCall("remove", key).then((d) => { if (d && d.trashed) act.trash.rig = "rig/" + d.trashed; }) : rigProfCall("import", name, after));
+        }
+        recordAction(act);
+      });
     }));
   }
   // =================== Update profile (N3 e S3a, 2026-12-04; P1, F1, C3 e o ⌘Z pelas etapas, 2026-12-05) ===================
@@ -17186,7 +17195,7 @@
             const rigSvg = item.isRig && $("rigProfileBtn") && $("rigProfileBtn").querySelector("svg");
             if (rigSvg) { const c = rigSvg.cloneNode(true); c.setAttribute("width", 15); c.setAttribute("height", 15); kindIcon.appendChild(c); }
             else kindIcon.innerHTML = icon(item.isProject ? "folder" : item.whole ? "session" : "photo", level ? 13 : 15);
-            kindIcon.title = item.isRig ? "A rig profile" : item.isProject ? "A whole project" : item.whole ? "A whole session" : "Photos from a session";
+            kindIcon.title = item.isRig ? (item.rigPart ? "A part of a rig profile" : "A rig profile") : item.isProject ? "A whole project" : item.whole ? "A whole session" : "Photos from a session";
           }
           li.appendChild(kindIcon);
           const offDisk = item.isProject && !item.reachable && !item.restored;
@@ -17199,7 +17208,8 @@
           const insidePhoto = parentNode && !parentNode.item.whole && !parentNode.item.isProject && !parentNode.item.editsOnly;
           // O nome: o projeto; a data da sessão; "Photo 01" (ou "3 photos") dentro da sessão dela; senão com a data
           let name;
-          if (item.isProject || item.isRig) name = item.session;
+          if (item.isRig && item.rigPart) name = RIG_PARTS[item.rigPart] + (parentNode && parentNode.item.isRig ? "" : " · " + item.session);
+          else if (item.isProject || item.isRig) name = item.session;
           else if (item.whole) name = label.date + (label.detail ? " · " + label.detail : "");
           else {
             const what = item.editsOnly ? (bases.length === 1 && num(bases[0]) ? "Edit of photo " + num(bases[0]) : plural(item.edits, "edit", "edits"))
@@ -17211,14 +17221,15 @@
           main.appendChild(title);
           const left = Math.max(0, Math.ceil((item.deletedAt + r.days * 86400 - now) / 86400));
           const parts = [];
-          if (item.isRig) parts.push("Rig profile · " + plural(item.cameras || 0, "camera", "cameras"));
+          if (item.isRig && item.rigPart) parts.push("Part of a rig profile");
+          else if (item.isRig) parts.push("Rig profile · " + plural(item.cameras || 0, "camera", "cameras"));
           else if (item.isProject) parts.push("Project" + (item.sessions ? " · " + plural(item.sessions, "session", "sessions") : ""));
           else if (item.whole) parts.push("Session");
           else if (item.editsOnly && !(insideSession || insidePhoto)) parts.push(appWords);
           if (+item.bytes) parts.push(fmtBytes(+item.bytes));
           if (item.restored) parts.push("waiting for the " + (item.isProject ? "items from its trash" : "items below"));
           else if (offDisk) parts.push("the disk with this project is not connected");
-          else if (blockedBy) parts.push("deleted before the " + (blockedBy.isProject ? "project" : blockedBy.whole ? "session" : "photo"));
+          else if (blockedBy) parts.push(blockedBy.isRig ? "removed before the profile" : "deleted before the " + (blockedBy.isProject ? "project" : blockedBy.whole ? "session" : "photo"));
           else parts.push(agoText(now - item.deletedAt));
           const meta = el("small", "", parts.join(" · "));
           if (!item.restored && !blockedBy) {
@@ -17261,26 +17272,26 @@
           }
           if (!item.restored) {
             const below = descendants(item.id).filter((n) => !n.item.restored);
-            const up = ancestors(node).filter((a) => !a.item.restored).map((a) => a.item.isProject ? "the project" : a.item.whole ? "the session" : "the photo");
+            const up = ancestors(node).filter((a) => !a.item.restored).map((a) => a.item.isRig ? "the profile" : a.item.isProject ? "the project" : a.item.whole ? "the session" : "the photo");
             const restore = button("Restore", () => {
               // De baixo: traz junto os de cima. De cima com coisas embaixo: pergunta se traz tudo
               if (blockedBy) { restoreEverything(new Set([...ancestors(node).map((a) => a.item.id), item.id])); return; }
               if (!below.length) { restoreTrashItem(item, label); return; }
-              const counts = [["session", "sessions", (o) => o.whole && !o.isProject], ["photo item", "photo items", (o) => !o.whole && !o.isProject && !o.editsOnly], ["edit", "edits", (o) => o.editsOnly]]
+              const counts = [["part", "parts", (o) => !!o.isRig], ["session", "sessions", (o) => o.whole && !o.isProject && !o.isRig], ["photo item", "photo items", (o) => !o.whole && !o.isProject && !o.editsOnly], ["edit", "edits", (o) => o.editsOnly]]
                 .map(([one, many, f]) => { const k = below.filter((n) => f(n.item)).length; return k ? plural(k, one, many) : ""; }).filter(Boolean);
-              const what = item.isProject ? "the project" : item.whole ? "the session" : item.photos === 1 ? "the photo" : "the photos";
-              dialog("Restore " + what + "?", "The trash also has " + counts.join(", ") + " deleted before " + what + ". Restore them too?", [
+              const what = item.isRig ? "the profile" : item.isProject ? "the project" : item.whole ? "the session" : item.photos === 1 ? "the photo" : "the photos";
+              dialog("Restore " + what + "?", "The trash also has " + counts.join(", ") + (item.isRig ? " removed from it before it was deleted" : " deleted before " + what) + ". Restore them too?", [
                 { label: "Cancel" },
                 { label: "Only " + what, onClick: () => restoreTrashItem(item, label) },
                 { label: "Restore all", primary: true, onClick: () => restoreEverything(new Set([item.id, ...below.map((n) => n.item.id)])) },
               ]);
-            }, { kind: "btn-secondary btn-small", title: blockedBy ? "Also brings back " + up.reverse().join(" and ") : item.isRig ? "Put the profile back in the list of rig profiles" : item.isProject ? "Put the project folder back" : item.whole ? "Put the session back in the list" : "Put the photos back in their session" });
+            }, { kind: "btn-secondary btn-small", title: blockedBy ? "Also brings back " + up.reverse().join(" and ") : item.isRig ? (item.rigPart ? "Put this part back in its rig profile" : "Put the profile back in the list of rig profiles") : item.isProject ? "Put the project folder back" : item.whole ? "Put the session back in the list" : "Put the photos back in their session" });
             if (offDisk) { restore.disabled = true; restore.title = "Connect the disk with this project first"; }
             li.appendChild(restore);
             // ···: apagar de vez (leva junto o que dependia dele) e, para a editada apagada antes da foto, voltar ou apagar só ela
             const linked = tree.filter((n) => n.under === item.id).map((n) => n.item).filter((o) => !o.restored);
-            const deleteRow = () => dialog("Delete permanently?", (item.isRig ? 'The rig profile "' + item.session + '"' : item.isProject ? "The project " + item.session + " and everything in its folder" : (item.editsOnly ? (item.edits === 1 ? "This edit of " : "These edits of ") : item.whole ? "The session " : item.photos === 1 ? "This photo of " : "These photos of ") + label.date) + " will be deleted for good" +
-              (linked.length ? (item.isProject ? ", together with " + plural(linked.length, "item", "items") + " that " + (linked.length === 1 ? "was" : "were") + " in its trash"
+            const deleteRow = () => dialog("Delete permanently?", (item.isRig ? (item.rigPart ? "The " + RIG_PARTS[item.rigPart].toLowerCase() + ' removed from the rig profile "' + item.session + '"' : 'The rig profile "' + item.session + '"') : item.isProject ? "The project " + item.session + " and everything in its folder" : (item.editsOnly ? (item.edits === 1 ? "This edit of " : "These edits of ") : item.whole ? "The session " : item.photos === 1 ? "This photo of " : "These photos of ") + label.date) + " will be deleted for good" +
+              (linked.length ? item.isRig ? ", together with " + plural(linked.length, "part", "parts") + " removed from it before" : (item.isProject ? ", together with " + plural(linked.length, "item", "items") + " that " + (linked.length === 1 ? "was" : "were") + " in its trash"
                 : ", together with " + plural(linked.reduce((t, o) => t + (o.photos || o.edits || 0), 0), "photo", "photos") + " of it deleted before") : "") + ". This cannot be undone.", [
               { label: "Cancel" },
               { label: "Delete permanently", danger: true, onClick: () => Promise.all([item, ...(item.isProject ? [] : linked)].map((o) => window.trashDelete(o.id))).then(() => { log("Deleted permanently from the trash: " + (item.isProject ? item.session : label.date), "tech"); renderTrash(); }) },
@@ -17335,22 +17346,26 @@
     // embaixo da sessão (decisão do dono, 2026-11-06)
     const editParent = (e) => e.editsOnly ? items.find((p) => !p.whole && !p.editsOnly && !p.isProject && !p.restored && p.session === e.session
       && !!p.inProject === !!e.inProject && trashLater(p, e) && (p.bases || []).some((b) => (e.bases || []).includes(b))) : null;
-    const photosOf = (session, pool) => pool.filter((x) => !x.whole && !used.has(x.id) && x.session === session.session && trashLater(session, x) && !editParent(x));
+    const photosOf = (session, pool) => pool.filter((x) => !x.whole && !session.isRig && !used.has(x.id) && x.session === session.session && trashLater(session, x) && !editParent(x));
     const add = (item, level, parentItem, group) => {
       used.add(item.id);
       out.push({ item, level, under: parentItem ? parentItem.id : "", blockedBy: parentItem && !parentItem.restored ? parentItem : null, group });
       if (!item.whole && !item.editsOnly && !item.isProject)
         items.filter((e) => !used.has(e.id) && editParent(e) === item).forEach((e) => add(e, level + 1, item, group));
     };
+    // Parte retirada de um Rig profile antes de o perfil ser apagado: fica embaixo do perfil (pedido do dono, 2026-12-20)
+    const rigPartsOf = (prof, pool) => pool.filter((x) => x.isRig && x.rigPart && !used.has(x.id) && x.session === prof.session && trashLater(prof, x));
     const addSession = (sess, level, parentItem, pool, group) => {
       add(sess, level, parentItem, group);
+      if (sess.isRig) { if (!sess.rigPart) rigPartsOf(sess, pool).forEach((pt) => add(pt, level + 1, sess, group)); return; }
       if (sess.whole) photosOf(sess, pool).forEach((ph) => add(ph, level + 1, sess, group));
     };
     const tops = items.filter((i) => !i.parent);
     [false, true].forEach((inProject) => {
       const pool = tops.filter((i) => !!i.inProject === inProject);
       // fotos que dependem de uma sessão do mesmo grupo entram depois dela
-      const dependent = (o) => (!o.whole && !o.isProject && pool.some((w) => w.whole && !w.isProject && w.session === o.session && trashLater(w, o))) || !!editParent(o);
+      const dependent = (o) => (!o.whole && !o.isProject && pool.some((w) => w.whole && !w.isProject && !w.isRig && w.session === o.session && trashLater(w, o))) || !!editParent(o)
+        || (!!o.isRig && !!o.rigPart && pool.some((w) => w.isRig && !w.rigPart && w.session === o.session && trashLater(w, o)));
       pool.forEach((o) => {
         if (used.has(o.id) || dependent(o)) return;
         if (o.isProject) {
@@ -17369,16 +17384,45 @@
     if (x && y && x.length === y.length) return x > y;
     return a.deletedAt > b.deletedAt;
   }
+  // Restore de um Rig profile (ou de uma parte dele). Se já há um perfil com o nome, pergunta: Replace (o de agora vai
+  // para a Trash e este entra no lugar) ou Keep both (este volta como "<nome> 2"); avisa no toast e no Activity. Nesses
+  // dois casos o ⌘Z desfaz: o perfil volta para a Trash com o nome e a data que tinha lá, e o substituído volta
+  // (decisões do dono, 2026-12-20). Devolve a resposta do programa (null se a pessoa desistiu ou falhou).
+  function rigRestoreFlow(item) {
+    const done = (r, mode) => {
+      if (!r || !r.ok) { toast((r && r.error) || "Could not restore this item.", 8000, { warn: true }); return null; }
+      let t;
+      if (item.rigPart) t = RIG_PARTS[item.rigPart] + ' restored to the rig profile "' + item.session + '"' + (r.swapped ? " · the one the profile had went to the Trash" : "");
+      else if (mode === "both") t = 'Rig profile restored as "' + r.name + '" (there is already a "' + item.session + '")';
+      else if (mode === "replace") t = 'Rig profile restored: ' + r.name + ' · the "' + item.session + '" that was in the list went to the Trash';
+      else t = "Rig profile restored: " + (r.name || item.session);
+      toast(t, 6000); log(t, "ok");
+      forgetDelete((x) => x.rig === item.id);
+      if (mode) {
+        const wasInUse = !!(rigProf.data && rigProf.data.current === item.session);
+        const act = { label: 'Restore rig profile "' + item.session + '"', res: r };
+        act.undo = () => rigProfCall("retrash", act.res.name, item.id.slice(4))
+          .then(() => (act.res.replaced ? rigProfCall("untrash", act.res.replaced) : null))
+          .then(() => (act.res.replaced && wasInUse ? rigProfCall("use", item.session) : rigProfCall("list"))).then(() => { if (!$("trashOverlay").classList.contains("hidden")) renderTrash(); });
+        act.redo = () => Promise.resolve(window.trashRestore(item.id, mode)).then((x) => { if (x && x.ok) act.res = x; if (!$("trashOverlay").classList.contains("hidden")) renderTrash(); });
+        recordAction(act);
+      }
+      return r;
+    };
+    return Promise.resolve(window.trashRestore(item.id, "")).then((r) => {
+      if (!r || !r.conflict) return done(r, "");
+      return new Promise((resolve) => {
+        const go = (mode) => Promise.resolve(window.trashRestore(item.id, mode)).then((x) => resolve(done(x, mode)));
+        dialog('There is already a rig profile "' + item.session + '"',
+          'Replace: the "' + item.session + '" that is in the list goes to the Trash and the restored one takes its place. Keep both: the restored one comes back with a number after its name.',
+          [{ label: "Cancel", onClick: () => resolve(null) }, { label: "Replace", onClick: () => go("replace") }, { label: "Keep both", primary: true, onClick: () => go("both") }]);
+      });
+    });
+  }
   function restoreTrashItem(item, label) {
+    if (item.isRig) { rigRestoreFlow(item).then(() => renderTrash()); return; }
     Promise.resolve(window.trashRestore(item.id)).then((r) => {
       if (!r || !r.ok) { toast((r && r.error) || "Could not restore this item.", 8000, { warn: true }); return; }
-      if (item.isRig) {
-        // (volta para a lista de perfis; se já há outro com o nome dele, volta com um número no fim)
-        const t = "Rig profile restored: " + (r.name || item.session) + (r.name && r.name !== item.session ? ' (there is already a "' + item.session + '")' : "");
-        toast(t, 6000); log(t, "ok"); renderTrash();
-        forgetDelete((x) => x.rig === item.id);
-        return;
-      }
       if (item.isProject) {
         // Sem projeto aberto, o restaurado já abre (senão parecia que tinha sumido); com outro aberto, fica nos recentes
         const opens = !project.open && r.folder;
@@ -17409,7 +17453,7 @@
     const round = (n) => Promise.resolve(window.trashList()).then((r) => {
       // Os ids dos itens de um projeto mudam quando ele volta (a lixeira dele passa a ser a do projeto aberto): o filtro
       // compara também pela sessão e pelo momento em que foi apagado
-      const key = (i) => i.session + "|" + i.deletedAt + "|" + (i.editsOnly ? "e" : i.whole ? "s" : i.isProject ? "p" : "f");
+      const key = (i) => i.session + "|" + i.deletedAt + "|" + (i.editsOnly ? "e" : i.isRig ? "r" + (i.rigPart || "") : i.whole ? "s" : i.isProject ? "p" : "f");
       const onlyKeys = only ? new Set(((r && r.items) || []).filter((i) => only.has(i.id)).map(key)) : null;
       if (only && n === 0) onlyKeys.forEach((k) => wanted.add(k));
       const ready = trashTree((r && r.items) || []).filter((x) => !x.item.restored && !x.blockedBy && !tried.has(x.item.id) && !(x.item.isProject && !x.item.reachable)
@@ -17420,7 +17464,7 @@
         if (k >= ordered.length) return Promise.resolve();
         const item = ordered[k];
         tried.add(item.id);
-        return Promise.resolve(window.trashRestore(item.id)).then((x) => {
+        return (item.isRig ? rigRestoreFlow(item).then((x) => x || { ok: false, error: "not restored" }) : Promise.resolve(window.trashRestore(item.id))).then((x) => {
           if (x && x.ok) done.push({ session: item.session, whole: item.whole, files: x.files || [], project: item.isProject ? x.folder : "", rig: item.isRig ? item.id : "" });
           else { failed++; log("Could not restore " + (item.isProject ? "the project " + item.session : sessionLabel(item.session).date) + ": " + ((x && x.error) || "unknown reason"), "warn"); }
           // Projeto que voltou com nada aberto: abre já, para a lixeira dele (sessões, fotos, editadas) entrar na

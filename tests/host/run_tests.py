@@ -5017,8 +5017,46 @@ def scenario_rig_profile(t, name, photos):
     check(t, "rig profile trash: Restore puts the profile back in the list and takes it out of the Trash", back, (names(), tl()))
     t.page.keyboard.press("Escape"); time.sleep(0.4)
     api("new", "Twin"); api("delete", "Twin"); api("new", "Twin")
-    r = t.js("(id) => window.trashRestore(id)", tl()[0]["id"])
-    check(t, "rig profile trash: restoring a profile whose name is taken brings it back as '<name> 2'", r.get("ok") and r.get("name") == "Twin 2" and "Twin 2" in names(), (r, names()))
+    # Nome já em uso: o programa pergunta (Replace · Keep both); o desfazer devolve tudo como estava (decisão do dono, 2026-12-20)
+    row_btn = lambda txt, label: t.js("(a) => { const li = [...document.querySelectorAll('#trashList li.trash-row')].find(l => l.dataset.id.startsWith('rig/') && l.querySelector('.trash-main b').textContent === a[0]); const b = li && [...li.querySelectorAll('button')].find(x => x.textContent === a[1]); if (!b) return false; b.click(); return true; }", [txt, label])
+    twin_id = tl()[0]["id"]
+    t.js("() => document.querySelector('.trash-bar').click()"); time.sleep(0.8)
+    row_btn("Twin", "Restore"); time.sleep(0.6)
+    ask = (t.dialog_title(), dlg_buttons())
+    check(t, "rig profile trash: restoring a profile whose name is taken asks (Cancel · Replace · Keep both)", ask == ('There is already a rig profile "Twin"', ["Cancel", "Replace", "Keep both"]), ask)
+    dlg_click("Keep both"); time.sleep(0.8)
+    toast = t.js("() => (document.querySelector('.toast') || {}).textContent || ''")
+    check(t, "rig profile trash: Keep both brings it back as '<name> 2' and says so", "Twin 2" in names() and "Twin" in names() and not tl() and 'Twin 2' in toast, (names(), tl(), toast))
+    t.page.keyboard.press("Escape"); time.sleep(0.4)
+    t.page.keyboard.press("Control+z"); time.sleep(1.0)
+    after = tl()
+    check(t, "rig profile trash: undoing that Restore puts the profile back in the Trash with the name it had there (no '2'), and the list as before",
+          "Twin 2" not in names() and "Twin" in names() and len(after) == 1 and after[0]["id"] == twin_id and after[0]["session"] == "Twin", (names(), after))
+    r = t.js("(id) => window.trashRestore(id, 'replace')", twin_id)
+    after = tl()
+    check(t, "rig profile trash: Replace sends the profile that was in the list to the Trash and the restored one takes the name",
+          r.get("ok") and r.get("name") == "Twin" and names().count("Twin") == 1 and "Twin 2" not in names() and len(after) == 1 and after[0]["id"] == "rig/" + r.get("replaced", ""), (r, names(), after))
+    # Uma parte retirada do perfil (Remove) vai para a Trash; apagado o perfil depois, ela fica embaixo dele
+    t.js("() => window.trashEmpty()")
+    api("use", "Twin"); refresh(); time.sleep(0.3)
+    had = [p["key"] for p in api("list")["parts"] if p["status"] != "none"]
+    rm = api("remove", "order")
+    parts = tl()
+    check(t, "rig profile trash: a part removed from the profile (Camera order) goes to the Trash as its own item",
+          "order" in had and len(parts) == 1 and parts[0].get("rigPart") == "order" and parts[0]["session"] == "Twin" and rm.get("trashed"), (had, parts))
+    time.sleep(1.1)
+    api("delete", "Twin"); refresh()
+    t.js("() => document.querySelector('.trash-bar').click()"); time.sleep(0.8)
+    rows = t.js("() => [...document.querySelectorAll('#trashList li.trash-row')].filter(l => l.dataset.id.startsWith('rig/')).map(l => [l.querySelector('.trash-main b').textContent, l.className.match(/lvl\\d/)[0], l.classList.contains('blocked')])")
+    check(t, "rig profile trash: with the profile deleted afterwards, the part sits under it (one level in, waiting for the profile)",
+          rows == [["Twin", "lvl0", False], ["Camera order", "lvl1", True]], rows)
+    row_btn("Camera order", "Restore")
+    back = t.wait(lambda: "Twin" in names() and not tl(), 6)
+    api("use", "Twin")
+    st = [p["key"] for p in api("list")["parts"] if p["status"] != "none"]
+    check(t, "rig profile trash: Restore on the part brings the profile back too, with the part in it", back and "order" in st, (names(), tl(), st))
+    t.page.keyboard.press("Escape"); time.sleep(0.4)
+    api("none")
     for n in ("Path rig", "Other path rig", "Twin", "Twin 2"):
         api("delete", n)
     t.js("() => window.trashEmpty()")

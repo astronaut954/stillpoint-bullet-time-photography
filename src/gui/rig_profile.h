@@ -39,7 +39,8 @@ namespace RigProfile
     // sessões, fotos e edições). entry = o nome dessa pasta.
     struct Trashed
     {
-        std::string entry, name;
+        std::string entry, name;  // name: o perfil (num item de parte, o perfil de onde ela saiu)
+        std::string part;         // "" = o perfil inteiro; "order", "settings" ou "alignment" = só essa parte (Remove)
         long long deletedAt = 0;
         int cameras = 0;
         unsigned long long bytes = 0;
@@ -51,6 +52,14 @@ namespace RigProfile
     bool DeleteTrashed(const std::filesystem::path& root, const std::string& entry);
     void EmptyTrashed(const std::filesystem::path& root);
     void PurgeTrashed(const std::filesystem::path& root, int days);
+    // O desfazer de um Restore: o perfil volta para a lixeira na mesma pasta (mesmo nome e mesma data de antes)
+    bool Retrash(const std::filesystem::path& root, const std::string& name, const std::string& entry);
+    // Uma parte retirada do perfil (Remove) vai para a lixeira; at = quando ela tinha sido guardada no perfil
+    std::string TrashPart(const std::filesystem::path& root, const std::string& profile, const std::string& part, const std::string& at);
+    // A parte volta para o perfil dela (que precisa existir). Se o perfil já tem essa parte de novo, a de agora vai
+    // para a lixeira (swapped = a pasta dela) e a restaurada entra no lugar
+    bool RestoreTrashedPart(const std::filesystem::path& root, const std::string& entry, std::string* swapped, std::string* error);
+    void RenameTrashedParts(const std::filesystem::path& root, const std::string& from, const std::string& to);
     // Nome que pode virar pasta: sem barras, sem ponto no começo, até 80 letras
     bool ValidName(const std::string& name);
 
