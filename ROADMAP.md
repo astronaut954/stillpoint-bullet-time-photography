@@ -59,6 +59,11 @@ Manter esta lista em dia sempre que algo entrar, sair ou for publicado.
 - **Alinhamento de fotos pela janela principal** (ideia do dono, 2026-12-16; ainda a decidir junto com o agente se
   faz sentido): poder ligar e desligar o alinhamento de uma sessão direto na tela principal e criar ou editar um
   alinhamento só dela ali, sem passar pelo Export. Não implementar antes dessa conversa; depois, protótipo.
+- **Ordem do que falta no Alinhamento antes do merge** (decisão do dono, 2026-12-21): (1) proporção única do rig e
+  fim do `AS SHOT` (começa por aqui), (2) alinhar sem marcas impressas, (3) copiar alinhamento entre Rig profiles,
+  (4) o rig atual passa a ser do app. O alinhamento por sessão na janela principal **não** entra antes do merge: será
+  elaborado junto com a edição de fotos (Lightroom e Photoshop), porque ambos usam a etapa `EDIT` do Export e o dono
+  acredita que essa etapa não precisa, nem deveria, ser exclusiva do Export.
 - **Uma proporção só para o rig, e o fim do `AS SHOT`** (proposta do dono, 2026-12-19; discutir junto com o item
   "Retirar o `AS SHOT`" antes de implementar):
   - em Camera settings a pessoa escolhe **uma mesma proporção para todas** as câmeras; não dá mais para pôr uma em
