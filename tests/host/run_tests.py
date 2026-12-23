@@ -513,6 +513,8 @@ def scenario_rig_ratio(t, name, photos):
     r2 = t.js("() => { const q = document.querySelector('#csBody td.cs-rigratio .cs-rec-q.calm'); return q ? [q.closest('td').querySelector('.cs-rec').textContent, q.dataset.itip] : null; }")
     check(t, "... on the camera that already records the rig's ratio, the photo confirms it", bool(r2) and r2[0] == "16:9" and "records 16:9, the ratio of the rig" in r2[1], r2)
     t.shot("cs-ratio-check")
+    bx = t.js("() => [...document.querySelectorAll('#csBody td.cs-rigratio')].map(td => { const e = td.querySelector('.cs-rec-box, .cs-sel, .app-select') ; const x = td.querySelector('.cs-rec, .cs-rec-diff, .cs-sel, .app-select'); const r = e.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), getComputedStyle(x).fontSize, getComputedStyle(x).fontWeight].join('/'); })")
+    check(t, "Camera settings: in the Rig ratio column every box has the same size and the same font, All cameras included", len(bx) == 9 and len(set(bx)) == 1, bx)
     t.js("() => document.getElementById('csDone').click()"); time.sleep(0.6)
     t.undo(); time.sleep(0.2)
     t.js("() => window.rigRatio('none')")

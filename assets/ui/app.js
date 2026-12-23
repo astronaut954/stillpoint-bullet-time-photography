@@ -14540,6 +14540,7 @@
       // A proporção do rig: uma escolha só, do rig (não é o ajuste de cada câmera)
       const opts = RATIO_ORDER.map((r) => [r, r]);
       if (!rigRatio.ratio) opts.unshift(["", "Choose…", true]);
+      td.classList.add("cs-rigratio");
       td.appendChild(csSelect(opts, rigRatio.ratio, (v) => { if (v) rigRatioSet(v); }, rigRatio.ratio ? "" : "diff"));
       return td;
     }
