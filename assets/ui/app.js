@@ -14421,7 +14421,7 @@
       const shoot = () => {
         const on = csCheck.camera === c.camera;
         const sb = el("button", "cs-rec-shot" + (on ? " on" : "")); sb.type = "button";
-        sb.innerHTML = icon("photo", 13);
+        sb.innerHTML = icon("photo", 10);
         sb.setAttribute("aria-label", "Check the ratio of this camera with a photo");
         sb.dataset.itip = on ? "Taking a photo with this camera…" : "Takes a photo with this camera now and checks its ratio" + (rig ? " against the " + rig + " of the rig. If it differs, the app sets " + rig + " on the camera; if the camera has no " + rig + ", the ratio it accepts that is cropped the least." : ".") + " The photo is not kept.";
         sb.disabled = !!csCheck.camera || busy || csTest.capturing;
@@ -14441,7 +14441,9 @@
       const q = el("span", "cs-rec-q", "?");
       q.dataset.itip = "Keeps " + keep + "%. This camera records " + rec + "; in the " + rig + " of the rig, " + keep + "% of each photo is used and the rest is cropped." + (got && got.note ? " " + got.note : "");
       if (got && got.status === "cannot") td.classList.add("cs-rec-cannot");
-      td.append(b, shoot(), q);
+      // (o botão da foto, bem pequeno, fica dentro do quadro da proporção; dono, 2026-12-23)
+      const box = el("span", "cs-rec-box"); box.append(b, shoot());
+      td.append(box, q);
       const choice = (cam) => { const a = cam.settings.aspect; const o = a && a.available && a.choices.find(([, l]) => l === rig); return o ? o[0] : null; };
       b.addEventListener("click", () => {
         const r = b.getBoundingClientRect();

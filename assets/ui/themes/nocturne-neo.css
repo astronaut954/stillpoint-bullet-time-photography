@@ -3817,3 +3817,14 @@ table.cs td.cs-rigratio { white-space: nowrap; }
 .cs-rec-shot.on { opacity: 1; color: var(--noct-primary); border-color: var(--noct-primary); animation: csRecShot 1s linear infinite; }
 @keyframes csRecShot { 50% { opacity: .35; } }
 .cs-rec-q.calm { border-color: var(--noct-border-strong); color: var(--noct-text-muted); }
+/* O botão da foto bem pequeno e discreto, dentro do quadro da proporção (dono, 2026-12-23) */
+.cs-rec-box { display: inline-flex; align-items: center; border: 1px dashed var(--noct-pending); vertical-align: middle; }
+.cs-rec-box:hover { background: rgba(255, 176, 0, .08); }
+.cs-rec-box .cs-rec-diff { border: 0; padding: 5px 4px 5px 8px; }
+.cs-rec-box .cs-rec-diff:hover { background: transparent; }
+.cs-rec-shot { width: 16px; height: 16px; margin-left: 4px; border: 0; opacity: .55; }
+.cs-rec-box .cs-rec-shot { margin: 0 5px 0 0; color: var(--noct-pending); }
+.cs-rec-shot:hover:not(:disabled) { opacity: 1; }
+.cs-rec-shot:disabled { opacity: .25; }
+.cs-rec-shot.on { opacity: 1; }
+
