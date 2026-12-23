@@ -14375,12 +14375,14 @@
       if (!rec) { td.appendChild(csText("—", "na", "Not known yet: it shows after a photo from this camera, or when the camera reports its ratio.")); return td; }
       if (!rig || rec === rig) {
         td.appendChild(el("span", "cs-rec", rec));
-        if (rig) td.appendChild(el("span", "cs-rec-keep", "100%"));
         return td;
       }
       const keep = keepPercent(rec, rig);
       const b = el("button", "cs-rec-diff", rec); b.type = "button";
-      td.append(b, el("span", "cs-rec-keep diff", "keeps " + keep + "%"));
+      // (o "keeps N%" fica dentro de um "?", para a coluna ocupar menos; dono, 2026-12-23)
+      const q = el("span", "cs-rec-q", "?");
+      q.dataset.itip = "Keeps " + keep + "%. This camera records " + rec + "; in the " + rig + " of the rig, " + keep + "% of each photo is used and the rest is cropped.";
+      td.append(b, q);
       const choice = (cam) => { const a = cam.settings.aspect; const o = a && a.available && a.choices.find(([, l]) => l === rig); return o ? o[0] : null; };
       b.addEventListener("click", () => {
         const r = b.getBoundingClientRect();

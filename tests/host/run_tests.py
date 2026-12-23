@@ -490,7 +490,7 @@ def scenario_rig_ratio(t, name, photos):
     t.js("() => document.getElementById('camSettingsBtn').click()"); time.sleep(7)
     cs = t.js("() => { const tb = document.querySelector('#csBody table.cs'); const col = [...tb.rows[0].cells].findIndex(c => c.textContent === 'Rig ratio'); const rows = [...tb.rows].slice(1); return [col, rows[0].cells[col].querySelector('select').value, rows.slice(1).map(r => r.cells[col].innerText.replace(/\\s+/g, ' ').trim())]; }")
     check(t, "Camera settings: the Rig ratio column has the rig's ratio in All cameras, and each camera shows what it records and how much of each photo is used (the ones that differ in amber)",
-          cs[0] > 0 and cs[1] == "16:9" and cs[2].count("16:9100%") == 1 and cs[2].count("3:2keeps 84%") == 7, cs)
+          cs[0] > 0 and cs[1] == "16:9" and [x.replace(" ", "") for x in cs[2]].count("3:2?") == 7 and cs[2].count("16:9") == 1 and "keeps" not in " ".join(cs[2]) and "100%" not in " ".join(cs[2]), cs)
     t.js("() => document.querySelector('#csBody .cs-rec-diff').click()"); time.sleep(0.5)
     menu = t.js("() => { const m = document.querySelector('.app-menu, .popup-menu, [class*=menu]:not(.hidden) .cs-rec-why'); const why = document.querySelector('.cs-rec-why'); const root = why ? why.closest('[class*=menu]') : null; return root ? [why.textContent, [...root.querySelectorAll('button')].map(b => b.textContent + (b.disabled ? ' [off]' : ''))] : null; }")
     check(t, "Camera settings: clicking a camera that differs explains it and offers to set the rig's ratio on this camera or on all that differ",

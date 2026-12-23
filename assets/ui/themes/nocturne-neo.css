@@ -3806,3 +3806,6 @@ table.cs td.cs-rigratio { white-space: nowrap; }
 .cs-rec-diff { font: 700 13px var(--noct-font-mono); color: var(--noct-pending); border: 1px dashed var(--noct-pending); background: transparent; padding: 5px 8px; cursor: pointer; border-radius: 0; }
 .cs-rec-diff:hover { background: rgba(255, 176, 0, .12); }
 .cs-rec-why { max-width: 330px; padding: 10px 12px; font: 12px/1.5 var(--noct-font-mono); color: var(--noct-text-muted); white-space: normal; }
+/* Rig ratio: o "keeps N%" dentro de um "?" redondo, âmbar (2026-12-23) */
+.cs-rec-q { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-left: 8px; border: 1px solid var(--noct-pending); border-radius: 50%; color: var(--noct-pending); font: 700 11px/1 var(--noct-font-mono); box-sizing: border-box; padding-left: .5px; cursor: help; vertical-align: middle; }
+
