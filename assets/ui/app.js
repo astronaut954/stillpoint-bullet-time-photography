@@ -171,6 +171,7 @@
     expand: '<path d="M2 5V2h3M9 2h3v3M12 9v3H9M5 12H2V9"/>',
     shrink: '<path d="M5 2v3H2M12 5H9V2M9 12V9h3M2 9h3v3"/>',
     trash: '<path d="M2.5 4h9M5.5 4V2.5h3V4M3.5 4l.6 7.5h5.8l.6-7.5"/>',
+    shot: '<path d="M1.5 4.5h2.6l1-1.6h3.8l1 1.6h2.6v7h-11z"/><circle cx="7" cy="7.8" r="2"/>',
     photo: '<rect x="1.5" y="2.5" width="11" height="9" rx="1"/><path d="M1.5 10l3.2-3.2 2.3 2.3 1.6-1.6 3.9 3.9"/><circle cx="9.6" cy="5.4" r="1"/>',
     menu: '<path d="M2.5 4h9M2.5 7h9M2.5 10h9"/>',
     close: '<path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/>',
@@ -14421,17 +14422,19 @@
       const shoot = () => {
         const on = csCheck.camera === c.camera;
         const sb = el("button", "cs-rec-shot" + (on ? " on" : "")); sb.type = "button";
-        sb.innerHTML = icon("photo", 10);
+        sb.innerHTML = icon("shot", 11);
         sb.setAttribute("aria-label", "Check the ratio of this camera with a photo");
         sb.dataset.itip = on ? "Taking a photo with this camera…" : "Takes a photo with this camera now and checks its ratio" + (rig ? " against the " + rig + " of the rig. If it differs, the app sets " + rig + " on the camera; if the camera has no " + rig + ", the ratio it accepts that is cropped the least." : ".") + " The photo is not kept.";
-        sb.disabled = !!csCheck.camera || busy || csTest.capturing;
+        sb.disabled = !!csCheck.camera || csTest.capturing;  // (ocupado com outra coisa: o clique não faz nada; ver csRatioCheck)
         sb.addEventListener("click", () => csRatioCheck(c));
         return sb;
       };
       const noteQ = (text, amber) => { const q = el("span", "cs-rec-q" + (amber ? "" : " calm"), "?"); q.dataset.itip = text; return q; };
-      if (!rec) { td.append(csText("—", "na", "Not known yet: it shows after a photo from this camera, or when the camera reports its ratio."), shoot()); return td; }
+      // (toda proporção fica num quadro, com o botão da foto dentro; dono, 2026-12-23)
+      const frame = (node) => { const f = el("span", "cs-rec-box same"); f.append(node, shoot()); return f; };
+      if (!rec) { td.append(frame(csText("—", "na", "Not known yet: it shows after a photo from this camera, or when the camera reports its ratio."))); return td; }
       if (!rig || rec === rig) {
-        td.append(el("span", "cs-rec", rec), shoot());
+        td.append(frame(el("span", "cs-rec", rec)));
         if (got && got.note) td.appendChild(noteQ(got.note, false));
         return td;
       }

@@ -3827,4 +3827,14 @@ table.cs td.cs-rigratio { white-space: nowrap; }
 .cs-rec-shot:hover:not(:disabled) { opacity: 1; }
 .cs-rec-shot:disabled { opacity: .25; }
 .cs-rec-shot.on { opacity: 1; }
+/* Toda proporção num quadro; o ícone da foto em cor viva (âmbar no quadro âmbar, verde no verde), sem trocar de cor no hover (dono, 2026-12-23) */
+.cs-rec-box.same { border: 1px solid var(--noct-border-strong); }
+.cs-rec-box.same:hover { background: transparent; }
+.cs-rec-box.same .cs-rec, .cs-rec-box.same .cs-val { padding: 5px 4px 5px 8px; }
+.cs-rec-box .cs-rec-shot, .cs-rec-box .cs-rec-shot:hover:not(:disabled) { opacity: 1; color: var(--noct-pending); border: 0; }
+.cs-rec-box.same .cs-rec-shot, .cs-rec-box.same .cs-rec-shot:hover:not(:disabled) { color: var(--noct-primary); margin: 0 5px 0 0; }
+.cs-rec-box .cs-rec-shot:hover:not(:disabled) { background: rgba(255, 176, 0, .22); }
+.cs-rec-box.same .cs-rec-shot:hover:not(:disabled) { background: rgba(0, 255, 102, .18); }
+.cs-rec-box .cs-rec-shot:disabled { opacity: .35; }
+.cs-rec-box .cs-rec-diff, .cs-rec-box .cs-rec-diff:hover { color: var(--noct-pending); }
 
