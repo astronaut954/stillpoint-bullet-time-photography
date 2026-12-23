@@ -207,7 +207,13 @@ class T:
         self.wait(lambda: self.js("() => !document.getElementById('shootBtn').disabled"), 20)
         self.page.click("#shootBtn")
         new = self.wait(lambda: [s["name"] for s in self.sessions() if s["name"] not in before and len(s["photos"]) >= 4], 40)
-        self.mixed_asked = bool(self.wait(lambda: self.dialog_title() == "Mixed ratios", 4))
+        # (2026-12-23: a janela "Mixed ratios" acabou junto com o "As shot"; a sessão ganha sozinha a proporção da
+        # maioria das fotos. Espera a página mostrar a sessão e gravar a proporção dela.)
+        self.mixed_asked = False
+        if new:
+            self.wait(lambda: self.js("(n) => !!document.querySelector('#sessionList li.folder[data-name=\"' + n + '\"]')", new[0]), 10)
+            self.wait(lambda: (self.session(new[0]) or {}).get("crop"), 8)
+            time.sleep(0.6)
         if self.mixed_asked:
             if keep_as_shot:
                 self.dialog_click("Keep as shot")
@@ -699,17 +705,17 @@ def scenario_rapid_in_lightroom(t, name, photos):
 
 
 def scenario_crop_before_lightroom(t, name, photos):
-    line("\n== 9. Mixed ratios kept as shot: Stillpoint asks to crop before Lightroom")
+    line("\n== 9. Mixed ratios: the session gets the ratio of most of its photos, and Lightroom gets that crop")
     s1 = t.shoot()
-    check(t, "a new session, Keep as shot", s1 is not None and not (t.session(s1) or {}).get("crop"), t.session(s1) and t.session(s1).get("crop"))
+    check(t, "a new session with mixed ratios gets 3:2 by itself (no As shot)", s1 is not None and str((t.session(s1) or {}).get("crop", "")).startswith("3:2"), t.session(s1) and t.session(s1).get("crop"))
     if not s1:
         return
+    tag1 = t.js("(n) => { const li = document.querySelector('#sessionList li.folder[data-name=\"' + n + '\"]'), g = li && li.querySelector('.ratio-tag'); return g ? g.textContent.trim() : ''; }", s1)
+    check(t, "... and its tag in the list says 3:2", tag1 == "3:2", tag1)
     t.export_edit(s1)
+    seg = t.js("() => [...document.querySelectorAll('#exportOverlay .seg button, #exportOverlay .segmented button')].map(x => x.textContent.trim())")
     t.lr_block_button("Edit")
-    title = t.wait(lambda: t.dialog_title(), 6)
-    check(t, "it asks \"Crop before Lightroom Classic?\"", title == "Crop before Lightroom Classic?", title)
-    t.js("() => { const b = [...document.querySelectorAll('#dialogActions button')].find(x => x.textContent.trim().startsWith('Crop to 3:2')); b && b.click(); }")
-    check(t, "Crop to 3:2: the session goes to Lightroom", t.wait(lambda: t.edit_tag(s1), 15))
+    check(t, "Edit in Lightroom Classic goes straight, with no question", t.wait(lambda: t.edit_tag(s1), 15) and not t.dialog_title(), t.dialog_title())
     t.close_export()
     check(t, "the session keeps the crop for Export (3:2)", str((t.session(s1) or {}).get("crop", "")).startswith("3:2"), (t.session(s1) or {}).get("crop"))
     o = t.originals(s1)
@@ -732,24 +738,15 @@ def scenario_crop_before_lightroom(t, name, photos):
             ok = False
         details.append("%s %dx%d -> %.0fx%.0f" % (os.path.basename(path)[:2], w, h, cw, ch))
     check(t, "Lightroom gets a 3:2 crop for every photo (the 16:9 ones cut at the sides)", ok, "; ".join(details))
-    s2 = t.shoot()
-    t.export_edit(s2)
-    t.lr_block_button("Edit")
-    t.wait(lambda: t.js("() => !document.getElementById('dialogOverlay').classList.contains('hidden')"), 6)
-    t.js("() => { const b = [...document.querySelectorAll('#dialogActions button')].find(x => x.textContent.trim() === 'Send as shot'); b && b.click(); }")
-    check(t, "Send as shot: the session goes to Lightroom", t.wait(lambda: t.edit_tag(s2), 15))
-    t.close_export()
-    o2 = t.originals(s2)
-    crops2 = [c for p, c in t.lr.crops.items() if os.path.dirname(p) == o2]
-    check(t, "... with no crop", crops2 and all(c == (0.0, 0.0, 1.0, 1.0) for c in crops2), crops2)
-    check(t, "... and the session still without a crop", not (t.session(s2) or {}).get("crop"), (t.session(s2) or {}).get("crop"))
+    tags = t.js("() => [...document.querySelectorAll('#sessionList .ratio-tag')].map(x => x.textContent.trim())")
+    check(t, "no session in the list is tagged As shot", bool(tags) and not any(x.lower() == "as shot" for x in tags), tags)
 
 
 def scenario_export_edit(t, name, photos):
     t.open_session(name); time.sleep(1.2)
     mp = t.js("() => { const b = document.getElementById('sessionAlignView'); return b ? { shown: !b.classList.contains('hidden'), dis: [...b.children].map((x) => x.disabled), on: [...b.children].filter((x) => x.classList.contains('on')).map((x) => x.textContent), tip: b.children[1].title } : {}; }")
     if True:
-        check(t, "main window: in a session with no alignment, Aligned is disabled and Original is the one lit", mp.get("shown") and mp.get("dis") == [False, True] and mp["on"] == ["Original"] and "no alignment" in mp["tip"], mp)
+        check(t, "main window: a session with no alignment and cameras of different shapes has Aligned lit (the crop to the ratio of the session applies)", mp.get("shown") and mp.get("dis") == [False, False] and mp["on"] == ["Aligned"], mp)
     line("\n== 10. The editing lives in Export › 2 Edit; the main window only shows")
     s = t.shoot()
     if not s:
@@ -1412,15 +1409,13 @@ def scenario_orientation(t, name, photos):
     orient = lambda: t.js("() => [...document.querySelectorAll('#exportSettings .orient-seg button')].map(b => (b.classList.contains('on') ? 'on' : 'off') + (b.disabled ? ' disabled' : ''))")
     chip = lambda: t.js("(n) => (document.querySelector('#exportList li.export-item[data-name=\"' + n + '\"] .ratio-tag') || {}).textContent || ''", s)
     pick = lambda label: t.js("(l) => [...document.querySelectorAll('#exportSettings .ratio-group .segmented:not(.orient-seg) button')].find(b => b.textContent.trim() === l).click()", label)
-    pick("As shot")
-    time.sleep(0.6)
-    check(t, "As shot: the two orientation buttons are there, off", orient() == ["off disabled", "off disabled"], orient())
+    check(t, "Framing: the aspect ratios have no As shot", "As shot" not in [x.rstrip("*") for x in ratios()] and len(ratios()) == 4, ratios())
     pick("3:2")
     time.sleep(0.8)
     check(t, "3:2 on photos lying down: Horizontal is lit", t.wait(lambda: orient() == ["on", "off"], 6), orient())
     check(t, "... the session keeps 3:2 with no orientation written (it follows the photos)", (t.session(s) or {}).get("crop", "").startswith("3:2|"), (t.session(s) or {}).get("crop"))
     t.js("() => document.querySelectorAll('#exportSettings .orient-seg button')[1].click()")
-    check(t, "Vertical: the list becomes As shot, 2:3, 3:4, 9:16, 1:1 with 2:3 chosen", t.wait(lambda: ratios() == ["As shot", "2:3*", "3:4", "9:16", "1:1"], 6), ratios())
+    check(t, "Vertical: the list becomes 2:3, 3:4, 9:16, 1:1 with 2:3 chosen", t.wait(lambda: ratios() == ["2:3*", "3:4", "9:16", "1:1"], 6), ratios())
     check(t, "... Vertical is lit", orient() == ["off", "on"], orient())
     check(t, "... the session is saved as 3:2/v", t.wait(lambda: (t.session(s) or {}).get("crop", "").startswith("3:2/v|"), 6), (t.session(s) or {}).get("crop"))
     check(t, "... the tag in the list says 2:3", t.wait(lambda: chip().startswith("2:3"), 6), chip())
@@ -1723,7 +1718,7 @@ def scenario_photoshop(t, name, photos):
     info = tiff_info(copy3) if os.path.exists(copy3) else None
     w0, h0 = Image.open(os.path.join(o, files[2])).size
     check(t, "Edit photo 03 in Photoshop: a working copy in the Edited folder, with the photo's name", bool(info), os.listdir(edited_dir) if os.path.isdir(edited_dir) else None)
-    check(t, "... a 16-bit TIFF with a colour profile, the whole photo (As shot)", bool(info) and info[2] == 16 and info[3] > 100 and (info[0], info[1]) == (w0, h0), (info, (w0, h0)))
+    check(t, "... a 16-bit TIFF with a colour profile, cut to the ratio of the session (3:2, the one of most photos)", bool(info) and info[2] == 16 and info[3] > 100 and abs(info[0] / info[1] - 1.5) < 0.01 and info[0] <= w0, (info, (w0, h0)))
     t.wait(lambda: len(opened()) > before, 5)
     check(t, "... Photoshop is asked to open that file", len(opened()) > before and opened()[-1].endswith(os.path.basename(copy3)) and "Adobe Photoshop 2026.app" in opened()[-1], opened()[-1:] )
     t.wait(lambda: "ps" in marks()[2], 8)
@@ -2363,7 +2358,7 @@ def scenario_align_cameras(t, name, photos):
         # outras em 3:2, então "As shot" não vale e é preciso escolher uma proporção antes de salvar
         r0 = rig_state(t)
         check(t, "align, step 3: with cameras in different shapes, New sessions offers the ratios with As shot unavailable and nothing chosen",
-              r0["title"] == "New sessions" and r0["seg"] == "As shot- 3:2 4:3 16:9 1:1" and r0["save"] == "Save alignment", r0)
+              r0["title"] == "New sessions" and r0["seg"] == "3:2 4:3 16:9 1:1" and r0["save"] == "Save alignment", r0)
         # Sem proporção: borda do canvas tracejada; o Save avisa em âmbar, rola até a Aspect ratio e a faz piscar (2026-12-09)
         dash = t.js("() => { const st = document.querySelector('#csAlign .align-stage'); const c = [...st.querySelectorAll('.align-ratio-cand')]; return [st.classList.contains('ratio-open'), c.map((x) => x.dataset.ratio).sort().join(' '), c.every((x) => getComputedStyle(x).borderTopStyle === 'dashed'), getComputedStyle(st.querySelector('.align-ratio')).display]; }")
         t.shot("align-ratio-cands")
@@ -2388,13 +2383,13 @@ def scenario_align_cameras(t, name, photos):
         r1 = rig_state(t)
         rig_ratio(t, "3:2")
         r2 = rig_state(t)
-        check(t, "align, step 3: choosing a ratio changes the canvas and Keeps, and Save alignment lights up", "(16:9)" in r1["canvas"] and "(3:2)" in r2["canvas"] and r1["keeps"] != r2["keeps"] and r2["seg"] == "As shot- 3:2* 4:3 16:9 1:1" and r2["save"] == "Save alignment" and "cropped to 3:2" in r2["mixed"], (r1, r2))
+        check(t, "align, step 3: choosing a ratio changes the canvas and Keeps, and Save alignment lights up", "(16:9)" in r1["canvas"] and "(3:2)" in r2["canvas"] and r1["keeps"] != r2["keeps"] and r2["seg"] == "3:2* 4:3 16:9 1:1" and r2["save"] == "Save alignment" and "cropped to 3:2" in r2["mixed"], (r1, r2))
         check(t, "align, step 3: the adjustment made by hand survives the change of ratio (same rotation, still counted)", abs(float(s3()["fields"][3]) - ed2[3]) < 0.011 and s3()["note"] == "|1", (s3()["fields"], ed2, s3()["note"]))
         t.page.keyboard.press("Control+z"); time.sleep(1.0)
         r3 = rig_state(t)
         t.page.keyboard.press("Control+Shift+z"); time.sleep(1.0)
         r4 = rig_state(t)
-        check(t, "align, step 3: Ctrl+Z and Ctrl+Shift+Z undo and redo the ratio", r3["seg"] == "As shot- 3:2 4:3 16:9* 1:1" and r4["seg"] == r2["seg"], (r3["seg"], r4["seg"]))
+        check(t, "align, step 3: Ctrl+Z and Ctrl+Shift+Z undo and redo the ratio", r3["seg"] == "3:2 4:3 16:9* 1:1" and r4["seg"] == r2["seg"], (r3["seg"], r4["seg"]))
         # Flip também no Align cameras: fica no alinhamento da câmera (decisão do dono, 2026-12-16)
         fl0 = t.js("() => { const r = document.querySelector('#csAlign .flip-row'); return r ? [...r.querySelectorAll('.flip-btn')].map(b => [b.title, b.classList.contains('on')]).concat([[r.querySelector('.flip-all').title]]) : null; }")
         flon = lambda: t.js("() => [...document.querySelectorAll('#csAlign .flip-btn')].map(b => b.classList.contains('on'))")
@@ -3522,7 +3517,7 @@ def scenario_align_uneven(t, name, photos):
         check(t, "align, uneven marks: the same label in step 3, in the top row next to Keeps, and 'Save alignment' still works", d["label"] == "Marks not at equal distances" and "matched by the length of the pole" in d["text"] and "use three marks" not in d["text"] and d["after"] and d["save"], d)
         # (o projeto já tem um alinhamento salvo em 3:2, do cenário anterior: o passo 3 começa nessa proporção)
         ru = rig_state(t)
-        check(t, "align, step 3: a new alignment starts from the ratio saved with the previous one", ru["seg"] == "As shot- 3:2* 4:3 16:9 1:1" and ru["save"] == "Save alignment" and "cropped to 3:2" in ru["mixed"], ru)
+        check(t, "align, step 3: a new alignment starts from the ratio saved with the previous one", ru["seg"] == "3:2* 4:3 16:9 1:1" and ru["save"] == "Save alignment" and "cropped to 3:2" in ru["mixed"], ru)
         check(t, "align uneven: no page error", len(t.errors) == errors_before, t.errors[errors_before:])
     finally:
         t.js("() => { const c = [...document.querySelectorAll('#csAlign button')].find((b) => b.textContent.trim() === 'Cancel'); if (c && !document.getElementById('csAlign').classList.contains('hidden')) c.click(); }")

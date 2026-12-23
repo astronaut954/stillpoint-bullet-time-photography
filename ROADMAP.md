@@ -3181,3 +3181,13 @@ Atualizar esta tabela sempre que uma função mudar de status.
 | Windows (máquina de build) | 13.20.10.6402 (desde a etapa 1) |
 | GitHub | nenhum (SDK fica só na máquina de cada um) |
 | Mac (máquina de build) | 13.20.10.0 (desde a etapa 3) |
+
+### Proporção do rig, parte 2: fim do `As shot` (feita em 2026-12-23)
+
+- Sessão sem proporção guardada (antiga, ou fotografada sem a proporção do rig) ganha sozinha a da maioria das fotos, assim que as fotos são medidas. Fica de fora só a sessão de formatos misturados com o enquadramento travado por edição (aparece como `Mixed`); confirmação do dono pendente.
+- `Framing` do Export e `NEW SESSIONS` do Align cameras sem `As shot`; a janela `Mixed ratios` depois do disparo acabou (fica o "· Mixed ratios" em âmbar na linha do disparo e a etiqueta âmbar).
+- A proporção do rig é lida de novo na hora do disparo (antes podia estar desatualizada e a sessão nascia sem ela).
+- Na janela principal, `Aligned` fica apagado quando a proporção da sessão é a das próprias fotos (todas iguais) e não há alinhamento.
+- Corrigido no caminho: apagar foto pelo botão direito apagava a foto errada se a fileira fosse refeita entre o menu e a confirmação.
+- Não mexido, a decidir: os botões `RIG | AS SHOT` do Align photos (ali é o alinhamento, não a proporção).
+

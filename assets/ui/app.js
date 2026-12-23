@@ -1679,6 +1679,8 @@
       };
       const hasFile = !!item.file;
       const sel = sessionGallery.selection;
+      // (as fotos do menu, mesmo que a fileira seja refeita antes do clique; 2026-12-23)
+      const menuGroups = (sel.length > 1 ? sel.map((k) => sessionGallery.items[k]).filter(Boolean) : [item]).map((x) => x.group);
       // A edição no Lightroom Classic (mandar, Delete edit) saiu daqui: fica no Export › Edit (M1, decisão do dono,
       // 2026-11-07)
       // No Reorder o botão direito também abre o menu (pedido do dono, 2026-12-20); apagar fica para depois de salvar
@@ -1688,7 +1690,7 @@
         popupMenuAt(e.clientX, e.clientY, [
           { html: el("div", "project-menu-label", plural(sel.length, "photo", "photos") + " selected") },
           "-",
-          { label: "Delete " + sel.length + " photos…" + wait, danger: !ro, disabled: ro, dim: ro, onClick: deleteCurrentPhoto },
+          { label: "Delete " + sel.length + " photos…" + wait, danger: !ro, disabled: ro, dim: ro, onClick: () => deleteCurrentPhoto(menuGroups) },
         ]);
         return;
       }
@@ -1696,7 +1698,7 @@
         { label: win ? "Show in Explorer" : "Show in Finder", disabled: !hasFile, dim: !hasFile, onClick: () => fileAction("reveal") },
         { label: "Open in default app", disabled: !hasFile, dim: !hasFile, onClick: () => fileAction("open") },
         "-",
-        { label: "Delete photo " + pad(item.order || sessionGallery.index + 1) + "…" + wait, danger: !ro, disabled: ro, dim: ro, onClick: deleteCurrentPhoto },
+        { label: "Delete photo " + pad(item.order || sessionGallery.index + 1) + "…" + wait, danger: !ro, disabled: ro, dim: ro, onClick: () => deleteCurrentPhoto(menuGroups) },
       ]);
     },
   });
@@ -1811,7 +1813,13 @@
   const mainView = { aligned: true, box: null };
   function mainHasFraming(s) {
     const st = settingsFor(s.name); cropLoad(s, st); alignLoad(s, st);
-    return st.crop.ratio !== "asshot" || sessionAligned(s, st);
+    if (sessionAligned(s, st)) return true;
+    if (st.crop.ratio === "asshot" || !st.crop.ratio) return false;
+    // (2026-12-23: toda sessão tem proporção. Quando ela é a das próprias fotos, todas iguais e sem virar, não há
+    // nada para aplicar: o Aligned continua apagado, como era com o antigo "As shot".)
+    const info = ratioInfoCached(s.name);
+    if (info && !info.mixed && info.common === st.crop.ratio && !st.crop.orient) return false;
+    return true;
   }
   // (devolve uma promessa: true quando a conta foi feita agora; usada também pela fila das etiquetas, embaixo)
   function mainRigRefresh(session) {
@@ -2682,6 +2690,7 @@
       RATIO_ORDER.forEach((t) => { keepTurned[t] = groups.length ? Math.round(groups.reduce((sum, g) => sum + 1 / ((RATIOS[found[g]] || 1) * RATIOS[t]), 0) / groups.length * 100) : 100; });
       const info = { key, done: true, byGroup: found, counts, present, common, marked, keep, keepTurned, natural, suggest, mixed: present.length > 1 };
       ratioInfo[session.name] = info;
+      asShotFix(session, info);
       if (info.mixed && !ratioLogged.has(session.name)) { ratioLogged.add(session.name); ratioLogSoon(session, info); }
       // Na tela: miniaturas, cabeçalho e lista
       if (currentSession && currentSession.name === session.name) { sessionGallery.refreshMarks(); if (!playTimer) sessionHead(session); }
@@ -2806,7 +2815,7 @@
     const st = settingsFor(session.name); cropLoad(session, st);
     const say = ratioShown(session.name, st), asShot = st.crop.ratio === "asshot" || !st.crop.ratio;
     const t = el("span", "missing-tag ratio-tag export-chip-like", say); t.dataset.session = session.name;
-    t.dataset.itip = asShot ? "Aspect ratio: as shot. The photos of this session are shown and exported in the shape they came out of the camera, with no crop."
+    t.dataset.itip = asShot ? "Aspect ratio: " + say + ". The photos of this session are shown and exported in the shape they came out of the camera."
       : "Aspect ratio: " + say + ". The photos of this session are shown and exported cropped to this shape.";
     // Câmeras de formatos diferentes na sessão (2026-12-19, decisão do dono): não há mais a etiqueta "Mixed ratios";
     // a da proporção fica âmbar e a caixa de dica traz a mesma explicação, arrumada (um formato por linha, com as
@@ -2815,7 +2824,7 @@
     if (info && info.mixed) {
       t.classList.add("mixed");
       const keep = asShot ? null : keepShown(session.name, st);
-      const what = asShot ? "As shot: the sequence jumps between shapes. Choose an aspect ratio in Export sessions" + (info.suggest && info.keep ? " (" + info.suggest + " keeps " + info.keep[info.suggest] + "%)" : "") + ", or align the photos."
+      const what = asShot ? "No single ratio: the sequence jumps between shapes. Choose an aspect ratio in Export sessions" + (info.suggest && info.keep ? " (" + info.suggest + " keeps " + info.keep[info.suggest] + "%)" : "") + ", or align the photos."
         : "Crop on export: " + say + (keep != null ? " (keeps " + keep + "%)" : "") + ". Every photo goes through the same frame, so nothing jumps.";
       t.dataset.itip = "Mixed ratios. " + ratioText(info) + " " + what;
       t.itipBuild = () => {
@@ -2848,6 +2857,23 @@
     t.dataset.itip = mixedTipText(name, info);
     return t;
   }
+  // "As shot" acabou (decisão do dono, 2026-12-21 e 23): a sessão que ainda não tem proporção (antiga, ou fotografada sem
+  // a proporção do rig) ganha sozinha a da maioria das fotos dela. Fica de fora só a sessão de formatos misturados com
+  // o enquadramento travado por edição (mudar o recorte dela desencontraria as editadas).
+  function asShotFix(session, info) {
+    const s = sessions.find((x) => x.name === session.name) || session;
+    const parts = String(s.crop || "").split("|");
+    if (RATIOS[String(parts[0] || "").split("/")[0]] || RATIOS[sessionCrop[s.name]]) return;
+    if (!info || !RATIOS[info.common]) return;
+    if (info.mixed && framingLocked(s)) return;
+    sessionCrop[s.name] = info.common;
+    delete sessionOrient[s.name];
+    saveSessionCrop();
+    s.crop = info.common + "|0.500|0.500" + (parts[3] === "low" ? "|low" : "");
+    if (typeof window.setSessionCrop === "function") window.setSessionCrop(s.name, s.crop);
+    if (exp.settings[s.name]) exp.settings[s.name].crop.loaded = false;
+    log("Aspect ratio of " + sessionLabel(s.name).date + ": " + info.common + " (the ratio of most of its photos)", "tech");
+  }
   function ratioButtonLabel(r, info) { return "Crop on export to " + mainRatioName("", r, info) + " (keeps " + info.keep[r] + "%)"; }
   function chooseSessionCrop(name, r, info) {
     sessionCrop[name] = r;
@@ -2866,39 +2892,8 @@
     // Com as câmeras alinhadas a janela não abre (decisão M1 do dono, 2026-11-26): a proporção foi escolhida no Align
     // cameras e a sessão já nasceu com ela. Ficam a etiqueta na lista e a linha do disparo em âmbar.
     // (o mesmo com a proporção do rig escolhida: a sessão já nasceu com ela; 2026-12-23)
-    if (rigOf(session) || rigRatio.ratio) {
-      if (/^Done/.test(ui.progress.textContent) && !/Mixed ratios/.test(ui.progress.textContent)) { ui.progress.textContent += " · Mixed ratios"; ui.progress.classList.add("warn"); }
-      return;
-    }
-    const names = batch && batch.length ? batch : [session.name];
-    let memo = null;
-    const chooseAll = (r) => { if (memo) memo.choice = r; names.forEach((n) => {
-      const s2 = sessions.find((x) => x.name === n);
-      if (!s2) return;
-      measureSessionRatios(s2).then((i2) => { if (i2 && i2.mixed && !sessionCrop[n]) chooseSessionCrop(n, r, i2); });
-    }); };
-    const sig = Object.keys(info.byGroup).sort().map((g) => g + "=" + info.byGroup[g]).join(",");
-    // Já avisado nesta combinação: a escolha feita na janela vale também para os disparos seguintes (até mudar o
-    // Camera settings, que faz o aviso voltar). "Keep as shot" não guarda nada.
-    if (ratioWarned[sig]) { const c = ratioWarned[sig].choice; if (c && !sessionCrop[session.name]) chooseSessionCrop(session.name, c, info); return; }
-    memo = ratioWarned[sig] = { choice: null };
-    // Linha do disparo em âmbar
+    // (2026-12-23: a janela "Mixed ratios" acabou junto com o "As shot": toda sessão nasce ou fica com uma proporção)
     if (/^Done/.test(ui.progress.textContent) && !/Mixed ratios/.test(ui.progress.textContent)) { ui.progress.textContent += " · Mixed ratios"; ui.progress.classList.add("warn"); }
-    const others = el("div", "ratio-others");
-    others.appendChild(el("span", "ratio-others-label", "Other ratios on export"));
-    RATIO_ORDER.filter((r) => r !== info.suggest).forEach((r) => {
-      const b = el("button", "btn btn-secondary btn-small ratio-chip"); b.type = "button";
-      b.appendChild(document.createTextNode(r + " "));
-      b.appendChild(el("span", "dim", "· keeps " + info.keep[r] + "%"));
-      b.addEventListener("click", () => { ui.dialogOverlay.classList.add("hidden"); chooseAll(r); });
-      others.appendChild(b);
-    });
-    dialog("Mixed ratios",
-      ratioText(info) + "\n\nThe photos in " + (names.length > 1 ? "the " + names.length + " sessions of this shoot" : "this session") + " do not all have the same shape. You can match the cameras, or crop every photo to one ratio when you export (the photos are not changed).",
-      [{ label: "Keep as shot", link: true, left: true },
-       { label: "Open Camera settings", onClick: () => $("camSettingsBtn").click() },
-       { label: ratioButtonLabel(info.suggest, info), primary: true, onClick: () => chooseAll(info.suggest) }],
-      others);
   }
 
   // A sessão aparece na lista Sessions: a lista rola até ela, depressa, e a linha pisca (Show da janela Project, na
@@ -3156,9 +3151,9 @@
   }
 
   // ----- Apagar uma foto -----
-  function deleteCurrentPhoto() {
+  function deleteCurrentPhoto(only) {
     if (!currentSession || editing.on) return;
-    const picked = sessionGallery.selection.map((k) => sessionGallery.items[k]).filter(Boolean);
+    const picked = Array.isArray(only) ? sessionGallery.items.filter((x) => only.includes(x.group)) : sessionGallery.selection.map((k) => sessionGallery.items[k]).filter(Boolean);
     if (!picked.length) return;
     stopPlay();
     const session = currentSession.name;
@@ -3169,7 +3164,8 @@
     dialog(one ? "Delete photo " + pad(item.order || sessionGallery.index + 1) + "?" : "Delete " + picked.length + " photos?",
       what + (one ? (item.files.length > 1 ? "Its RAW and JPEG files go" : "The file goes") : plural(files, "file goes", "files go")) + " to the Trash (top bar), where " + (files > 1 ? "they stay" : "it stays") + " for " + trash.days + " days.", [
         { label: "Cancel" },
-        { label: "Delete", danger: true, onClick: () => deletePhotosNow(sessionGallery.selection, false) },
+        // (as fotos da pergunta, mesmo que a fileira tenha sido refeita enquanto a janela estava aberta)
+        { label: "Delete", danger: true, onClick: () => deletePhotosNow(groups.map((g) => sessionGallery.items.findIndex((x) => x.group === g)).filter((k) => k >= 0), false) },
       ]);
   }
   // Apaga as fotos (posições na galeria). dropped: soltas em cima da lixeira (a cópia já está lá)
@@ -5108,6 +5104,13 @@
       if (RATIOS[sv.ratio]) { st.crop.ratio = sv.ratio; st.crop.orient = sv.orient === "h" || sv.orient === "v" ? sv.orient : ""; }
       st.crop.res = sv.res === "low" ? "low" : "high";
       st.crop.loaded = true;
+      // (sem "As shot": começa na proporção do rig; sem ela, na das fotos quando todas têm a mesma)
+      // (a proporção do rig manda sobre a que foi salva com o alinhamento anterior)
+      if (RATIOS[rigRatio.ratio]) st.crop.ratio = rigRatio.ratio;
+      else if (st.crop.ratio === "asshot" || !RATIOS[st.crop.ratio]) {
+        const ri = alRatioInfo();
+        if (!mixed && ri && RATIOS[ri.common]) st.crop.ratio = ri.common;
+      }
       ed.ratioOpen = mixed && st.crop.ratio === "asshot";  // falta escolher
     }
     st.rigStep = {
@@ -7158,8 +7161,15 @@
   // A orientação que vale: a escolhida, ou a das fotos da sessão
   function orientOf(name, st) { const info = ratioInfoCached(name); return st.crop.orient || (info && info.natural) || "h"; }
   // Como a proporção aparece na tela: em pé, 3:2 é 2:3
-  function ratioShown(name, st) { const r = st.crop.ratio; return r === "asshot" || !r ? "As shot" : orientOf(name, st) === "v" ? RATIO_TURNED[r] || r : r; }
-  function ratioOptions(name, st) { const v = orientOf(name, st) === "v"; return CROP_RATIOS.map(([k, l]) => [k, v && RATIO_TURNED[k] ? RATIO_TURNED[k] : l]); }
+  // (sem proporção guardada, o que sobrou do antigo "As shot": mostra a das fotos; "Mixed" só na sessão de formatos
+  // misturados e enquadramento travado, a única que não é convertida; "…" enquanto as fotos são medidas)
+  function ratioShown(name, st) {
+    const r = st.crop.ratio;
+    if (r === "asshot" || !r) { const info = ratioInfoCached(name); return !info ? "…" : info.mixed ? "Mixed" : info.common || "…"; }
+    return orientOf(name, st) === "v" ? RATIO_TURNED[r] || r : r;
+  }
+  // (as escolhas não têm mais "As shot")
+  function ratioOptions(name, st) { const v = orientOf(name, st) === "v"; return CROP_RATIOS.filter(([k]) => k !== "asshot").map(([k, l]) => [k, v && RATIO_TURNED[k] ? RATIO_TURNED[k] : l]); }
   // Quanto sobra das fotos nessa proporção e orientação (null se ainda não foi medido)
   function keepShown(name, st) {
     const info = ratioInfoCached(name), r = st.crop.ratio;
@@ -18168,7 +18178,7 @@
   });
   ui.shootBtn.addEventListener("click", () => startShoot(false));
   rigRatioLoad();
-  function startShoot(confirmed) {
+  function startShoot(confirmed, ratioChecked) {
     if (busy && busyAction === "shoot") return cancelShoot();
     const plan = timingPlan();
     if (plan.warn && !plan.shots.length) { toast(plan.warn, 6000); return; }
@@ -18186,7 +18196,8 @@
       return;
     }
     // Sem proporção do rig: pergunta uma vez, antes do primeiro disparo (decisão do dono, 2026-12-19 e 23)
-    if (rigRatio.ask && !rigRatio.ratio) { rigRatioAsk(() => startShoot(confirmed)); return; }
+    // (lida na hora: o projeto ou o perfil podem ter mudado desde a última leitura)
+    if (!ratioChecked) { rigRatioLoad().then(() => { if (rigRatio.ask && !rigRatio.ratio) rigRatioAsk(() => startShoot(confirmed, true)); else startShoot(confirmed, true); }); return; }
     shootPlan = plan;
     shootMissing = [];
     const schedule = timing.mode === "all" ? "" : plan.shots.map((s) => s.cam + ":" + s.t).join(",");
