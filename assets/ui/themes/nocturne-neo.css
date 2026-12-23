@@ -3809,3 +3809,11 @@ table.cs td.cs-rigratio { white-space: nowrap; }
 /* Rig ratio: o "keeps N%" dentro de um "?" redondo, âmbar (2026-12-23) */
 .cs-rec-q { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; margin-left: 8px; border: 1px solid var(--noct-pending); border-radius: 50%; color: var(--noct-pending); font: 700 11px/1 var(--noct-font-mono); box-sizing: border-box; padding-left: .5px; cursor: help; vertical-align: middle; }
 
+
+/* Rig ratio: o botão pequeno que confere a proporção da câmera com uma foto (2026-12-23) */
+.cs-rec-shot { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-left: 8px; padding: 0; border: 1px solid var(--noct-border-strong); border-radius: 0; background: transparent; color: var(--noct-text-muted); cursor: pointer; vertical-align: middle; }
+.cs-rec-shot:hover:not(:disabled) { color: var(--noct-primary); border-color: var(--noct-primary); }
+.cs-rec-shot:disabled { opacity: .4; cursor: default; }
+.cs-rec-shot.on { opacity: 1; color: var(--noct-primary); border-color: var(--noct-primary); animation: csRecShot 1s linear infinite; }
+@keyframes csRecShot { 50% { opacity: .35; } }
+.cs-rec-q.calm { border-color: var(--noct-border-strong); color: var(--noct-text-muted); }

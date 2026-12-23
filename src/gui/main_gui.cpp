@@ -5718,6 +5718,64 @@ namespace
             return "null";
         });
 
+        // ratioPhotoOf(espera, câmera): uma foto só da câmera pedida, para conferir a proporção que ela grava
+        // (botão ao lado da proporção de cada câmera no Camera settings; pedido do dono em 2026-12-23). A foto é
+        // medida e jogada fora; nada entra em sessão nenhuma. Avisa com "ratioPhotoOne" (largura e altura).
+        window.bind("ratioPhotoOf", [&](const std::string& request) -> std::string
+        {
+            const auto args = ParseStringArgs(request);
+            if (args.size() < 2 || args[1].empty())
+                return "null";
+            SequenceSettings settings;
+            settings.countdownSeconds = 0;
+            settings.sessionCount = 1;
+            settings.downloadWaitSeconds = std::max(1, std::atoi(args[0].c_str()));
+            settings.playSounds = false;
+            const std::string camera = args[1];
+            settings.schedule.push_back({ camera, 0 });
+            run("ratioPhotoOne", [&, settings, camera]
+            {
+                int width = 0, height = 0;
+                if (!cameraConnecting())
+                {
+                    std::set<std::string> before;
+                    for (const auto& session : orderStore.ListSessions())
+                        before.insert(session.name);
+                    EnsureSingleShot(controller, singleShotWarned);
+                    const std::string previous = controller.GetOutputFolder();
+                    controller.SetOutputFolder(orderStore.Root().string());
+                    if (fakeCount)
+                        fakeRun(settings);
+                    else
+                        controller.RunSequence(settings);
+                    controller.SetOutputFolder(previous);
+                    std::error_code ec;
+                    for (const auto& session : orderStore.ListSessions())
+                    {
+                        if (before.count(session.name))
+                            continue;
+                        const std::filesystem::path fresh = orderStore.SessionDir(session.name);
+                        // (o JPEG primeiro: é a forma que a câmera grava de fato; o RAW guarda o sensor inteiro)
+                        for (int pass = 0; pass < 2 && width <= 0; ++pass)
+                            for (const auto& photo : session.photos)
+                            {
+                                if (photo.camera != camera || photo.previewable != (pass == 0))
+                                    continue;
+                                int w = 0, h = 0;
+                                if (Export::PhotoSize(fresh / std::filesystem::u8path(photo.file), w, h) && w > 0 && h > 0)
+                                {
+                                    width = w; height = h;
+                                    break;
+                                }
+                            }
+                        std::filesystem::remove_all(fresh, ec);
+                    }
+                }
+                listener.Emit(Json("ratioPhotoOne").Add("camera", camera).Add("ok", width > 0 && height > 0).Add("width", width).Add("height", height));
+            });
+            return "null";
+        });
+
         // cancelTest(): para o Test shot (com ou sem ajuste) entre uma foto e outra ou
         // esperando as fotos; com ajuste, as câmeras voltam como estavam.
         std::atomic<bool> testCancel{ false };

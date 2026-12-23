@@ -11771,6 +11771,7 @@
       log("Match automatically: " + (blocks.length ? plural(blocks.length, "camera", "cameras") + " changed" : "no change"), e.ok ? "ok" : "warn");
     },
     orderPhotoOne(e) { if (order.one) orderGotOne(e); else alGotOne(e); },
+    ratioPhotoOne(e) { csRatioChecked(e); },
     orderPhotos(e) {
       csCardHide();
       if (csTest.capturing && csTest.cancelling) return;  // cancelado: as fotos não são mostradas
@@ -14294,7 +14295,51 @@
     });
   }
   // O que a câmera grava: a última foto de teste; senão o ajuste lido da câmera; senão a foto dela na sessão mais nova
+  // Conferir a proporção de uma câmera com uma foto tirada na hora (botão pequeno ao lado da proporção; dono, 2026-12-23):
+  // se a foto não sai na proporção do rig, o app tenta pôr a do rig na câmera; se a câmera não tem essa, a que ela
+  // aceita e menos recorta; se não dá para trocar pelo app, avisa. got: câmera -> { ratio, status, note }
+  const csCheck = { camera: "", got: {} };
+  function csRatioCheck(c) {
+    if (busy || csTest.capturing || csCheck.camera || typeof window.ratioPhotoOf !== "function") return;
+    if (!c.connected && !placedCameras().some((x) => x.name === c.camera && x.connected)) { toast(c.camera + " is not connected.", 0, { warn: true }); return; }
+    csCheck.camera = c.camera;
+    csRender();
+    window.ratioPhotoOf(String(intValue(ui.downloadWait, 1, 10)), c.camera);
+  }
+  function csRatioChecked(e) {
+    const camera = csCheck.camera; csCheck.camera = "";
+    if (!camera || e.camera !== camera) { csRender(); return; }
+    const c = camSettings.find((x) => x.camera === camera);
+    const shot = e.ok ? ratioName(e.width, e.height) : "";
+    if (!c || !shot) { toast("The photo of " + camera + " could not be taken. Try again when the camera is ready.", 0, { warn: true }); csRender(); return; }
+    const rig = rigRatio.ratio, got = csCheck.got[camera] = { ratio: shot, status: "", note: "" };
+    const a = c.settings && c.settings.aspect, choices = a && a.available ? a.choices.filter(([, l]) => RATIOS[l]) : [];
+    if (!rig) { got.note = "Checked with a photo: this camera records " + shot + "."; log(camera + " records " + shot + " (checked with a photo)", "ok"); }
+    else if (shot === rig) { got.status = "ok"; got.note = "Checked with a photo: this camera records " + rig + ", the ratio of the rig."; log(camera + " records " + rig + ", the ratio of the rig (checked with a photo)", "ok"); }
+    else {
+      const exact = choices.find(([, l]) => l === rig);
+      const best = exact || choices.slice().sort((x, y) => keepFraction(y[1], rig) - keepFraction(x[1], rig))[0];
+      if (best && (exact || keepFraction(best[1], rig) > keepFraction(shot, rig))) {
+        csSet(camera, "aspect", +best[0]);
+        got.ratio = best[1];
+        got.status = exact ? "set" : "closest";
+        got.note = exact ? "The photo came out in " + shot + ", so the app set this camera to " + rig + ", the ratio of the rig."
+          : "The photo came out in " + shot + " and this camera has no " + rig + ". The app set it to " + best[1] + ", the ratio it accepts that is cropped the least (keeps " + keepPercent(best[1], rig) + "%).";
+        const say = exact ? camera + ": " + shot + " → " + rig + ", the ratio of the rig" : camera + ": no " + rig + " on this camera; set to " + best[1] + ", the one cropped the least (keeps " + keepPercent(best[1], rig) + "%)";
+        log(say, exact ? "ok" : "warn"); toast(say, 0, exact ? undefined : { warn: true });
+      } else {
+        got.status = "cannot";
+        got.note = choices.length ? "The photo came out in " + shot + ". This camera has no " + rig + ", and none of the ratios it accepts is cropped less than " + shot + ". It stays in " + shot + " (keeps " + keepPercent(shot, rig) + "%)."
+          : "The photo came out in " + shot + ". The app could not change the ratio of this camera: change it in the camera menu, then check again.";
+        const say = choices.length ? camera + " stays in " + shot + ": it has no " + rig + " and no ratio that is cropped less" : camera + ": the app could not change the ratio (" + shot + "). Change it in the camera menu";
+        log(say, "warn"); toast(say, 0, { warn: true });
+      }
+    }
+    csRender();
+  }
   function recordedRatio(c) {
+    const got = csCheck.got[c.camera];
+    if (got && RATIOS[got.ratio]) return got.ratio;
     const shot = csTest.ratios[c.camera];
     if (shot && RATIOS[shot.shot]) return shot.shot;
     const st = c.settings && c.settings.aspect;
@@ -14371,18 +14416,32 @@
     if (k === "aspect") {
       // V3: o que a câmera grava e quanto de cada foto entra na proporção do rig; a que diverge é um botão âmbar
       td.classList.add("cs-rigratio");
-      const rec = recordedRatio(c), rig = rigRatio.ratio;
-      if (!rec) { td.appendChild(csText("—", "na", "Not known yet: it shows after a photo from this camera, or when the camera reports its ratio.")); return td; }
+      const rec = recordedRatio(c), rig = rigRatio.ratio, got = csCheck.got[c.camera];
+      // O botão pequeno: uma foto desta câmera agora, para conferir (e acertar) a proporção dela
+      const shoot = () => {
+        const on = csCheck.camera === c.camera;
+        const sb = el("button", "cs-rec-shot" + (on ? " on" : "")); sb.type = "button";
+        sb.innerHTML = icon("photo", 13);
+        sb.setAttribute("aria-label", "Check the ratio of this camera with a photo");
+        sb.dataset.itip = on ? "Taking a photo with this camera…" : "Takes a photo with this camera now and checks its ratio" + (rig ? " against the " + rig + " of the rig. If it differs, the app sets " + rig + " on the camera; if the camera has no " + rig + ", the ratio it accepts that is cropped the least." : ".") + " The photo is not kept.";
+        sb.disabled = !!csCheck.camera || busy || csTest.capturing;
+        sb.addEventListener("click", () => csRatioCheck(c));
+        return sb;
+      };
+      const noteQ = (text, amber) => { const q = el("span", "cs-rec-q" + (amber ? "" : " calm"), "?"); q.dataset.itip = text; return q; };
+      if (!rec) { td.append(csText("—", "na", "Not known yet: it shows after a photo from this camera, or when the camera reports its ratio."), shoot()); return td; }
       if (!rig || rec === rig) {
-        td.appendChild(el("span", "cs-rec", rec));
+        td.append(el("span", "cs-rec", rec), shoot());
+        if (got && got.note) td.appendChild(noteQ(got.note, false));
         return td;
       }
       const keep = keepPercent(rec, rig);
       const b = el("button", "cs-rec-diff", rec); b.type = "button";
       // (o "keeps N%" fica dentro de um "?", para a coluna ocupar menos; dono, 2026-12-23)
       const q = el("span", "cs-rec-q", "?");
-      q.dataset.itip = "Keeps " + keep + "%. This camera records " + rec + "; in the " + rig + " of the rig, " + keep + "% of each photo is used and the rest is cropped.";
-      td.append(b, q);
+      q.dataset.itip = "Keeps " + keep + "%. This camera records " + rec + "; in the " + rig + " of the rig, " + keep + "% of each photo is used and the rest is cropped." + (got && got.note ? " " + got.note : "");
+      if (got && got.status === "cannot") td.classList.add("cs-rec-cannot");
+      td.append(b, shoot(), q);
       const choice = (cam) => { const a = cam.settings.aspect; const o = a && a.available && a.choices.find(([, l]) => l === rig); return o ? o[0] : null; };
       b.addEventListener("click", () => {
         const r = b.getBoundingClientRect();
@@ -15221,7 +15280,7 @@
     }
     const changes = e.changes || [];
     // Proporção real de cada foto contra a informada (Parte 2 da Proporção): fica para a tabela do Camera settings
-    csTest.ratios = {};
+    csTest.ratios = {}; csCheck.got = {};
     (e.ratios || []).forEach((r) => { csTest.ratios[r.camera] = r; });
     csGallery.refreshMarks();
     const wrong = (e.ratios || []).filter((r) => r.differs);
@@ -15904,7 +15963,7 @@
     })));
     Promise.all(probes).then(() => {
       if (!csTest.has) return;  // as fotos já foram descartadas
-      csTest.ratios = {};
+      csTest.ratios = {}; csCheck.got = {};
       Object.keys(found).forEach((name) => {
         const c = camSettings.find((x) => x.camera === name);
         const a = c && c.settings && c.settings.aspect;
