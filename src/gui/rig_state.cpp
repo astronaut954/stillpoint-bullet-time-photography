@@ -64,6 +64,8 @@ namespace Rig
         return c;
     }
 
+    bool ValidRatio(const std::string& ratio) { return ratio == "3:2" || ratio == "4:3" || ratio == "16:9" || ratio == "1:1"; }
+
     State Load(const std::filesystem::path& file)
     {
         State state;
@@ -76,6 +78,7 @@ namespace Rig
         if (root.has("panel")) state.panel = JsonLite::Stringify(root.get("panel"), 0);
         if (root.get("alignment").isObject()) state.alignment = JsonLite::Stringify(root.get("alignment"), 0);
         if (root.get("alignMarks").asString() == "even" || root.get("alignMarks").asString() == "uneven") state.alignMarks = root.get("alignMarks").asString();
+        if (ValidRatio(root.get("ratio").asString())) state.ratio = root.get("ratio").asString();
         for (const auto& item : root.get("order").items())
             if (!item.asString().empty() && !Has(state.order, item.asString())) state.order.push_back(item.asString());
         for (const auto& item : root.get("cameras").items())
@@ -117,6 +120,7 @@ namespace Rig
             if (ok) root.set("alignment", alignment);
         }
         if (!state.alignMarks.empty()) root.set("alignMarks", state.alignMarks);
+        if (ValidRatio(state.ratio)) root.set("ratio", state.ratio);
         JsonLite::Value order = JsonLite::Value::NewArray();
         for (const auto& serial : state.order) order.push(JsonLite::Value(serial));
         root.set("order", order);

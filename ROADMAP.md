@@ -64,6 +64,14 @@ Manter esta lista em dia sempre que algo entrar, sair ou for publicado.
   (4) o rig atual passa a ser do app. O alinhamento por sessão na janela principal **não** entra antes do merge: será
   elaborado junto com a edição de fotos (Lightroom e Photoshop), porque ambos usam a etapa `EDIT` do Export e o dono
   acredita que essa etapa não precisa, nem deveria, ser exclusiva do Export.
+- **Proporção do rig, parte 1 (feita em 2026-12-23)**: decisões do dono: a proporção única é a de **saída** (o recorte
+  que o Stillpoint entrega; as câmeras continuam gravando como estão), com a ação opcional de pô-la nos corpos;
+  `Camera settings` pela V3 do protótipo "Proporção única do rig"; a pergunta da primeira vez na versão de uma linha;
+  sessões antigas em `AS SHOT` ganham a proporção da maioria das fotos. Feito: a proporção guardada no rig (e no Rig
+  profile, com as Camera settings), a pergunta antes do primeiro disparo, as sessões nascendo com ela, a coluna
+  `RIG RATIO`. **Falta (parte 2)**: tirar `As shot` das escolhas (Framing do Export, `NEW SESSIONS` do Align cameras,
+  que passa a ser a mesma proporção do rig), converter as sessões antigas em `AS SHOT` (menos as de enquadramento
+  travado por edição) e limpar os avisos de "Mixed ratios" que perdem o sentido.
 - **Uma proporção só para o rig, e o fim do `AS SHOT`** (proposta do dono, 2026-12-19; discutir junto com o item
   "Retirar o `AS SHOT`" antes de implementar):
   - em Camera settings a pessoa escolhe **uma mesma proporção para todas** as câmeras; não dá mais para pôr uma em

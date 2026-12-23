@@ -3785,3 +3785,24 @@ button.cs-step:not(.on):hover { border-color: var(--noct-border); color: var(--n
 .trash-version.latest { color: var(--noct-primary); border-color: var(--noct-primary); }
 .trash-row.blocked .trash-main b .trash-version { opacity: 1; }
 .trash-row.blocked .trash-main b:has(.trash-version) { opacity: 1; color: var(--noct-text-muted); }
+
+/* ---- Proporção do rig (2026-12-23; protótipos "Proporção única do rig": a pergunta e a V3 do Camera settings) ---- */
+.dialog:has(.ratio-ask) { width: 860px; max-width: calc(100vw - 40px); }
+.ratio-ask { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 4px 19px 18px; }
+.ratio-ask-card { display: block; text-align: left; padding: 14px 12px; border: 1px solid var(--noct-border-strong); background: transparent; color: inherit; cursor: pointer; border-radius: 0; font: inherit; }
+.ratio-ask-card:hover { border-color: var(--noct-primary); }
+.ratio-ask-card.on { border-color: var(--noct-primary); background: rgba(0, 255, 65, .07); }
+.ratio-ask-frame { display: flex; align-items: center; justify-content: center; height: 70px; margin-bottom: 12px; }
+.ratio-ask-frame i { display: block; border: 2px solid var(--noct-text-muted); }
+.ratio-ask-card.on .ratio-ask-frame i { border-color: var(--noct-primary); }
+.ratio-ask-card b { display: block; font: 700 18px var(--noct-font-mono); color: var(--noct-primary); margin-bottom: 8px; white-space: nowrap; }
+.ratio-ask-most { font: 700 9px var(--noct-font-mono); letter-spacing: .1em; text-transform: uppercase; border: 1px solid var(--noct-primary); padding: 2px 5px; margin-left: 10px; vertical-align: 3px; }
+.ratio-ask-line { display: block; font: 12px/1.5 var(--noct-font-mono); color: var(--noct-text-muted); }
+.ratio-ask-line.keep { color: var(--noct-pending); }
+table.cs td.cs-rigratio { white-space: nowrap; }
+.cs-rec { font: 13px var(--noct-font-mono); color: var(--noct-primary); padding: 5px 0; }
+.cs-rec-keep { font: 12px var(--noct-font-mono); color: var(--noct-text-dim); margin-left: 8px; }
+.cs-rec-keep.diff { color: var(--noct-pending); }
+.cs-rec-diff { font: 700 13px var(--noct-font-mono); color: var(--noct-pending); border: 1px dashed var(--noct-pending); background: transparent; padding: 5px 8px; cursor: pointer; border-radius: 0; }
+.cs-rec-diff:hover { background: rgba(255, 176, 0, .12); }
+.cs-rec-why { max-width: 330px; padding: 10px 12px; font: 12px/1.5 var(--noct-font-mono); color: var(--noct-text-muted); white-space: normal; }

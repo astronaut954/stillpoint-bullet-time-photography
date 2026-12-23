@@ -106,6 +106,7 @@ class T:
             f.write("project=%s\nlightroomPath=%s\nphotoshopPath=%s\npref.splash=off\n" % (self.project, lr_app, self.ps_app))
         env = dict(os.environ, HOME=self.home, STILLPOINT_DATA=self.data, STILLPOINT_RESOURCES=ROOT,
                    STILLPOINT_FAKE_CAMERAS="4", STILLPOINT_TEST_PORT=str(PORT), STILLPOINT_TEST_LR_RUNNING="1",
+                   STILLPOINT_NO_RATIO_ASK="1",  # (os cenários antigos são do tempo em que as sessões nasciam "As shot"; rig_ratio liga a pergunta)
                    STILLPOINT_TEST_CAMERAS=os.path.join(self.tmp, "cameras-changed.txt"))
         self.app_log = open(os.path.join(self.tmp, "app-stderr.txt"), "w")
         self.env = env
@@ -448,6 +449,55 @@ def scenario_cleared(t, name, photos):
     t.lr.export(t.originals(name), t.project, name)
     check(t, "Edited 1 / 4", t.wait(lambda: t.project_tag(name) == "Edited 1 / 4"), t.project_tag(name))
     check(t, "the edit of photo 02 is in the trash", t.wait(lambda: any(i.get("editsOnly") and i["session"] == name for i in t.trash())))
+
+
+def scenario_rig_ratio(t, name, photos):
+    """A proporção do rig (decisões do dono, 2026-12-21 e 23): a pergunta antes do primeiro disparo, as sessões nascendo
+    com ela e a coluna Rig ratio do Camera settings (V3)."""
+    line("\n== Rig ratio: the question before the first shot, sessions born with it, Camera settings")
+    t.js("() => window.rigRatio('none')")
+    t.env.pop("STILLPOINT_NO_RATIO_ASK", None)
+    t.env.update(STILLPOINT_FAKE_CAMERAS="8", STILLPOINT_FAKE_PHOTOS="pole")
+    t.restart_app(); time.sleep(2)
+    t.wait(lambda: t.js("() => !document.getElementById('shootBtn').disabled"), 30)
+    before = {s["name"] for s in t.sessions()}
+    t.page.click("#shootBtn"); time.sleep(0.8)
+    cards = t.js("() => [...document.querySelectorAll('.ratio-ask-card')].map(c => [c.dataset.ratio, c.classList.contains('on'), c.getBoundingClientRect().top])")
+    check(t, "rig ratio: with no ratio chosen, Fire asks 'Choose the aspect ratio of this rig' first, with the four ratios in one row and one marked",
+          t.dialog_title() == "Choose the aspect ratio of this rig" and [c[0] for c in cards] == ["3:2", "4:3", "16:9", "1:1"] and len({c[2] for c in cards}) == 1 and sum(1 for c in cards if c[1]) == 1
+          and not [s for s in t.sessions() if s["name"] not in before], (t.dialog_title(), cards))
+    t.js("() => document.querySelector('.ratio-ask-card[data-ratio=\"16:9\"]').click()"); time.sleep(0.3)
+    use = t.js("() => document.querySelector('#dialogActions .btn-primary').textContent")
+    t.js("() => document.querySelector('#dialogActions .btn-primary').click()")
+    new = t.wait(lambda: [s for s in t.sessions() if s["name"] not in before and len(s["photos"]) >= 8], 40)
+    time.sleep(2.5)
+    born = t.session(new[0]["name"]) if new else {}
+    check(t, "rig ratio: the chosen card names the button (Use 16:9); the shot goes on and the session is born with that ratio, with no Mixed ratios question",
+          use == "Use 16:9" and bool(new) and str(born.get("crop", "")).startswith("16:9|") and t.js("() => window.rigRatio()").get("ratio") == "16:9" and t.dialog_title() != "Mixed ratios",
+          (use, born.get("crop"), t.dialog_title()))
+    t.dismiss()
+    t.page.click("#shootBtn")
+    again = t.wait(lambda: [s for s in t.sessions() if s["name"] not in before and s["name"] != new[0]["name"] and len(s["photos"]) >= 8], 40)
+    check(t, "rig ratio: the next shot does not ask again", bool(again) and t.dialog_title() != "Choose the aspect ratio of this rig", t.dialog_title())
+    time.sleep(2); t.dismiss()
+    # Camera settings, V3
+    t.js("() => document.getElementById('camSettingsBtn').click()"); time.sleep(7)
+    cs = t.js("() => { const tb = document.querySelector('#csBody table.cs'); const col = [...tb.rows[0].cells].findIndex(c => c.textContent === 'Rig ratio'); const rows = [...tb.rows].slice(1); return [col, rows[0].cells[col].querySelector('select').value, rows.slice(1).map(r => r.cells[col].innerText.replace(/\\s+/g, ' ').trim())]; }")
+    check(t, "Camera settings: the Rig ratio column has the rig's ratio in All cameras, and each camera shows what it records and how much of each photo is used (the ones that differ in amber)",
+          cs[0] > 0 and cs[1] == "16:9" and cs[2].count("16:9100%") == 1 and cs[2].count("3:2keeps 84%") == 7, cs)
+    t.js("() => document.querySelector('#csBody .cs-rec-diff').click()"); time.sleep(0.5)
+    menu = t.js("() => { const m = document.querySelector('.app-menu, .popup-menu, [class*=menu]:not(.hidden) .cs-rec-why'); const why = document.querySelector('.cs-rec-why'); const root = why ? why.closest('[class*=menu]') : null; return root ? [why.textContent, [...root.querySelectorAll('button')].map(b => b.textContent + (b.disabled ? ' [off]' : ''))] : null; }")
+    check(t, "Camera settings: clicking a camera that differs explains it and offers to set the rig's ratio on this camera or on all that differ",
+          bool(menu) and menu[0].startswith("This camera records 3:2. In the 16:9 of the rig, 84% of each photo is used.") and len(menu[1]) == 2 and menu[1][0].startswith("Set 16:9 on this camera") and menu[1][1].startswith("Set 16:9 on the 7 cameras that differ"), menu)
+    t.page.keyboard.press("Escape"); time.sleep(0.3)
+    t.js("() => { const s = document.querySelector('#csBody tr.all td.cs-rigratio select, #csBody tr.all select'); }")
+    t.js("() => document.getElementById('csDone').click()"); time.sleep(0.6)
+    t.undo(); time.sleep(0.2)
+    t.js("() => window.rigRatio('none')")
+    t.env["STILLPOINT_NO_RATIO_ASK"] = "1"
+    t.env["STILLPOINT_FAKE_CAMERAS"] = "4"
+    t.env.pop("STILLPOINT_FAKE_PHOTOS", None)
+    t.restart_app()
 
 
 def scenario_nested_restore_undo(t, name, photos):
@@ -5417,7 +5467,7 @@ def main():
                 only = os.environ.get("STILLPOINT_TEST_ONLY", "")  # para depurar: só os cenários com este nome
                 for sc in [x for x in (scenario_cleared, scenario_delete_edit_undo, scenario_photo_delete_restore,
                            scenario_remove_from_collection, scenario_delete_session, scenario_cancel, scenario_rapid_in_lightroom, scenario_crop_before_lightroom,
-                           scenario_export_edit, scenario_export_trash, scenario_lightroom_crop, scenario_undo_own_item, scenario_orientation, scenario_selection_kept, scenario_align_undo, scenario_flip, scenario_photoshop, scenario_rig_state, scenario_align_marks, scenario_align_cameras, scenario_camera_tags, scenario_guided_aim, scenario_live_many, scenario_custom_drag, scenario_align_gone, scenario_align_uneven, scenario_align_tools, scenario_align_drag, scenario_align_entry, scenario_resolution, scenario_rig_profile, scenario_work_progress, scenario_rig_update, scenario_nested_restore_undo) if any(o in x.__name__ for o in only.split(","))]:  # vários, separados por vírgula
+                           scenario_export_edit, scenario_export_trash, scenario_lightroom_crop, scenario_undo_own_item, scenario_orientation, scenario_selection_kept, scenario_align_undo, scenario_flip, scenario_photoshop, scenario_rig_state, scenario_align_marks, scenario_align_cameras, scenario_camera_tags, scenario_guided_aim, scenario_live_many, scenario_custom_drag, scenario_align_gone, scenario_align_uneven, scenario_align_tools, scenario_align_drag, scenario_align_entry, scenario_resolution, scenario_rig_profile, scenario_work_progress, scenario_rig_update, scenario_rig_ratio, scenario_nested_restore_undo) if any(o in x.__name__ for o in only.split(","))]:  # vários, separados por vírgula
                     try:
                         sc(t, name, photos)
                     except Exception:  # noqa: BLE001

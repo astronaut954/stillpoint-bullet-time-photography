@@ -45,9 +45,14 @@ namespace Rig
         std::string panel;                 // JSON da página: Countdown, Sessions, Download wait e Timing
         std::string alignment;             // JSON do alinhamento das câmeras (etapa 21; Test shot › Align cameras)
         std::string alignMarks;            // "even" ou "uneven": o que a pessoa disse das marcas do suporte ("" = não disse)
+        // A proporção do rig (decisão do dono, 2026-12-21 e 23): "3:2", "4:3", "16:9" ou "1:1"; "" = ainda não escolhida.
+        // É o recorte que o Stillpoint entrega (tela, alinhamento, exportação); as câmeras continuam gravando como
+        // estão. As sessões nascem com ela. No Rig profile vai junto das Camera settings.
+        std::string ratio;
         std::vector<std::string> order;    // números de série, na ordem do Project (inclui as que não estão ligadas)
         std::map<std::string, Camera> cameras;
     };
+    bool ValidRatio(const std::string& ratio);
     State Load(const std::filesystem::path& file);
     bool Save(const std::filesystem::path& file, const State& state);
     std::filesystem::path FileIn(const std::filesystem::path& projectRoot);

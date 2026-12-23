@@ -2292,16 +2292,22 @@ namespace
                     const std::string alignment = alignCurrent(true);
                     Json info;
                     info.Add("shotAt", shotAt).Add("timing", timingText).Add("plan", planText).Raw("cameras", cams);
+                    // A proporção do rig: a sessão nasce com ela (com ou sem alinhamento; decisão do dono, 2026-12-21)
+                    std::string rigRatio;
+                    { std::lock_guard<std::mutex> lock(rigMutex); rigRatio = rigState.ratio; }
+                    if (alignment.empty() && !rigRatio.empty())
+                        info.Add("crop", rigRatio + "|0.500|0.500");
                     if (!alignment.empty())
                     {
                         info.Raw("alignment", alignment);
                         // A sessão nasce com a proporção salva no Align cameras (o Export deixa trocar depois)
                         bool ok = false;
                         const JsonLite::Value rig = JsonLite::Parse(alignment, &ok);
-                        const std::string ratio = ok ? rig.get("ratio").asString() : std::string(), orient = ok ? rig.get("orient").asString() : std::string();
+                        const std::string alignRatio = ok ? rig.get("ratio").asString() : std::string(), orient = ok ? rig.get("orient").asString() : std::string();
+                        const std::string ratio = !rigRatio.empty() ? rigRatio : alignRatio;  // (a do rig manda; a do alinhamento é a de quando ele foi salvo)
                         // (e com a resolução: quarto campo "low" = pela câmera de menor resolução)
                         const bool low = ok && rig.get("res").asString() == "low";
-                        if (ok && rig.get("cameras").items().size() > 0 && !ratio.empty() && ratio != "asshot")
+                        if (ok && (rig.get("cameras").items().size() > 0 || !rigRatio.empty()) && !ratio.empty() && ratio != "asshot")
                             info.Add("crop", ratio + (orient.empty() ? "" : "/" + orient) + "|0.500|0.500" + (low ? "|low" : ""));
                         else if (low && rig.get("cameras").items().size() > 0)
                             info.Add("crop", std::string("asshot|0.500|0.500|low"));
@@ -4551,6 +4557,7 @@ namespace
                 for (const auto& [serial, cam] : from.cameras) rigState.cameras[serial] = cam;
                 rigState.alignment = from.alignment;
                 rigState.alignMarks = from.alignMarks;
+                rigState.ratio = from.ratio;
             };
             const auto afterLoad = [&]
             {
@@ -6846,6 +6853,23 @@ namespace
                 rigSave();
             }
             return JsonString(rigState.alignMarks);
+        });
+        // rigRatio() / rigRatio("3:2"): a proporção do rig (ver Rig::State::ratio). Lê, ou guarda com o projeto. "ask":
+        // falta escolher e o app deve perguntar antes do primeiro disparo (com projeto aberto; STILLPOINT_NO_RATIO_ASK=1
+        // desliga a pergunta, para o teste automático, que tem cenários do tempo em que as sessões nasciam "As shot").
+        window.bind("rigRatio", [&](const std::string& request) -> std::string
+        {
+            const auto args = ParseStringArgs(request);
+            std::lock_guard<std::mutex> lock(rigMutex);
+            // ("none": volta a "não escolhida", para o desfazer da primeira escolha)
+            if (!args.empty() && (Rig::ValidRatio(args[0]) || args[0] == "none") && rigState.ratio != (args[0] == "none" ? std::string() : args[0]))
+            {
+                rigState.ratio = args[0] == "none" ? std::string() : args[0];
+                rigSave();
+            }
+            const char* off = std::getenv("STILLPOINT_NO_RATIO_ASK");
+            return Json("rigRatio").Add("ratio", rigState.ratio)
+                .Add("ask", rigState.ratio.empty() && !rigFolder.empty() && !(off && std::string(off) == "1")).Str();
         });
         // alignInfo(): o alinhamento guardado (null se não houver), com o que mudou desde então ("changes", "added")
         window.bind("alignInfo", [&](const std::string&) -> std::string

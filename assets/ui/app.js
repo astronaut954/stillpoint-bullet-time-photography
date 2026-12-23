@@ -622,6 +622,7 @@
       const b = document.createElement("button");
       b.className = "btn " + (a.danger ? "btn-danger" : a.primary ? "btn-primary" : a.link ? "btn-link" : "btn-secondary") + (a.left ? " btn-left" : "");
       b.textContent = a.label;
+      if (a.hidden) b.style.display = "none";  // (só para o Esc e o clique fora fecharem sem escolher)
       if (a.cancel) b.dataset.cancel = "1";  // (o botão que o Esc e o clique fora acionam, quando não é o "Cancel")
       b.addEventListener("click", () => { if (!a.keep) ui.dialogOverlay.classList.add("hidden"); a.onClick && a.onClick(); });
       ui.dialogActions.appendChild(b);
@@ -2620,6 +2621,9 @@
     // Sessão que sobrou de algo cancelado (bullet time ou Reorder cameras): a última linha do Activity é o
     // cancelamento; a mistura fica só nos detalhes técnicos e na etiqueta da sessão (pedido do dono, 2026-12-11)
     if (Date.now() - lastCancelAt < 20000) { ratioBatch.pop(); if (!ratioBatch.length) clearTimeout(ratioBatchTimer); return; }
+    // Com a proporção do rig escolhida a sessão já nasce recortada nela: nada a pedir à pessoa, fica só nos detalhes
+    // técnicos e na etiqueta âmbar da sessão (2026-12-23)
+    if (rigRatio.ratio) { ratioBatch.pop(); if (!ratioBatch.length) clearTimeout(ratioBatchTimer); return; }
     clearTimeout(ratioBatchTimer);
     ratioBatchTimer = setTimeout(() => {
       const n = ratioBatch.length;
@@ -2861,7 +2865,8 @@
     if (!info.mixed) return;
     // Com as câmeras alinhadas a janela não abre (decisão M1 do dono, 2026-11-26): a proporção foi escolhida no Align
     // cameras e a sessão já nasceu com ela. Ficam a etiqueta na lista e a linha do disparo em âmbar.
-    if (rigOf(session)) {
+    // (o mesmo com a proporção do rig escolhida: a sessão já nasceu com ela; 2026-12-23)
+    if (rigOf(session) || rigRatio.ratio) {
       if (/^Done/.test(ui.progress.textContent) && !/Mixed ratios/.test(ui.progress.textContent)) { ui.progress.textContent += " · Mixed ratios"; ui.progress.classList.add("warn"); }
       return;
     }
@@ -5424,6 +5429,8 @@
     if (!w) return;
     Promise.resolve(window.alignSave(w.json)).then((info) => {
       al.saved = info || null;
+      // (a proporção escolhida em NEW SESSIONS é a do rig: uma fonte só)
+      try { const r = JSON.parse(w.json).ratio; if (RATIOS[r]) rigRatioSet(r, true); } catch (err) { /* sem proporção */ }
       alRenderEntry();
       alClose();
       log(w.text, w.warn ? "warn" : undefined);
@@ -13259,6 +13266,7 @@
     const handler = handlers[event.type];
     if (handler) handler(event);
     if (RIG_PROF_EVENTS[event.type]) rigProfRefreshSoon();
+    if (event.type === "project" || event.type === "projectChanged" || event.type === "rigProfilesChanged" || event.type === "rigAnswered") rigRatioLoad();
   };
   rigProfRefreshSoon(600);
   // Trocar, criar ou fechar o projeto com mudanças não salvas no perfil: pergunta antes (protótipo T2)
@@ -13716,7 +13724,7 @@
   // a cor (White balance, WB fine-tune, Picture Style e os ajustes dele) fica no painel "Color" (botão ±)
   // (reorganização pedida pelo dono, 2026-11-02)
   const CS_COLS = [["iso", "ISO"], ["tv", "Shutter"], ["av", "Aperture"], ["expcomp", "Exp. comp."], ["metering", "Metering"],
-    ["quality", "Format"], ["aspect", "Ratio"], ["color", "Color"]];
+    ["quality", "Format"], ["aspect", "Rig ratio"], ["color", "Color"]];
   const CS_NAMES = { quality: "Format", aspect: "Aspect ratio", wb: "White balance", style: "Picture Style", focus: "Focus", kelvin: "Color temperature", shiftab: "WB fine-tune A/B", shiftgm: "WB fine-tune G/M" };
   // Configurações que ficam no painel "Color" (botão ±), fora das colunas
   const CS_POP_KEYS = [["wb"], ["shift"], ["style"]];
@@ -14255,6 +14263,76 @@
     return box;
   }
 
+  // ---- Proporção do rig (decisões do dono, 2026-12-21 e 23; protótipos "Proporção única do rig": V3 e a pergunta) ----
+  // Uma proporção só para o rig: é o recorte que o Stillpoint entrega (as sessões nascem com ela); as câmeras continuam
+  // gravando como estão. Fica na linha All cameras do Camera settings; cada câmera mostra o que grava e quanto de cada
+  // foto é aproveitado; a que diverge fica âmbar e, ao clicar, oferece pôr a proporção do rig na câmera.
+  const rigRatio = { ratio: "", ask: false };
+  function rigRatioTake(r) { if (r) { rigRatio.ratio = r.ratio || ""; rigRatio.ask = !!r.ask; } return rigRatio; }
+  function rigRatioLoad() { return Promise.resolve(window.rigRatio ? window.rigRatio() : null).then(rigRatioTake); }
+  function rigRatioSet(v, quiet) {
+    const before = rigRatio.ratio;
+    return Promise.resolve(window.rigRatio(v || "none")).then((r) => {
+      rigRatioTake(r);
+      if (!$("csOverlay") || !$("csOverlay").classList.contains("hidden")) csRender();
+      if (!quiet && before !== rigRatio.ratio) {
+        const say = "Rig ratio: " + (rigRatio.ratio || "not chosen");
+        log(say, "ok");
+        recordAction({ label: say, undo: () => rigRatioSet(before, true), redo: () => rigRatioSet(v, true) });
+      }
+      return rigRatio;
+    });
+  }
+  // O que a câmera grava: a última foto de teste; senão o ajuste lido da câmera; senão a foto dela na sessão mais nova
+  function recordedRatio(c) {
+    const shot = csTest.ratios[c.camera];
+    if (shot && RATIOS[shot.shot]) return shot.shot;
+    const st = c.settings && c.settings.aspect;
+    if (st && st.available && RATIOS[st.label]) return st.label;
+    const newest = sessions.slice().sort((a, b) => (a.name < b.name ? 1 : -1))[0];
+    const info = newest && ratioInfoCached(newest.name);
+    if (!info) return "";
+    const item = sessionItems(newest).find((i) => i.file && i.file.indexOf("_" + c.camera + "_") >= 0);
+    return (item && info.byGroup[item.group]) || "";
+  }
+  function keepPercent(recorded, target) { return Math.round(keepFraction(recorded, target) * 100); }
+  // A pergunta da primeira vez: sem proporção escolhida, antes do primeiro disparo. Já vem marcada a da maioria das câmeras.
+  function rigRatioAsk(then) {
+    const known = camSettings.map(recordedRatio).filter(Boolean);
+    const counts = {};
+    known.forEach((r) => { counts[r] = (counts[r] || 0) + 1; });
+    const most = RATIO_ORDER.slice().sort((a, b) => (counts[b] || 0) - (counts[a] || 0))[0];
+    let pick = known.length ? most : "3:2";
+    const box = el("div", "ratio-ask");
+    const paint = () => {
+      box.innerHTML = "";
+      RATIO_ORDER.forEach((t) => {
+        const card = el("button", "ratio-ask-card" + (t === pick ? " on" : "")); card.type = "button"; card.dataset.ratio = t;
+        const frame = el("span", "ratio-ask-frame");
+        const h = Math.min(60, 96 / RATIOS[t]);
+        const shape = el("i", ""); shape.style.height = Math.round(h) + "px"; shape.style.width = Math.round(h * RATIOS[t]) + "px";
+        frame.appendChild(shape);
+        const name = el("b", "", t);
+        if (known.length && t === most) name.appendChild(el("span", "ratio-ask-most", "Most cameras"));
+        card.append(frame, name);
+        if (known.length) {
+          const same = counts[t] || 0, others = known.filter((r) => r !== t).map((r) => keepPercent(r, t));
+          card.appendChild(el("span", "ratio-ask-line", same ? same + " of " + known.length + " cameras record it" : "No camera records it"));
+          if (others.length) {
+            const lo = Math.min(...others), hi = Math.max(...others);
+            card.appendChild(el("span", "ratio-ask-line keep", lo === hi ? plural(others.length, "camera keeps", "cameras keep") + " " + lo + "%" : "cameras keep " + lo + " to " + hi + "%"));
+          }
+        }
+        card.addEventListener("click", () => { pick = t; paint(); ui.dialogActions.querySelector(".btn-primary").textContent = "Use " + pick; });
+        box.appendChild(card);
+      });
+    };
+    paint();
+    dialog("Choose the aspect ratio of this rig",
+      "Every session is shown, aligned and exported in this shape. The cameras keep recording as they are. You can change it later in Camera settings.",
+      [{ label: "Close", cancel: true, hidden: true }, { label: "Use " + pick, primary: true, onClick: () => rigRatioSet(pick).then(() => then && then()) }], box);
+  }
+
   // Célula de uma câmera
   function csCell(c, k, ref) {
     const td = document.createElement("td");
@@ -14278,6 +14356,36 @@
       td.classList.add("cs-color");
       td.appendChild(csStyleButton(c.camera, csColorLevel(c, ref), c));
       td.appendChild(csColorSummary(wbL, stL, csDiffers(c, "wb", ref), csDiffers(c, "style", ref) || csStyleDetailDiffers(c)));
+      return td;
+    }
+    if (k === "aspect") {
+      // V3: o que a câmera grava e quanto de cada foto entra na proporção do rig; a que diverge é um botão âmbar
+      td.classList.add("cs-rigratio");
+      const rec = recordedRatio(c), rig = rigRatio.ratio;
+      if (!rec) { td.appendChild(csText("—", "na", "Not known yet: it shows after a photo from this camera, or when the camera reports its ratio.")); return td; }
+      if (!rig || rec === rig) {
+        td.appendChild(el("span", "cs-rec", rec));
+        if (rig) td.appendChild(el("span", "cs-rec-keep", "100%"));
+        return td;
+      }
+      const keep = keepPercent(rec, rig);
+      const b = el("button", "cs-rec-diff", rec); b.type = "button";
+      td.append(b, el("span", "cs-rec-keep diff", "keeps " + keep + "%"));
+      const choice = (cam) => { const a = cam.settings.aspect; const o = a && a.available && a.choices.find(([, l]) => l === rig); return o ? o[0] : null; };
+      b.addEventListener("click", () => {
+        const r = b.getBoundingClientRect();
+        const differ = camSettings.filter((x) => { const q = recordedRatio(x); return q && q !== rig; });
+        const can = differ.filter((x) => choice(x) !== null);
+        const mine = choice(c);
+        popupMenuAt(r.left, r.bottom + 2, [
+          { html: el("div", "cs-rec-why", "This camera records " + rec + ". In the " + rig + " of the rig, " + keep + "% of each photo is used."
+            + (mine === null ? " It does not allow changing the ratio over USB: change it in the camera menu." : "")) },
+          "-",
+          { label: "Set " + rig + " on this camera", disabled: mine === null, dim: mine === null, onClick: () => csSet(c.camera, "aspect", +mine) },
+          { label: "Set " + rig + " on the " + plural(differ.length, "camera that differs", "cameras that differ"), disabled: !can.length, dim: !can.length,
+            onClick: () => can.forEach((x) => csSet(x.camera, "aspect", +choice(x))) },
+        ]);
+      });
       return td;
     }
     const st = c.settings[k];
@@ -14350,6 +14458,13 @@
       const af = camSettings.filter((c) => c.settings.focus && c.settings.focus.available && !c.focusManual).length;
       td.appendChild(af ? csText("AF on " + af, "warn", "Autofocus is on in " + plural(af, "camera", "cameras") + ". Turn the lens switch to MF.")
                         : csText("All MF", "ok"));
+      return td;
+    }
+    if (k === "aspect") {
+      // A proporção do rig: uma escolha só, do rig (não é o ajuste de cada câmera)
+      const opts = RATIO_ORDER.map((r) => [r, r]);
+      if (!rigRatio.ratio) opts.unshift(["", "Choose…", true]);
+      td.appendChild(csSelect(opts, rigRatio.ratio, (v) => { if (v) rigRatioSet(v); }, rigRatio.ratio ? "" : "diff"));
       return td;
     }
     if (!cams.length) { td.appendChild(csText("—", "na")); return td; }
@@ -18052,6 +18167,7 @@
     ]);
   });
   ui.shootBtn.addEventListener("click", () => startShoot(false));
+  rigRatioLoad();
   function startShoot(confirmed) {
     if (busy && busyAction === "shoot") return cancelShoot();
     const plan = timingPlan();
@@ -18069,6 +18185,8 @@
         [{ label: "Fix timing" }, { label: "Shoot anyway", primary: true, onClick: () => startShoot(true) }]);
       return;
     }
+    // Sem proporção do rig: pergunta uma vez, antes do primeiro disparo (decisão do dono, 2026-12-19 e 23)
+    if (rigRatio.ask && !rigRatio.ratio) { rigRatioAsk(() => startShoot(confirmed)); return; }
     shootPlan = plan;
     shootMissing = [];
     const schedule = timing.mode === "all" ? "" : plan.shots.map((s) => s.cam + ":" + s.t).join(",");

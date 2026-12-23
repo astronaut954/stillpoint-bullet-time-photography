@@ -80,6 +80,7 @@ namespace RigProfile
         if (!profile.hasOrder) state.order.clear();
         if (!profile.hasSettings)
             for (auto& [serial, cam] : state.cameras) cam.settings.clear();
+        if (!profile.hasSettings) state.ratio.clear();
         if (!profile.hasAlignment) { state.alignment.clear(); state.alignMarks.clear(); }
         if (!profile.hasOrder && !profile.hasSettings) state.cameras.clear();
         if (!Rig::Save(folder / "rig.json", state)) return false;
@@ -356,6 +357,7 @@ namespace RigProfile
                 if (c.name.empty()) { c.name = cam.name; c.model = cam.model; c.order = cam.order; }
                 c.settings = cam.settings;
             }
+            if (!from.ratio.empty()) to.ratio = from.ratio;  // (a proporção do rig vai com as Camera settings)
         }
         else if (part == "alignment")
         {
@@ -367,7 +369,7 @@ namespace RigProfile
     void ClearPart(const std::string& part, Rig::State& state)
     {
         if (part == "order") state.order.clear();
-        else if (part == "settings") { for (auto& [serial, cam] : state.cameras) cam.settings.clear(); }
+        else if (part == "settings") { for (auto& [serial, cam] : state.cameras) cam.settings.clear(); state.ratio.clear(); }
         else if (part == "alignment") { state.alignment.clear(); state.alignMarks.clear(); }
     }
 
@@ -408,6 +410,8 @@ namespace RigProfile
         if (part == "settings")
         {
             if (!profile.hasSettings) return "none";
+            if (!profile.state.ratio.empty() && !project.ratio.empty() && profile.state.ratio != project.ratio)
+                return say("settings: the rig ratio is " + project.ratio + ", the profile has " + profile.state.ratio);
             // (câmera tirada do rig conta só em Camera order, que diz quais câmeras fazem parte; decisão do dono, 2026-12-09)
             // (câmera nova que o perfil não tem não conta mais: B1, 2026-12-04; substitui a decisão de 2026-11-28)
             for (const auto& [serial, cam] : profile.state.cameras)
