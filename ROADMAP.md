@@ -3196,4 +3196,6 @@ Atualizar esta tabela sempre que uma função mudar de status.
 - Com ok do dono: `All cameras` manda a proporção para as câmeras (um pedido só, sem travar com 235), desfazer, `Settings` › `Shooting` › `Rig ratio` (`Sets the cameras` / `Crop only`), caixas da coluna, ícone I1, lista de proporções.
 - **Teste com as Canon de verdade adiado pelo dono** ("bem mais pra frente, quando terminarmos tudo"; ele está sem as câmeras): o ícone da foto trocar a proporção de uma câmera que diverge; a câmera que não tem a proporção do rig ir para a que menos recorta; a que não aceita troca pelo app. Lembrar antes do merge.
 - Rodada completa dos testes: última no `1a32c7e`; obrigatória antes do merge.
+- **Confirmado pelo dono (2026-12-24 18h22):** a sessão de formatos misturados com enquadramento travado por edição fica `MIXED` e não é convertida; a janela `Mixed ratios` fica fora; câmera que o app não troca fica igual às outras divergentes; nomes `Sets the cameras` / `Crop only`; verde fraco na lista.
+- **Item 2 (alinhar sem marcas impressas):** protótipos da primeira rodada em https://claude.ai/artifact/Xtf3L8aWY4sopyyWtfwDzd (P1/P2/P3: onde escolher; M1/M2: como conferir os pontos sugeridos); aguardando a escolha do dono.
 

@@ -2828,12 +2828,14 @@
     if (info && info.mixed) {
       t.classList.add("mixed");
       const keep = asShot ? null : keepShown(session.name, st);
-      const what = asShot ? "No single ratio: the sequence jumps between shapes. Choose an aspect ratio in Export sessions" + (info.suggest && info.keep ? " (" + info.suggest + " keeps " + info.keep[info.suggest] + "%)" : "") + ", or align the photos."
+      // (sem proporção e travada por edição: não manda escolher no Export, que está travado; 2026-12-24)
+      const what = asShot && framingLocked(session) ? "No single ratio: the sequence jumps between shapes. The framing cannot change while this session has edited photos."
+        : asShot ? "No single ratio: the sequence jumps between shapes. Choose an aspect ratio in Export sessions" + (info.suggest && info.keep ? " (" + info.suggest + " keeps " + info.keep[info.suggest] + "%)" : "") + ", or align the photos."
         : "Crop on export: " + say + (keep != null ? " (keeps " + keep + "%)" : "") + ". Every photo goes through the same frame, so nothing jumps.";
       t.dataset.itip = "Mixed ratios. " + ratioText(info) + " " + what;
       t.itipBuild = () => {
         const f = document.createDocumentFragment();
-        f.appendChild(el("div", "list-tip-head", "Mixed ratios · aspect ratio " + say));
+        f.appendChild(el("div", "list-tip-head", asShot ? "Mixed ratios" : "Mixed ratios · aspect ratio " + say));
         const g = el("div", "list-tip-groups");
         info.present.slice().sort((a, b) => (a === info.common) - (b === info.common)).forEach((r) => {
           const cams = Object.keys(info.byGroup).filter((k) => info.byGroup[k] === r).map(groupNumber).sort();
