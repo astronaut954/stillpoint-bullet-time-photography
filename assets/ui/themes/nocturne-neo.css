@@ -3862,4 +3862,7 @@ td.cs-rigratio .cs-sel.diff { width: auto; max-width: 118px; }
 .cs-rec-box.crop .cs-rec-shot, .cs-rec-box.crop.same .cs-rec-shot { margin: 0 1px 0 0; }
 .cs-rec-box .cs-rec-apply { width: 16px; height: 16px; margin: 0 1px 0 0; border: 0; }
 .cs-rec-box.unset { border-color: var(--noct-pending); }
+/* O ícone não muda de lugar no hover (a regra do hover trazia outra margem; 2026-12-24) */
+.cs-rec-box .cs-rec-shot:hover:not(:disabled), .cs-rec-box.same .cs-rec-shot:hover:not(:disabled) { margin: 0 4px 0 0; }
+.cs-rec-box.crop .cs-rec-shot:hover:not(:disabled), .cs-rec-box.crop.same .cs-rec-shot:hover:not(:disabled) { margin: 0 1px 0 0; }
 
