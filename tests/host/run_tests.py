@@ -498,7 +498,7 @@ def scenario_rig_ratio(t, name, photos):
     t.page.keyboard.press("Escape"); time.sleep(0.3)
     if t.js("() => document.getElementById('camSettingsOverlay').classList.contains('hidden')"):
         t.js("() => document.getElementById('camSettingsBtn').click()"); time.sleep(5)
-    t.js("() => document.querySelectorAll('.app-menu').forEach(m => m.remove())")
+    t.js("() => document.querySelectorAll('body > .app-menu:not(#appMenu)').forEach(m => m.remove())")
     # O botão pequeno ao lado da proporção: uma foto da câmera agora, para conferir (dono, 2026-12-23)
     cell = lambda diff: "(() => { const tds = [...document.querySelectorAll('#csBody td.cs-rigratio')].filter(td => td.querySelector('.cs-rec-shot')); return tds.find(td => !!td.querySelector('.cs-rec-diff') === %s); })()" % ("true" if diff else "false")
     nb = t.js("() => document.querySelectorAll('#csBody td.cs-rigratio .cs-rec-shot').length")
@@ -520,6 +520,30 @@ def scenario_rig_ratio(t, name, photos):
     pick_all("4:3"); time.sleep(1.2)
     ts = t.js("() => [...document.querySelectorAll('.toast')].map(x => x.textContent).join(' | ')")
     check(t, "Camera settings: choosing a ratio in All cameras tries to set it on the cameras, and says how many could not be changed by the app", "4:3: 8 cameras could not be changed by the app" in ts, ts)
+    pick_all("16:9"); time.sleep(1.2)
+    # Settings › Shooting › Rig ratio › Crop only (dono, 2026-12-24): All cameras só recorta; botão ao lado manda para as câmeras
+    def seg_mode(label):
+        t.js("() => document.querySelector('[data-item=\"settings\"]').click()"); time.sleep(0.6)
+        ok = t.js("(l) => { const b = [...document.querySelectorAll('#settingsRigRatioMode button')].find(x => x.textContent.trim() === l); if (b) b.click(); return !!b; }", label)
+        time.sleep(0.3)
+        t.js("() => document.getElementById('settingsDone').click()"); time.sleep(0.4)
+        return ok
+    had = seg_mode("Crop only"); time.sleep(0.6)
+    new_toasts = lambda: t.js("() => [...document.querySelectorAll('.toast')].map(x => x.textContent).join(' | ')")
+    ap = t.js("() => { const b = document.querySelector('#csBody tr.all td.cs-rigratio .cs-rec-apply, #csBody td.cs-rigratio .cs-rec-apply'); return b ? [b.disabled, b.dataset.itip] : null; }")
+    pick_all("1:1"); time.sleep(1.2)
+    quiet = new_toasts()
+    check(t, "Settings › Shooting › Rig ratio › Crop only: All cameras gets a button beside it, and choosing a ratio there does not touch the cameras",
+          had and bool(ap) and ap[0] is False and "on every camera" in ap[1] and "1:1: 8 cameras" not in quiet, (had, ap, quiet))
+    t.js("() => document.querySelector('#csBody td.cs-rigratio .cs-rec-apply').click()"); time.sleep(1.2)
+    loud = new_toasts()
+    check(t, "... the button beside All cameras is what sends the ratio to every camera", "1:1: 8 cameras could not be changed by the app" in loud, loud)
+    t.js("() => document.querySelector('#csBody td.cs-rigratio .cs-rec-box .cs-rec-diff, #csBody td.cs-rigratio .cs-rec-box .cs-rec-pick').click()"); time.sleep(0.5)
+    mn = t.js("() => { const m = document.querySelector('body > .app-menu:not(#appMenu)'); return m ? m.innerText : ''; }")
+    check(t, "... and clicking the ratio of a camera opens its own list of ratios (here: the app cannot change this camera)", "cannot change the ratio of this camera" in mn, mn)
+    t.js("() => document.querySelectorAll('body > .app-menu:not(#appMenu)').forEach(m => m.remove())")
+    seg_mode("Sets the cameras"); time.sleep(0.6)
+    check(t, "... back to Sets the cameras, the button is gone", t.js("() => !document.querySelector('#csBody td.cs-rigratio .cs-rec-apply')"))
     pick_all("16:9"); time.sleep(1.2)
     # Um pedido só para várias câmeras (lista com vírgulas): o caminho que a proporção usa quando nem todas aceitam
     iso = lambda: t.js("() => [...document.querySelectorAll('#csBody table.cs tr')].slice(2, 6).map(tr => { const s = tr.querySelector('select.cs-sel'); return s ? s.value : ''; })")

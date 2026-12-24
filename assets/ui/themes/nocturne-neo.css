@@ -3849,4 +3849,9 @@ td.cs-rigratio .cs-sel, .cs-rec-box { box-sizing: border-box; width: 84px; max-w
 td.cs-rigratio .cs-sel, .cs-rec-box { width: 62px; max-width: 62px; }
 td.cs-rigratio .cs-sel.diff { width: auto; max-width: 118px; }
 .cs-rec-box .cs-rec-shot, .cs-rec-box.same .cs-rec-shot { margin: 0 4px 0 0; }
+/* Rig ratio, modo "só recorte": o botão ao lado de All cameras e a proporção clicável de cada câmera (2026-12-24) */
+.cs-rec-apply { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 28px; height: 28px; margin-left: 8px; padding: 0; border: 1px solid var(--noct-primary); border-radius: 0; background: transparent; color: var(--noct-primary); cursor: pointer; vertical-align: middle; }
+.cs-rec-apply:hover:not(:disabled) { background: rgba(0, 255, 102, .18); }
+.cs-rec-apply:disabled { opacity: .35; cursor: default; }
+.cs-rec-box .cs-rec-pick { border: 0; background: transparent; cursor: pointer; align-self: stretch; flex: 1; text-align: left; color: inherit; }
 
