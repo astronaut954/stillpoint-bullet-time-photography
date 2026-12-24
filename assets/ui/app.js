@@ -171,7 +171,7 @@
     expand: '<path d="M2 5V2h3M9 2h3v3M12 9v3H9M5 12H2V9"/>',
     shrink: '<path d="M5 2v3H2M12 5H9V2M9 12V9h3M2 9h3v3"/>',
     trash: '<path d="M2.5 4h9M5.5 4V2.5h3V4M3.5 4l.6 7.5h5.8l.6-7.5"/>',
-    applyAll: '<rect x="2" y="2" width="4" height="4"/><rect x="8" y="2" width="4" height="4"/><rect x="2" y="8" width="4" height="4"/><rect x="8" y="8" width="4" height="4"/>',
+    applyAll: '<path d="M3.5 3l3.5 3.5L10.5 3M3.5 7.5l3.5 3.5 3.5-3.5"/>',  // (I1, escolha do dono em 2026-12-24)
     shot: '<path d="M1.5 4.5h2.6l1-1.6h3.8l1 1.6h2.6v7h-11z"/><circle cx="7" cy="7.8" r="2"/>',
     photo: '<rect x="1.5" y="2.5" width="11" height="9" rx="1"/><path d="M1.5 10l3.2-3.2 2.3 2.3 1.6-1.6 3.9 3.9"/><circle cx="9.6" cy="5.4" r="1"/>',
     menu: '<path d="M2.5 4h9M2.5 7h9M2.5 10h9"/>',
@@ -14334,12 +14334,14 @@
     const now = recordedRatio(c), r = anchor.getBoundingClientRect(), items = [];
     if (why) items.push({ html: el("div", "cs-rec-why", why) }, "-");
     if (!choices.length) items.push({ html: el("div", "cs-rec-why", "The app cannot change the ratio of this camera: change it in the camera menu, then check it with the photo icon.") });
-    choices.forEach(([code, label]) => items.push({ label: label + (label === now ? "  ✓" : ""), onClick: () => {
+    choices.forEach(([code, label]) => items.push({ label, current: label === now, onClick: () => {
       csSet(c.camera, "aspect", +code);
       csCheck.got[c.camera] = { ratio: label, status: "set", note: "Set to " + label + " from the app. The photo icon checks it with a photo." };
       csRender();
     } }));
     popupMenuAt(r.left, r.bottom + 2, items);
+    // (a mesma lista das outras colunas: a escolhida com o fundo verde, sem visto; dono, 2026-12-24)
+    if (openMenu) { openMenu.classList.add("select-menu"); openMenu.style.minWidth = Math.round(r.width) + "px"; }
   }
   function csRatioCheck(c) {
     if (busy || csTest.capturing || csCheck.camera || typeof window.ratioPhotoOf !== "function") return;
@@ -14644,7 +14646,8 @@
         // Só recorte (layout do dono, 2026-12-24): a mesma caixa das câmeras: proporção, o ícone que aplica em todas
         // (no lugar do ícone da foto) e a seta da lista
         const box = el("span", "cs-rec-box same crop" + (rigRatio.ratio ? "" : " unset"));
-        const menu = (anchor) => { const r = anchor.getBoundingClientRect(); popupMenuAt(r.left, r.bottom + 2, RATIO_ORDER.map((v) => ({ label: v + (v === rigRatio.ratio ? "  ✓" : ""), onClick: () => rigRatioSet(v) }))); };
+        const menu = (anchor) => { const r = anchor.getBoundingClientRect(); popupMenuAt(r.left, r.bottom + 2, RATIO_ORDER.map((v) => ({ label: v, current: v === rigRatio.ratio, onClick: () => rigRatioSet(v) })));
+          if (openMenu) { openMenu.classList.add("select-menu"); openMenu.style.minWidth = Math.round(r.width) + "px"; } };
         const pb = el("button", "cs-rec cs-rec-pick", rigRatio.ratio || "—"); pb.type = "button";
         pb.addEventListener("click", () => menu(box));
         const ab = el("button", "cs-rec-shot cs-rec-apply"); ab.type = "button";
@@ -17074,7 +17077,7 @@
     items.forEach((it) => {
       if (it === "-") { m.appendChild(document.createElement("hr")); return; }
       if (it.html) { m.appendChild(it.html); return; }
-      const b = el("button", (it.dim ? "dim " : "") + (it.name ? "name " : "") + (it.danger ? "danger" : ""), it.label);
+      const b = el("button", (it.dim ? "dim " : "") + (it.name ? "name " : "") + (it.current ? "current " : "") + (it.danger ? "danger" : ""), it.label);
       b.setAttribute("role", "menuitem");
       if (it.sub) { const k = el("span", "app-menu-key", it.sub); b.appendChild(k); }
       if (it.disabled) b.disabled = true;
