@@ -3844,4 +3844,9 @@ td.cs-rigratio .cs-sel, .cs-rec-box { box-sizing: border-box; width: 84px; max-w
 .cs-rec-box .cs-rec, .cs-rec-box .cs-val, .cs-rec-box .cs-rec-diff, .cs-rec-box.same .cs-rec, .cs-rec-box.same .cs-val { padding: 0 0 0 6px; }
 .cs-rec-box .cs-rec-diff { align-self: stretch; flex: 1; text-align: left; }
 .cs-rec-box .cs-rec-shot, .cs-rec-box.same .cs-rec-shot { margin: 0 6px 0 0; }
+/* Coluna Rig ratio mais estreita: só o que o "16:9" com o ícone precisa (dono, 2026-12-24). A caixa de All cameras
+   só passa disso enquanto mostra "Choose…", antes de existir uma proporção. */
+td.cs-rigratio .cs-sel, .cs-rec-box { width: 62px; max-width: 62px; }
+td.cs-rigratio .cs-sel.diff { width: auto; max-width: 118px; }
+.cs-rec-box .cs-rec-shot, .cs-rec-box.same .cs-rec-shot { margin: 0 4px 0 0; }
 
