@@ -14307,6 +14307,34 @@
     csRender();
     window.ratioPhotoOf(String(intValue(ui.downloadWait, 1, 10)), c.camera);
   }
+  // A proporção escolhida em All cameras vai para as câmeras: a do rig onde a câmera tem; onde não tem, a que ela
+  // aceita e menos recorta; a que não dá para trocar pelo app fica como está (âmbar na tabela).
+  function csApplyRigRatio(rig) {
+    if (!RATIOS[rig]) return;
+    let set = 0, closest = 0, cannot = 0;
+    camSettings.forEach((c) => {
+      const rec = recordedRatio(c);
+      const a = c.settings && c.settings.aspect, choices = a && a.available ? a.choices.filter(([, l]) => RATIOS[l]) : [];
+      const exact = choices.find(([, l]) => l === rig);
+      if (rec === rig && (!a || !a.available || a.label === rig)) { delete csCheck.got[c.camera]; return; }
+      const best = exact || choices.slice().sort((x, y) => keepFraction(y[1], rig) - keepFraction(x[1], rig))[0];
+      if (best && (exact || !rec || keepFraction(best[1], rig) > keepFraction(rec, rig))) {
+        csSet(c.camera, "aspect", +best[0]);
+        csCheck.got[c.camera] = { ratio: best[1], status: exact ? "set" : "closest",
+          note: exact ? "The app set this camera to " + rig + ", the ratio of the rig. The photo icon checks it with a photo."
+            : "This camera has no " + rig + ". The app set it to " + best[1] + ", the ratio it accepts that is cropped the least (keeps " + keepPercent(best[1], rig) + "%)." };
+        if (exact) set++; else closest++;
+      } else if (rec !== rig) { delete csCheck.got[c.camera]; cannot++; }
+    });
+    if (!set && !closest && !cannot) return;
+    const parts = [];
+    if (set) parts.push("set on " + plural(set, "camera", "cameras"));
+    if (closest) parts.push(plural(closest, "camera", "cameras") + " without " + rig + " set to the closest ratio");
+    if (cannot) parts.push(plural(cannot, "camera", "cameras") + " could not be changed by the app");
+    const say = rig + ": " + parts.join("; ");
+    log(say, closest || cannot ? "warn" : "ok"); toast(say, 0, closest || cannot ? { warn: true } : undefined);
+    csRender();
+  }
   function csRatioChecked(e) {
     const camera = csCheck.camera; csCheck.camera = "";
     if (!camera || e.camera !== camera) { csRender(); return; }
@@ -14541,7 +14569,8 @@
       const opts = RATIO_ORDER.map((r) => [r, r]);
       if (!rigRatio.ratio) opts.unshift(["", "Choose…", true]);
       td.classList.add("cs-rigratio");
-      td.appendChild(csSelect(opts, rigRatio.ratio, (v) => { if (v) rigRatioSet(v); }, rigRatio.ratio ? "" : "diff"));
+      // (escolher aqui também põe a proporção nas câmeras, não só no recorte; dono, 2026-12-23 e 24)
+      td.appendChild(csSelect(opts, rigRatio.ratio, (v) => { if (v) { rigRatioSet(v); csApplyRigRatio(v); } }, rigRatio.ratio ? "" : "diff"));
       return td;
     }
     if (!cams.length) { td.appendChild(csText("—", "na")); return td; }
