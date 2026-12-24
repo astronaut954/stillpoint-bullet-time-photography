@@ -2066,6 +2066,84 @@ def _mark_centers(path):
     return [((sums[k][0] / sums[k][2] + 0.5) / small.width, (sums[k][1] / sums[k][2] + 0.5) / small.height) if sums[k][2] else None for k in ("r", "g", "b")]
 
 
+def scenario_align_scene(t, name, photos):
+    line("\n== Align cameras with no marks: a person or object of the scene (P2 and M2, chosen by the owner on 2026-12-24)")
+    t.dismiss()
+    t.env["STILLPOINT_FAKE_CAMERAS"] = "4"
+    t.env["STILLPOINT_FAKE_FOCAL"] = "35"
+    t.env["STILLPOINT_FAKE_PHOTOS"] = "pole"
+    try:
+        t.restart_app()
+        t.dismiss()
+        align_open(t)
+        row = lambda: t.js("""() => { const o = document.getElementById('alModeOverlay'); const rows = [...o.querySelectorAll('.al-mode-card[data-mode=auto] .al-mode-row')];
+            return { labs: rows.map((r) => r.querySelector('.al-mode-lab').textContent + (getComputedStyle(r).display === 'none' ? '-' : '')),
+              ref: [...o.querySelectorAll('.al-ref-seg button')].map((b) => b.textContent + (b.classList.contains('on') ? '*' : '')),
+              say: o.querySelector('.al-mode-say').textContent, bands: getComputedStyle(o.querySelector('.al-mode-bands')).visibility }; }""")
+        r0 = row()
+        check(t, "scene: the choice window has a Reference row above Your marks: Marks on a stick (chosen) and Person or object",
+              r0["labs"] == ["Reference", "Your marks"] and r0["ref"] == ["Marks on a stick*", "Person or object"] and r0["bands"] == "visible", r0)
+        t.js("() => document.querySelector('.al-ref-seg button[data-reference=scene]').click()"); time.sleep(0.4)
+        r1 = row()
+        check(t, "scene: with Person or object, Your marks and the printed bands go away and the line says what changes",
+              r1["labs"] == ["Reference", "Your marks-"] and r1["ref"] == ["Marks on a stick", "Person or object*"] and r1["bands"] == "hidden" and r1["say"].startswith("From a person or an object in the scene"), r1)
+        t.shot("scene-choice")
+        t.button("Fire")
+        check(t, "scene: Fire opens Mark and aim, asking for three points",
+              t.wait(lambda: t.js("() => document.querySelectorAll('#csAlignMain .ma-item').length === 4 && (document.querySelector('#csAlignMain .al-title') || {}).textContent === 'Click three points'"), 40))
+        t.wait(lambda: t.js("() => { const p = document.querySelector('#csAlignMain .ma-row .al-zoom'); return !!p && p.style.backgroundImage.length > 10; }"), 15)
+        time.sleep(0.5)
+        ords = t.js("() => [...document.querySelectorAll('#csAlignOrder .al-ord')].map(e => e.textContent)")
+        check(t, "scene: the three clicks are Point 1, Point 2, Point 3", ords == ["1Point 1", "2Point 2", "3Point 3"], ords)
+        order_dir = os.path.join(t.data, "Order photos")
+        sess = sorted(d for d in os.listdir(order_dir) if not d.startswith("."))[-1]
+        files = {c: [x for x in os.listdir(os.path.join(order_dir, sess)) if "_" + c + "_IMG_" in x][0] for c in t.js("() => [...document.querySelectorAll('#csAlignMain .ma-item')].map(e => e.dataset.camera)")}
+        cams = list(files.keys())
+        real = {c: _mark_centers(os.path.join(order_dir, sess, files[c])) for c in cams}
+        box = _box_ready(t, "#csAlignMain .ma-row > .al-photo")
+        for k in range(3):
+            t.page.mouse.click(box["x"] + real[cams[0]][k][0] * box["width"], box["y"] + real[cams[0]][k][1] * box["height"]); time.sleep(0.25)
+        check(t, "scene: after the three clicks the app looks for the points in the other photos and selects the first camera to check",
+              t.wait(lambda: t.js("() => !!document.getElementById('csAlignPointsRight')"), 60))
+        st = t.js("""() => ({ list: [...document.querySelectorAll('#csAlignMain .ma-item')].map(e => (e.classList.contains('sel') ? '*' : '') + (e.querySelector('.t') ? e.querySelector('.t').textContent + (e.querySelector('.t.al-sug-t') ? '!' : '') : '')),
+            title: document.querySelector('#csAlignMain .ma-side .al-title').textContent, ords: [...document.querySelectorAll('#csAlignOrder .al-ord')].map(e => e.textContent + (e.classList.contains('sug') ? '!' : '')),
+            dots: [...document.querySelectorAll('#csAlignMain .ma-row .al-dot.sug')].map(e => e.dataset.n).join(''), yours: (document.querySelector('#csAlignMain .al-yours .al-title') || {}).textContent,
+            yourDots: document.querySelectorAll('#csAlignMain .al-yours .al-your-dot').length, yourImg: (document.querySelector('#csAlignMain .al-yours-photo') || { style: {} }).style.backgroundImage.length > 10,
+            foot: document.getElementById('csAlignNote').textContent, review: [...document.querySelectorAll('#csAlign .btn-primary, #csAlignFoot .btn-primary')].filter(b => b.textContent === 'Review alignment').map(b => b.disabled) })""")
+        check(t, "scene (M2): the clicked camera says 'Marked by you', the others 'Suggested · check the points' in amber; the first one to check is selected, with three amber suggested points, 'Check the three points', and 'Your clicks · camera 01' beside it",
+              st["list"] == ["Marked by you", "*Suggested · check the points!", "Suggested · check the points!", "Suggested · check the points!"] and st["title"] == "Check the three points"
+              and st["ords"] == ["1Point 1 · suggested!", "2Point 2 · suggested!", "3Point 3 · suggested!"] and st["dots"] == "123" and st["yours"] == "Your clicks · camera 01" and st["yourDots"] == 3 and st["yourImg"]
+              and st["foot"].startswith("3 of 4 cameras to check") and st["review"] == [True], st)
+        t.shot("scene-check")
+        # A procura: os pontos sugeridos caem perto das bolas de verdade (cena simples; numa pessoa erra mais)
+        sug = t.js("() => [...document.querySelectorAll('#csAlignMain .ma-row .al-dot.sug')].map(e => [parseFloat(e.style.left) / 100, parseFloat(e.style.top) / 100])")
+        err = max(max(abs(sug[k][0] - real[cams[1]][k][0]), abs(sug[k][1] - real[cams[1]][k][1])) for k in range(3))
+        check(t, "scene: in the pole scene the suggested points of camera 02 land near the real ones (within 3% of the photo)", err < 0.03, (err, sug, real[cams[1]]))
+        # Arrastar um ponto: vira "placed by you"
+        box = _box_ready(t, "#csAlignMain .ma-row > .al-photo")
+        x0, y0 = box["x"] + sug[0][0] * box["width"], box["y"] + sug[0][1] * box["height"]
+        t.page.mouse.move(x0, y0); t.page.mouse.down(); t.page.mouse.move(x0 + 14, y0 + 6, steps=4); t.page.mouse.up(); time.sleep(0.6)
+        o2 = t.js("() => [...document.querySelectorAll('#csAlignOrder .al-ord')].map(e => e.textContent)")
+        check(t, "scene: dragging a suggested point marks it as placed by you", o2 and o2[0] == "1Point 1 · placed by you" and o2[1] == "2Point 2 · suggested", o2)
+        # Points are right · next: uma a uma, até o Review alignment acender
+        seen = []
+        for _ in range(3):
+            seen.append(t.js("() => document.querySelector('#csAlignMain .ma-item.sel').dataset.camera"))
+            t.js("() => document.getElementById('csAlignPointsRight').click()"); time.sleep(0.6)
+        end = t.js("""() => ({ btn: !!document.getElementById('csAlignPointsRight'), list: [...document.querySelectorAll('#csAlignMain .ma-item .t.al-sug-t')].length,
+            review: [...document.querySelectorAll('button')].filter(b => b.textContent === 'Review alignment').map(b => b.disabled), foot: document.getElementById('csAlignNote').textContent })""")
+        check(t, "scene: 'Points are right · next' goes camera by camera; with all checked, Review alignment lights up",
+              seen == cams[1:] and not end["btn"] and end["list"] == 0 and t.wait(lambda: t.js("() => [...document.querySelectorAll('button')].filter(b => b.textContent === 'Review alignment').map(b => b.disabled)") == [False], 8) and "to check" not in end["foot"], (seen, end))
+        t.button("Review alignment")
+        check(t, "scene: Review alignment opens the last step with the photos lined up", t.wait(lambda: t.js("() => document.querySelector('#csAlignStep2').classList.contains('on')"), 20))
+        t.shot("scene-review")
+        t.button("Cancel"); time.sleep(0.4)
+        t.dismiss()
+    finally:
+        del t.env["STILLPOINT_FAKE_FOCAL"]
+        del t.env["STILLPOINT_FAKE_PHOTOS"]
+
+
 def scenario_align_cameras(t, name, photos):
     line("\n== 21. Align cameras in the Test shot (the pole scene)")
     t.dismiss()
@@ -2089,7 +2167,7 @@ def scenario_align_cameras(t, name, photos):
             const cards = [...o.querySelectorAll('.al-mode-card')], r = cards.map((c) => c.getBoundingClientRect());
             return { shown: !o.classList.contains('hidden'), title: d.querySelector('h3').textContent, cards: cards.map((c) => c.dataset.mode + (c.classList.contains('on') ? '*' : '') + ':' + c.querySelector('b').textContent),
               sameH: Math.abs(r[0].height - r[1].height) <= 1, tips: cards.map((c) => !!c.querySelector('.info-tip.al-mode-tip')), round: getComputedStyle(o.querySelector('.info-tip')).borderRadius,
-              marks: [...o.querySelectorAll('.al-mode-card[data-mode=auto] .al-mode-seg button')].map((b) => b.dataset.marks + (b.classList.contains('on') ? '*' : '') + ':' + b.textContent), say: o.querySelector('.al-mode-say').textContent,
+              marks: [...o.querySelectorAll('.al-mode-card[data-mode=auto] .al-mode-seg:not(.al-ref-seg) button')].map((b) => b.dataset.marks + (b.classList.contains('on') ? '*' : '') + ':' + b.textContent), say: o.querySelector('.al-mode-say').textContent,
               bands: !!o.querySelector('.al-mode-card[data-mode=auto] .al-mode-bands #csAlignBands'), manualOpts: o.querySelectorAll('.al-mode-card[data-mode=manual] button').length, svgs: o.querySelectorAll('.al-mode-seg svg').length,
               win: !document.getElementById('camSettingsOverlay').classList.contains('hidden'), noP: !o.querySelector('.al-mode-dialog > p') }; }""")
         check(t, "align: it starts with the window that chooses Automatic or Manual (two boxes of the same height, a round ? in each, no sentence under the title); Automatic holds Your marks (a two-way switch, no drawings) and Save bands (PDF); Manual has no options; the Align cameras window is not open yet",
@@ -3527,7 +3605,7 @@ def scenario_align_uneven(t, name, photos):
         align_open(t)
         time.sleep(0.3)
         # Your marks (passo 1): dois cartões, "Equal distances" escolhido; a pessoa diz que as marcas não são iguais
-        m0 = t.js("() => [...document.querySelectorAll('.al-mode-seg button')].map((b) => b.dataset.marks + (b.classList.contains('on') ? '*' : '') + ':' + b.textContent)")
+        m0 = t.js("() => [...document.querySelectorAll('.al-mode-seg:not(.al-ref-seg) button')].map((b) => b.dataset.marks + (b.classList.contains('on') ? '*' : '') + ':' + b.textContent)")
         check(t, "align, your marks: the choice window asks about the marks, with 'Equal distances' chosen", m0 == ["even*:Equal distances", "uneven:Not equal"], m0)
         # Primeiro com "Equal distances" e marcas que não estão a distâncias iguais: o programa avisa, sem trocar a conta
         stage = "equal"
@@ -3553,8 +3631,8 @@ def scenario_align_uneven(t, name, photos):
               ok and mm["mis"] == "1" and "do not look evenly spaced" in mm["text"] and "choose Not equal" in mm["text"] and not any("Not estimated" in x for x in mm["inst"]), mm)
         # Volta ao passo 1 e escolhe "Not equal": as mesmas fotos, a outra conta
         t.js("() => [...document.querySelectorAll('#csAlignFoot button')].find((b) => /Back$/.test(b.textContent.trim())).click()"); time.sleep(0.5)
-        t.js("() => document.querySelector('.al-mode-seg button[data-marks=uneven]').click()"); time.sleep(0.4)
-        check(t, "align, your marks: clicking 'Not equal' chooses it (and its sentence shows), and it is kept with the project", t.js("() => document.querySelector('.al-mode-seg button.on').dataset.marks") == "uneven" and t.js("() => window.alignMarks('')") == "uneven" and t.js("() => document.querySelector('.al-mode-say').textContent").startswith("The photos are matched"))
+        t.js("() => document.querySelector('.al-mode-seg:not(.al-ref-seg) button[data-marks=uneven]').click()"); time.sleep(0.4)
+        check(t, "align, your marks: clicking 'Not equal' chooses it (and its sentence shows), and it is kept with the project", t.js("() => document.querySelector('.al-mode-seg:not(.al-ref-seg) button.on').dataset.marks") == "uneven" and t.js("() => window.alignMarks('')") == "uneven" and t.js("() => document.querySelector('.al-mode-say').textContent").startswith("The photos are matched"))
         t.button("Fire again")
         t.wait(lambda: t.js("() => document.querySelectorAll('#csAlignMain .ma-item').length === 4"), 20)
         t.wait(lambda: t.js("() => { const p = document.querySelector('#csAlignMain .ma-row .al-zoom'); return !!p && p.style.backgroundImage.length > 10; }"), 15)
@@ -5533,7 +5611,7 @@ def main():
                 only = os.environ.get("STILLPOINT_TEST_ONLY", "")  # para depurar: só os cenários com este nome
                 for sc in [x for x in (scenario_cleared, scenario_delete_edit_undo, scenario_photo_delete_restore,
                            scenario_remove_from_collection, scenario_delete_session, scenario_cancel, scenario_rapid_in_lightroom, scenario_crop_before_lightroom,
-                           scenario_export_edit, scenario_export_trash, scenario_lightroom_crop, scenario_undo_own_item, scenario_orientation, scenario_selection_kept, scenario_align_undo, scenario_flip, scenario_photoshop, scenario_rig_state, scenario_align_marks, scenario_align_cameras, scenario_camera_tags, scenario_guided_aim, scenario_live_many, scenario_custom_drag, scenario_align_gone, scenario_align_uneven, scenario_align_tools, scenario_align_drag, scenario_align_entry, scenario_resolution, scenario_rig_profile, scenario_work_progress, scenario_rig_update, scenario_rig_ratio, scenario_nested_restore_undo) if any(o in x.__name__ for o in only.split(","))]:  # vários, separados por vírgula
+                           scenario_export_edit, scenario_export_trash, scenario_lightroom_crop, scenario_undo_own_item, scenario_orientation, scenario_selection_kept, scenario_align_undo, scenario_flip, scenario_photoshop, scenario_rig_state, scenario_align_marks, scenario_align_cameras, scenario_align_scene, scenario_camera_tags, scenario_guided_aim, scenario_live_many, scenario_custom_drag, scenario_align_gone, scenario_align_uneven, scenario_align_tools, scenario_align_drag, scenario_align_entry, scenario_resolution, scenario_rig_profile, scenario_work_progress, scenario_rig_update, scenario_rig_ratio, scenario_nested_restore_undo) if any(o in x.__name__ for o in only.split(","))]:  # vários, separados por vírgula
                     try:
                         sc(t, name, photos)
                     except Exception:  # noqa: BLE001

@@ -43,6 +43,13 @@ namespace AlignMarks
     // modo lento (a foto inteira) e pode falhar: é o caso de cliques fora das marcas (e de marcas brancas ou cinza).
     bool Distinct(const RgbFrame& ref, const Pt marks[3]);
 
+    // Sem marcas (pessoa ou objeto da cena; decisões do dono em 2026-11-28 e 2026-12-24): procura em img os três
+    // pontos que estão em ref nos pontos pts, comparando um recorte em volta de cada ponto (em tons de cinza). É só
+    // uma sugestão: a pessoa confere e corrige cada câmera. Vai de uma câmera para a vizinha (ref = a vizinha já
+    // conferida pela procura), porque de uma ponta do rig à outra a cena muda demais. confidence: a menor semelhança
+    // dos três recortes (não separa certo de errado; ver o teste de viabilidade no ROADMAP).
+    Found FindScene(const RgbFrame& ref, const Pt pts[3], const RgbFrame& img);
+
     // Uma câmera para a conta: as três marcas na foto, o tamanho da foto e a distância focal em pixels
     // (da distância focal em mm e do tamanho do sensor; sem isso, uma estimativa).
     struct Camera

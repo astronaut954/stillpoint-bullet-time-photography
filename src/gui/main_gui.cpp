@@ -6381,7 +6381,11 @@ namespace
                     c[k] = { clicks[k].items().size() > 1 ? clicks[k].items()[0].asNumber() * frame.width : 0,
                              clicks[k].items().size() > 1 ? clicks[k].items()[1].asNumber() * frame.height : 0 };
                 bool wide = false;
-                AlignMarks::SnapClicks(frame, c, m, wide);
+                // Sem marcas (pessoa ou objeto da cena): os pontos ficam onde a pessoa clicou, sem procurar o centro
+                // de uma marca de cor
+                const bool scene = in.get("scene").asBool(false);
+                if (scene) { for (int k = 0; k < 3; ++k) m[k] = c[k]; }
+                else AlignMarks::SnapClicks(frame, c, m, wide);
                 if (in.get("reference").asBool(true))
                 {
                     alignRef->frame = std::move(frame);
@@ -6399,7 +6403,7 @@ namespace
                     // "distinct": as marcas têm cor própria (a página confere antes de procurar nas outras fotos)
                     window.resolve(id, 0, Json().Add("ok", true).Raw("marks", alignPts(m, alignRef->frame.width, alignRef->frame.height))
                         .Add("width", alignRef->frame.width).Add("height", alignRef->frame.height)
-                        .Add("distinct", AlignMarks::Distinct(alignRef->frame, alignRef->marks)).Str());
+                        .Add("distinct", scene || AlignMarks::Distinct(alignRef->frame, alignRef->marks)).Str());
                     return;
                 }
                 window.resolve(id, 0, Json().Add("ok", true).Raw("marks", alignPts(m, frame.width, frame.height))
@@ -6424,10 +6428,44 @@ namespace
                 std::vector<Job> jobs;
                 for (const auto& p : in.get("photos").items())
                     jobs.push_back({ p.get("camera").asString(), alignPhotoPath(in.get("session").asString(), p.get("file").asString()) });
-                // Até 4 fotos ao mesmo tempo (cada foto de 24 MP ocupa ~70 MB na memória)
                 std::atomic<size_t> next{ 0 };
                 std::atomic<size_t> finished{ 0 };
                 alignStop->store(false);
+                // Sem marcas (scene): a procura vai de câmera em câmera a partir da clicada, para os dois lados, cada
+                // uma comparada com a vizinha já achada. "before": quantas fotos da lista (na ordem do rig) vêm antes
+                // da câmera clicada.
+                const bool scene = in.get("scene").asBool(false);
+                const int before = std::clamp(static_cast<int>(in.get("before").asNumber(0)), 0, static_cast<int>(jobs.size()));
+                auto chain = [&](int from, int to, int step)
+                {
+                    RgbFrame prev = alignRef->frame;  // (cópia: os dois lados partem da mesma foto)
+                    AlignMarks::Pt pts[3] = { alignRef->marks[0], alignRef->marks[1], alignRef->marks[2] };
+                    bool lost = false;
+                    for (int i = from; i != to; i += step)
+                    {
+                        RgbFrame frame;
+                        if (!alignStop->load() && !jobs[i].path.empty() && LoadPhotoRgb(jobs[i].path, frame))
+                        {
+                            jobs[i].w = frame.width; jobs[i].h = frame.height;
+                            if (!lost && prev.width > 0)
+                                jobs[i].found = AlignMarks::FindScene(prev, pts, frame);
+                            if (jobs[i].found.ok)
+                            {
+                                for (int k = 0; k < 3; ++k) pts[k] = jobs[i].found.p[k];
+                                prev = std::move(frame);
+                            }
+                            else
+                            {
+                                // (sem vizinha para comparar: a sugestão é o mesmo lugar da foto anterior)
+                                jobs[i].found.ok = true; jobs[i].found.confidence = 0;
+                                for (int k = 0; k < 3; ++k)
+                                    jobs[i].found.p[k] = { std::clamp(pts[k].x * frame.width / std::max(1, prev.width), 0.0, frame.width - 1.0),
+                                                           std::clamp(pts[k].y * frame.height / std::max(1, prev.height), 0.0, frame.height - 1.0) };
+                            }
+                        }
+                        listener.Emit(Json("alignProgress").Add("done", static_cast<int>(++finished)).Add("total", static_cast<int>(jobs.size())));
+                    }
+                };
                 auto work = [&]
                 {
                     for (size_t i = next++; i < jobs.size(); i = next++)
@@ -6444,9 +6482,18 @@ namespace
                         listener.Emit(Json("alignProgress").Add("done", static_cast<int>(++finished)).Add("total", static_cast<int>(jobs.size())));
                     }
                 };
+                // Até 4 fotos ao mesmo tempo (cada foto de 24 MP ocupa ~70 MB na memória)
                 std::vector<std::thread> pool;
-                const size_t n = std::min<size_t>(jobs.size(), 4);
-                for (size_t t = 0; t < n; ++t) pool.emplace_back(work);
+                if (scene)
+                {
+                    pool.emplace_back([&] { chain(before, static_cast<int>(jobs.size()), 1); });
+                    pool.emplace_back([&] { chain(before - 1, -1, -1); });
+                }
+                else
+                {
+                    const size_t n = std::min<size_t>(jobs.size(), 4);
+                    for (size_t t = 0; t < n; ++t) pool.emplace_back(work);
+                }
                 for (auto& t : pool) t.join();
                 std::string out = "[";
                 for (const auto& j : jobs)
@@ -6456,10 +6503,12 @@ namespace
                         ;
                     else if (!j.w)
                         Log("Align cameras: the photo of " + j.camera + " could not be read (" + j.path.filename().string() + ")");
+                    else if (scene)
+                        ;
                     else if (!j.found.ok || j.found.confidence < 0.35)
                         Log("Align cameras: marks not found in the photo of " + j.camera + " (" + (j.found.ok ? "similarity " + std::to_string(static_cast<int>(j.found.confidence * 100)) + "%" : "no match") + ")");
                     Json one;
-                    one.Add("camera", j.camera).Add("ok", j.found.ok && j.found.confidence >= 0.35).Raw("confidence", alignNum(j.found.confidence))
+                    one.Add("camera", j.camera).Add("ok", j.found.ok && (scene || j.found.confidence >= 0.35)).Raw("confidence", alignNum(j.found.confidence))
                         .Add("width", j.w).Add("height", j.h);
                     if (j.found.ok) one.Raw("marks", alignPts(j.found.p, j.w, j.h));
                     out += std::string(out.size() > 1 ? "," : "") + one.Str();

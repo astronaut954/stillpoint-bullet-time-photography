@@ -3199,3 +3199,12 @@ Atualizar esta tabela sempre que uma função mudar de status.
 - **Confirmado pelo dono (2026-12-24 18h22):** a sessão de formatos misturados com enquadramento travado por edição fica `MIXED` e não é convertida; a janela `Mixed ratios` fica fora; câmera que o app não troca fica igual às outras divergentes; nomes `Sets the cameras` / `Crop only`; verde fraco na lista.
 - **Item 2 (alinhar sem marcas impressas):** protótipos da primeira rodada em https://claude.ai/artifact/Xtf3L8aWY4sopyyWtfwDzd (P1/P2/P3: onde escolher; M1/M2: como conferir os pontos sugeridos); aguardando a escolha do dono.
 
+### Alinhar sem marcas impressas, parte 1 (feita em 2026-12-24)
+
+- Escolha do dono: P2 (fileira `Reference`: `Marks on a stick` / `Person or object`, na janela de escolha) e M2 (conferir os pontos sugeridos câmera por câmera, com os cliques da pessoa à vista ao lado).
+- A pessoa clica três pontos numa foto (`alignMark` com `scene`: sem levar ao centro de uma marca de cor); o app procura nas outras de vizinha em vizinha, para os dois lados (`alignFind` com `scene` e `before`; `AlignMarks::FindScene`, comparação de recorte em tons de cinza, primeiro numa cópia pequena e depois numa maior). É só sugestão: cada câmera fica "Suggested · check the points" até `Points are right · next`; `Review alignment` só acende com todas conferidas. A conta é a de "Not equal" (tamanho pelo comprimento, sem altura).
+- Vale no Align cameras e na etapa 3 do Update profile (a mesma janela de escolha). `Guided aim` fica apagado nesse modo (ele segue as marcas da haste na imagem ao vivo).
+- A escolha `Reference` não fica lembrada: abre sempre em `Marks on a stick`.
+- **Não feito:** o `From this scene` no Align photos (por sessão, no Export); fica com o item do alinhamento por sessão / etapa `EDIT`.
+- **Não verificado:** a procura com uma pessoa de verdade. No teste automático a cena é a haste com as bolas (erro abaixo de 3% da foto na câmera vizinha); o teste de viabilidade de 2026-11-28 com pessoa errou bastante.
+

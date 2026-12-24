@@ -1,4 +1,5 @@
 #include "align_marks.h"
+#include <vector>
 
 #include <algorithm>
 #include <array>
@@ -915,5 +916,97 @@ namespace AlignMarks
             aims[i].sizePct = medA > 0 ? (apparent[i] / medA - 1) * 100 : 0;
             aims[i].height = heights[i] - medH;
         }
+    }
+
+    // ----- Sem marcas: a procura por recorte (FindScene) -----
+    namespace
+    {
+        struct SceneGray { std::vector<float> v; int w = 0, h = 0, f = 1; float at(int x, int y) const { return v[static_cast<size_t>(y) * w + x]; } };
+        // A foto em tons de cinza, reduzida por um fator inteiro (média dos pixels), para a altura ficar perto de target
+        SceneGray SceneShrink(const RgbFrame& img, int target)
+        {
+            SceneGray g;
+            g.f = std::max(1, static_cast<int>(std::lround(static_cast<double>(img.height) / target)));
+            g.w = img.width / g.f; g.h = img.height / g.f;
+            g.v.assign(static_cast<size_t>(std::max(0, g.w)) * std::max(0, g.h), 0.f);
+            for (int y = 0; y < g.h; ++y)
+                for (int x = 0; x < g.w; ++x)
+                {
+                    unsigned sum = 0;
+                    for (int j = 0; j < g.f; ++j)
+                    {
+                        const unsigned char* row = &img.pixels[(static_cast<size_t>(y * g.f + j) * img.width + static_cast<size_t>(x) * g.f) * 3];
+                        for (int i = 0; i < g.f; ++i, row += 3)
+                            sum += row[0] * 2u + row[1] * 5u + row[2];
+                    }
+                    g.v[static_cast<size_t>(y) * g.w + x] = static_cast<float>(sum) / (8.f * g.f * g.f);
+                }
+            return g;
+        }
+        // O recorte de a em volta de (ax, ay), procurado em b em volta de (bx, by), até rx e ry para cada lado.
+        // Devolve a semelhança (-1 a 1) e põe em (outX, outY) o melhor lugar.
+        double SceneMatch(const SceneGray& a, int ax, int ay, const SceneGray& b, int bx, int by, int half, int rx, int ry, int& outX, int& outY)
+        {
+            outX = bx; outY = by;
+            if (a.w < 2 * half + 2 || a.h < 2 * half + 2 || b.w < 2 * half + 2 || b.h < 2 * half + 2) return -1;
+            ax = std::clamp(ax, half, a.w - 1 - half); ay = std::clamp(ay, half, a.h - 1 - half);
+            const int n = (2 * half + 1) * (2 * half + 1);
+            std::vector<float> t(static_cast<size_t>(n));
+            double mean = 0;
+            for (int j = -half, k = 0; j <= half; ++j)
+                for (int i = -half; i <= half; ++i, ++k) { t[k] = a.at(ax + i, ay + j); mean += t[k]; }
+            mean /= n;
+            double tt = 0;
+            for (auto& v : t) { v -= static_cast<float>(mean); tt += static_cast<double>(v) * v; }
+            if (tt < 1e-6) return -1;
+            double best = -2;
+            const int x0 = std::max(half, bx - rx), x1 = std::min(b.w - 1 - half, bx + rx);
+            const int y0 = std::max(half, by - ry), y1 = std::min(b.h - 1 - half, by + ry);
+            for (int y = y0; y <= y1; ++y)
+                for (int x = x0; x <= x1; ++x)
+                {
+                    double s = 0, ss = 0, st = 0;
+                    for (int j = -half, k = 0; j <= half; ++j)
+                    {
+                        const float* row = &b.v[static_cast<size_t>(y + j) * b.w + (x - half)];
+                        for (int i = 0; i <= 2 * half; ++i, ++k) { const double v = row[i]; s += v; ss += v * v; st += v * t[k]; }
+                    }
+                    const double var = ss - s * s / n;
+                    if (var < 1e-6) continue;
+                    const double score = st / std::sqrt(var * tt);
+                    if (score > best) { best = score; outX = x; outY = y; }
+                }
+            return best;
+        }
+    }
+
+    Found FindScene(const RgbFrame& ref, const Pt pts[3], const RgbFrame& img)
+    {
+        Found out;
+        if (ref.width < 64 || ref.height < 64 || img.width < 64 || img.height < 64) return out;
+        // Primeiro numa cópia pequena (acha a região), depois numa maior (acerta o lugar)
+        const SceneGray a0 = SceneShrink(ref, 360), b0 = SceneShrink(img, 360), a1 = SceneShrink(ref, 1080), b1 = SceneShrink(img, 1080);
+        double worst = 1;
+        for (int k = 0; k < 3; ++k)
+        {
+            // O mesmo lugar na outra foto: a mesma distância do centro, medida em alturas de foto (as câmeras podem
+            // ter formatos diferentes, 3:2 e 16:9)
+            const double rx = (pts[k].x - ref.width / 2.0) / ref.height, ry = (pts[k].y - ref.height / 2.0) / ref.height;
+            const int ax0 = static_cast<int>(std::lround(pts[k].x / a0.f)), ay0 = static_cast<int>(std::lround(pts[k].y / a0.f));
+            const int bx0 = static_cast<int>(std::lround((img.width / 2.0 + rx * img.height) / b0.f)), by0 = static_cast<int>(std::lround((img.height / 2.0 + ry * img.height) / b0.f));
+            int cx = bx0, cy = by0;
+            const int half0 = std::max(6, b0.h / 22);
+            SceneMatch(a0, ax0, ay0, b0, bx0, by0, half0, static_cast<int>(b0.h * 0.22), static_cast<int>(b0.h * 0.10), cx, cy);
+            const double up = static_cast<double>(b0.f) / b1.f;
+            int fx = static_cast<int>(std::lround(cx * up)), fy = static_cast<int>(std::lround(cy * up));
+            const int half1 = std::max(12, b1.h / 22);
+            const double score = SceneMatch(a1, static_cast<int>(std::lround(pts[k].x / a1.f)), static_cast<int>(std::lround(pts[k].y / a1.f)), b1, fx, fy, half1,
+                                       static_cast<int>(std::ceil(up)) + 3, static_cast<int>(std::ceil(up)) + 3, fx, fy);
+            out.p[k] = { std::clamp((fx + 0.5) * b1.f, 0.0, img.width - 1.0), std::clamp((fy + 0.5) * b1.f, 0.0, img.height - 1.0) };
+            worst = std::min(worst, score);
+        }
+        out.ok = true;
+        out.confidence = std::max(0.0, worst);
+        return out;
     }
 }

@@ -3732,7 +3732,19 @@
         seg.appendChild(b);
       });
       row.append(el("span", "al-mode-lab", "Your marks"), seg);
-      const say = el("div", "al-mode-say", (AL_MARKS.find((m) => m[0] === al.marks) || AL_MARKS[0])[2]);
+      // A fileira Reference, acima (P2): com Person or object, Your marks e as faixas impressas somem
+      const refRow = el("div", "al-mode-row"), refSeg = el("div", "segmented al-mode-seg al-ref-seg");
+      refSeg.setAttribute("role", "radiogroup"); refSeg.setAttribute("aria-label", "Reference");
+      AL_REFS.forEach(([v, t]) => {
+        const b = el("button", al.reference === v ? "on" : "", t); b.type = "button"; b.dataset.reference = v;
+        b.setAttribute("role", "radio"); b.setAttribute("aria-checked", al.reference === v ? "true" : "false");
+        b.addEventListener("click", () => alSetReference(v));
+        refSeg.appendChild(b);
+      });
+      refRow.append(el("span", "al-mode-lab", "Reference"), refSeg);
+      opts.appendChild(refRow);
+      if (alScene()) row.style.display = "none";
+      const say = el("div", "al-mode-say", alScene() ? AL_SCENE_SAY : (AL_MARKS.find((m) => m[0] === al.marks) || AL_MARKS[0])[2]);
       const bandsRow = el("div", "al-mode-bands"), bands = el("button", "btn btn-secondary btn-small", "Save bands (PDF)");
       bands.type = "button"; bands.id = "csAlignBands";
       bands.addEventListener("click", () => {
@@ -3743,6 +3755,7 @@
         }).catch(() => { bands.disabled = false; });
       });
       bandsRow.append(el("span", "", "No tape or balls? Print three orange bands and wrap them around the stick."), bands);
+      if (alScene()) bandsRow.style.visibility = "hidden";
       opts.append(row, say, bandsRow);
       auto.appendChild(opts);
     }
@@ -3806,6 +3819,10 @@
     // Your marks (decisão do dono, 2026-11-25): a pessoa diz se as marcas estão a distâncias iguais; fica guardado com o
     // projeto. Sem resposta guardada vale "even" (é o que as instruções pedem).
     if (!al.marks) al.marks = "even";
+    // Reference (P2, escolha do dono em 2026-12-24): "marks" (haste com três marcas) ou "scene" (pessoa ou objeto da
+    // cena, sem marcas: a pessoa clica três pontos numa foto, o app sugere nas outras e ela confere uma a uma).
+    // Começa sempre em "marks", como o Automatic.
+    al.reference = "marks";
     Promise.resolve(typeof window.alignMarks === "function" ? window.alignMarks("") : "").then((v) => { if (v === "even" || v === "uneven") { al.marks = v; if (al.open && al.step === 1) alRender(); } }).catch(() => {});
   }
   function alOpen() {
@@ -3815,6 +3832,27 @@
     al.host = "";
     alReset();
     al.open = true;
+    alRender();
+  }
+  const alScene = () => al.reference === "scene";
+  const AL_REFS = [["marks", "Marks on a stick"], ["scene", "Person or object"]];
+  const AL_SCENE_SAY = "From a person or an object in the scene: you click three points in one photo, the app suggests them in the others and you correct them. Less exact than marks on a stick.";
+  function alSetReference(v) {
+    if (al.reference === v || al.firing || al.measuring) return;
+    al.reference = v;
+    alRender();
+  }
+  // Sem marcas: a câmera ainda tem pontos só sugeridos pelo app, que a pessoa não conferiu
+  const alToCheck = (camera) => { const d = al.data[camera]; return alScene() && !!d && !!d.found && !!d.suggested && !d.checked; };
+  // "Points are right · next": esta câmera está conferida; a escolha passa para a próxima que falta
+  function alPointsRight(camera) {
+    const d = al.data[camera];
+    if (!d) return;
+    d.checked = true;
+    const order = alLive().slice().sort((a, b) => a.order - b.order);
+    const at = order.findIndex((p) => p.camera === camera);
+    const next = order.slice(at + 1).concat(order.slice(0, at)).find((p) => alToCheck(p.camera));
+    if (next) al.sel = next.camera;
     alRender();
   }
   function alSetMarks(v) {
@@ -4144,12 +4182,13 @@
     al.progress = null;
     al.msg = "Finding the marks";
     alRender();
-    Promise.resolve(window.alignMark(JSON.stringify({ session: al.session, file: p.file, clicks, reference: isRef }))).then((r) => {
+    Promise.resolve(window.alignMark(JSON.stringify({ session: al.session, file: p.file, clicks, reference: isRef, scene: alScene() }))).then((r) => {
       al.busy = false;
       const d = al.data[camera];
       if (!r || !r.ok || !d) { al.msg = ""; alRender(); toast("The marks could not be read in this photo. Click them again."); return; }
       d.marks = r.marks; d.w = r.width; d.h = r.height; d.found = true; d.tried = true; d.manual = true;
       d.auto = JSON.parse(JSON.stringify(r.marks)); d.adjusted = false; al.drags = []; al.redos = [];
+      d.suggested = false; d.checked = true;  // (clicada pela pessoa)
       if (isRef) { al.ref = camera; al.refPlain = r.distinct === false; }
       // Conferir antes de procurar (decisão do dono, 2026-11-23): se os pontos clicados não têm cor própria, a
       // procura nas outras fotos seria lenta e poderia falhar; a pessoa clica de novo ou manda procurar assim mesmo
@@ -4165,12 +4204,17 @@
     if (!photos.length) { alSolve(); alRender(); return; }
     al.busy = true;
     al.progress = { done: 0, total: photos.length, since: Date.now() };
-    al.msg = "Finding the marks in " + plural(photos.length, "photo", "photos");
+    al.msg = (alScene() ? "Looking for the points in " : "Finding the marks in ") + plural(photos.length, "photo", "photos");
     alRender();
+    // Sem marcas: a lista vai na ordem do rig, e "before" diz quantas vêm antes da câmera clicada (a procura anda
+    // de vizinha em vizinha, para os dois lados)
+    const scene = alScene(), refOrder = (alPhotoOf(al.ref) || {}).order || 0;
+    if (scene) photos.sort((a, b) => (alPhotoOf(a.camera) || {}).order - (alPhotoOf(b.camera) || {}).order);
+    const before = scene ? photos.filter((q) => (alPhotoOf(q.camera) || {}).order < refOrder).length : 0;
     const run = (al.findRun = (al.findRun || 0) + 1);
     clearInterval(al.slowTimer);
     al.slowTimer = setInterval(() => { if (al.busy && al.findRun === run) alWaitShow(); else clearInterval(al.slowTimer); }, 1000);
-    Promise.resolve(window.alignFind(JSON.stringify({ session: al.session, photos }))).then((list) => {
+    Promise.resolve(window.alignFind(JSON.stringify(scene ? { session: al.session, photos, scene: true, before } : { session: al.session, photos }))).then((list) => {
       clearInterval(al.slowTimer);
       if (al.findRun !== run || al.stopped) { al.stopped = false; return; }  // procura cancelada: alFindStop já arrumou a tela
       al.busy = false;
@@ -4184,8 +4228,11 @@
         d.marks = d.found ? r.marks : null;
         d.manual = false;
         d.auto = d.found ? JSON.parse(JSON.stringify(r.marks)) : null; d.adjusted = false;
+        d.suggested = scene && d.found; d.checked = !scene;
       });
       al.drags = [];
+      // (sem marcas: a primeira câmera a conferir já fica escolhida)
+      if (scene) { const first = alLive().slice().sort((a, b) => a.order - b.order).find((q) => alToCheck(q.camera)); if (first) al.sel = first.camera; }
       alSolve();
       alRender();
     });
@@ -4288,7 +4335,7 @@
     const full = !quiet || !!al.solveOwed;
     al.solveOwed = full;
     if (!fromPhotos.length && !fromLive.length) { al.solveOwed = false; return; }
-    const call = (cams) => { try { return Promise.resolve(window.alignSolve(JSON.stringify({ cameras: cams, spacing: al.marks === "uneven" ? "uneven" : "even" }))); } catch (e) { return Promise.resolve(null); } };
+    const call = (cams) => { try { return Promise.resolve(window.alignSolve(JSON.stringify({ cameras: cams, spacing: alUneven() ? "uneven" : "even" }))); } catch (e) { return Promise.resolve(null); } };
     Promise.all([full && fromPhotos.length ? call(fromPhotos) : null, anyMoved ? call(fromLive) : null]).then(([a, b]) => {
       if (run !== al.solveRun) return;
       al.solveOwed = false;
@@ -4301,7 +4348,8 @@
   // As três marcas não estão a distâncias iguais (a mesma regra de AlignMarks::EvenlySpaced: em alguma câmera a do
   // meio está a mais de 6% do meio)? Devolve onde ela está, em % do caminho, na câmera em que mais foge; senão null.
   // As marcas são desiguais? É o que a pessoa disse no passo 1 (Your marks); o programa não decide mais sozinho.
-  function alUneven() { return al.marks === "uneven"; }
+  // (sem marcas, os três pontos numa pessoa não estão a distâncias iguais: a conta é a de "Not equal")
+  function alUneven() { return al.marks === "uneven" || alScene(); }
   function alMiddlePct() {
     let worst = null;
     al.photos.forEach((p) => {
@@ -4318,6 +4366,7 @@
   // O aviso de marcas desiguais (faixa âmbar, forma A, decisão do dono em 2026-11-24): não impede nada
   function alUnevenNote(full) {
     const pct = alMiddlePct();
+    if (alScene()) return null;
     if (!alUneven() && pct === null) return null;
     // Uma etiqueta âmbar curta; a explicação inteira fica ao parar o mouse em cima (pedido do dono, 2026-11-26: o
     // aviso em faixa ocupava espaço demais). No passo 2 fica embaixo da dica dos pontos; no passo 3, ao lado do Keeps.
@@ -4608,7 +4657,8 @@
     }
     const clicking = big && al.clicks && al.clicks.camera === p.camera;
     const handPts = big && !clicking ? alHandPoints(p.camera) : [];
-    (pts || []).forEach((m, k) => { el.insertAdjacentHTML("beforeend", '<span class="al-dot' + (clicking ? " num" : "") + (handPts[k] && d.found ? " hand" : "") + '" style="left:' + (m[0] * 100) + "%;top:" + (m[1] * 100) + '%">' + (clicking ? k + 1 : "") + "</span>"); });
+    const sug = big && !clicking && alToCheck(p.camera);
+    (pts || []).forEach((m, k) => { el.insertAdjacentHTML("beforeend", '<span class="al-dot' + (clicking ? " num" : "") + (sug ? " sug" : handPts[k] && d.found ? " hand" : "") + '"' + (sug ? ' data-n="' + (k + 1) + '"' : "") + ' style="left:' + (m[0] * 100) + "%;top:" + (m[1] * 100) + '%">' + (clicking ? k + 1 : "") + "</span>"); });
     if (big) {
       const n = alAim(p.camera);
       if (d.urlBig || d.urlMid) el.style.backgroundImage = 'url("' + (d.urlBig || d.urlMid) + '")';
@@ -4942,17 +4992,24 @@
       else if ((d.found || alMoved(p.camera)) && alAim(p.camera)) {
         tag = fixes.length ? '<span class="cs-tag diff">' + plural(fixes.length, "fix needed", "fixes needed") + "</span>" : '<span class="cs-tag ok">Ready</span>';  // (texto do dono, 2026-11-27: "changes" não dizia de quê)
         text = fixes[0] || "";
-      } else if (!marked) text = "Click the three marks";
+      } else if (!marked) text = alScene() ? "Click three points" : "Click the three marks";
+      // Sem marcas (M2): a câmera clicada diz "Marked by you"; as outras, em âmbar, "Suggested · check the points"
+      // até a pessoa conferir (aí valem as etiquetas de sempre)
+      const toCheck = alToCheck(p.camera), byYou = alScene() && marked && p.camera === al.ref;
+      let amber = false;
+      if (toCheck) { tag = ""; text = "Suggested · check the points"; amber = true; }
+      // (enquanto houver câmera a conferir, as contas ainda não valem: a clicada só diz que foi marcada pela pessoa)
+      else if (byYou && (!fixes.length || al.photos.some((q) => alToCheck(q.camera)))) { tag = ""; text = "Marked by you"; }
       const it = document.createElement("div");
-      it.className = "ma-item" + (p.camera === al.sel ? " sel" : "") + (fixes.length || (d.tried && !d.found) ? " needs" : d.found ? " ready" : "");
+      it.className = "ma-item" + (p.camera === al.sel ? " sel" : "") + (toCheck || fixes.length || (d.tried && !d.found) ? " needs" : d.found ? " ready" : "");
       it.dataset.camera = p.camera;
       it.appendChild(alPhotoEl(p, false));
       // Lista estreita (janela abaixo de 1240px, layout C aprovado pelo dono, 2026-11-28): o estado numa faixa na base
       // da miniatura, em poucas palavras, no lugar da etiqueta embaixo do nome
-      const strip = !p.file ? ["diff", "No photo"] : d.tried && !d.found ? ["diff", "No marks"]
+      const strip = !p.file ? ["diff", "No photo"] : toCheck ? ["diff", "Check"] : d.tried && !d.found ? ["diff", "No marks"]
         : (d.found || alMoved(p.camera)) && alAim(p.camera) ? (fixes.length ? ["diff", plural(fixes.length, "fix", "fixes")] : ["ok", "Ready"]) : null;
       if (strip) it.firstElementChild.insertAdjacentHTML("beforeend", '<span class="ma-strip ' + strip[0] + '">' + strip[1] + "</span>");
-      it.insertAdjacentHTML("beforeend", "<div><b>Camera " + alNum(p) + "</b>" + tag + (text ? '<span class="t">' + alEsc(text) + "</span>" : "") + "</div>");
+      it.insertAdjacentHTML("beforeend", "<div><b>Camera " + alNum(p) + "</b>" + tag + (text ? '<span class="t' + (amber ? " al-sug-t" : "") + '">' + alEsc(text) + "</span>" : "") + "</div>");
       it.addEventListener("click", () => { al.sel = p.camera; if (al.clicks && al.clicks.camera !== p.camera) al.clicks = null; alRender(); });
       // O Tab para uma vez só na coluna (na câmera escolhida) e ↑ ↓ andam entre as câmeras (pedido do dono, 2026-11-27)
       it.tabIndex = p.camera === al.sel ? 0 : -1; it.setAttribute("role", "button");
@@ -5007,7 +5064,9 @@
       const d = al.data[sel.camera] || {};
       // O nome da câmera e o Guided aim na mesma linha; embaixo, a largura toda da foto para os instrumentos
       // (o botão ficava solto ao lado do texto: retorno do dono, 2026-11-24)
-      let html = '<div><div class="ma-head"><h4>Camera ' + alNum(sel) + " · " + alEsc(sel.camera) + '</h4><button type="button" class="btn btn-small btn-secondary" id="csAlignFireOne" title="Takes a new photo with this camera only"' + (!al.busy && !al.check && !al.firingOne && alConnected().some((c) => c.name === sel.camera) ? "" : " disabled") + ">" + (al.firingOne === sel.camera ? "Taking the photo…" : "Fire this camera") + '</button><button type="button" class="btn btn-small btn-secondary" id="csAlignGuided"' + (!al.busy && !al.check ? "" : " disabled") + ">Guided aim</button></div>", sideHtml = "";
+      let html = '<div><div class="ma-head"><h4>Camera ' + alNum(sel) + " · " + alEsc(sel.camera) + '</h4><button type="button" class="btn btn-small btn-secondary" id="csAlignFireOne" title="Takes a new photo with this camera only"' + (!al.busy && !al.check && !al.firingOne && alConnected().some((c) => c.name === sel.camera) ? "" : " disabled") + ">" + (al.firingOne === sel.camera ? "Taking the photo…" : "Fire this camera") + '</button><button type="button" class="btn btn-small btn-secondary" id="csAlignGuided"' + (alScene() ? ' disabled title="Guided aim follows the three marks on a stick in the live image. With a person or object there are no marks to follow."' : !al.busy && !al.check ? "" : " disabled") + ">Guided aim</button></div>", sideHtml = "";
+      const checking = !al.busy && alToCheck(sel.camera) && !(al.clicks && al.clicks.camera === sel.camera);
+      if (checking) html = html.replace(/<\/div>$/, '<button type="button" class="btn btn-small btn-primary" id="csAlignPointsRight">Points are right · next</button></div>');
       if (al.busy) html += "";  // (a tela de espera cobre o passo: alWait)
       else if (al.check === sel.camera) {
         const others = al.photos.filter((q) => q.file && q.camera !== sel.camera).length;
@@ -5015,13 +5074,24 @@
           plural(others, "photo", "photos") + " would be slow and may fail. Click the middle of each mark, from top to bottom.</p>" +
           '<div><button type="button" class="btn btn-primary btn-small" id="csAlignCheckAgain">Click again</button><button type="button" class="btn btn-secondary btn-small" id="csAlignCheckGo">Search anyway</button></div></div>';
       }
+      else if (checking) {
+        // Sem marcas (M2): conferir os três pontos sugeridos; os cliques da pessoa ficam à vista ao lado
+        const hand = alHandPoints(sel.camera), ref = alPhotoOf(al.ref), rd = (ref && al.data[ref.camera]) || {};
+        sideHtml = '<div class="al-title">Check the three points</div><div class="al-order al-sug-order" id="csAlignOrder">' + [1, 2, 3].map((n, k) =>
+          '<span class="al-ord ' + (hand[k] ? "done" : "sug") + '"><i>' + n + "</i>Point " + n + " · " + (hand[k] ? "placed by you" : "suggested") + "</span>").join("") + "</div>" +
+          '<p class="al-hint dim">The app looked for the three points you clicked on camera ' + (ref ? alNum(ref) : "") + ". Drag a point to put it in the right place.</p>" +
+          '<p class="al-hint dim">Scroll to zoom · drag to move · double-click for the whole photo.</p>' +
+          (ref && rd.url && rd.marks ? '<div class="al-yours"><div class="al-title">Your clicks · camera ' + alNum(ref) + '</div><div class="al-photo al-yours-photo" style="background-image:url(&quot;' + alEsc(rd.url) + '&quot;);aspect-ratio:' + ((rd.w && rd.h ? rd.w / rd.h : 1.5)) + '">' +
+            rd.marks.map((m, k) => '<span class="al-your-dot" style="left:' + (m[0] * 100) + "%;top:" + (m[1] * 100) + '%"><b>' + (k + 1) + "</b></span>").join("") + "</div></div>" : "");
+      }
       else if ((al.clicks && al.clicks.camera === sel.camera) || !d.found) {
         // A ordem dos cliques, de cima para baixo: feito (✓), o da vez (aceso) e os que faltam
         const done = al.clicks && al.clicks.camera === sel.camera ? al.clicks.points.length : 0;
         if (!d.found && d.tried && !done) html += '<div class="al-warn">The app did not find the marks in this photo. Click the three marks, from top to bottom.</div>';
-        sideHtml = '<div class="al-title">Click the marks</div><div class="al-order" id="csAlignOrder">' + ["Top", "Middle", "Bottom"].map((t, k) =>
-          '<span class="al-ord ' + (k < done ? "done" : k === done ? "on" : "") + '"><i>' + (k < done ? "✓" : k + 1) + "</i>" + t + " mark</span>").join("") + "</div>" +
-          '<p class="al-hint dim">' + (done < 3 ? "Click the " + ["top", "middle", "bottom"][done] + " mark in the photo." : "Finding the marks") + (done ? " " + (navigator.platform.indexOf("Mac") >= 0 ? "Cmd" : "Ctrl") + "+Z takes back the last click." : "") + '</p><p class="al-hint dim">Scroll to zoom · drag to move · double-click for the whole photo.</p>';
+        sideHtml = '<div class="al-title">' + (alScene() ? "Click three points" : "Click the marks") + '</div><div class="al-order" id="csAlignOrder">' + ["Top", "Middle", "Bottom"].map((t, k) =>
+          '<span class="al-ord ' + (k < done ? "done" : k === done ? "on" : "") + '"><i>' + (k < done ? "✓" : k + 1) + "</i>" + (alScene() ? "Point " + (k + 1) : t + " mark") + "</span>").join("") + "</div>" +
+          '<p class="al-hint dim">' + (alScene() ? (done < 3 ? "Click three points on the person or object: one high, one in the middle, one low. Pick points every camera can see." : "Looking for the points")
+            : done < 3 ? "Click the " + ["top", "middle", "bottom"][done] + " mark in the photo." : "Finding the marks") + (done ? " " + (navigator.platform.indexOf("Mac") >= 0 ? "Cmd" : "Ctrl") + "+Z takes back the last click." : "") + '</p><p class="al-hint dim">Scroll to zoom · drag to move · double-click for the whole photo.</p>';
       }
       else {
         // Os instrumentos (forma U2); a lista em texto continua na página, fora da vista
@@ -5029,7 +5099,7 @@
         // Ajuste fino dos pontos: painel ao lado da foto, uma linha por ponto (forma F3, escolhida pelo dono em 2026-11-24)
         const hand = alHandPoints(sel.camera), nHand = hand.filter(Boolean).length;
         sideHtml = '<div class="al-points"><div class="al-points-head"><span>Points</span>' + (nHand ? '<span class="by-hand" id="csAlignAdjusted">' + nHand + " by hand</span>" : "") + "</div>" +
-          ["Top", "Middle", "Bottom"].map((name, k) => '<div class="al-point' + (hand[k] ? " hand" : "") + '"><i></i><span class="n">' + name + '</span><span class="s">' + (hand[k] ? "By hand" : "Automatic") + "</span>" +
+          (alScene() ? ["Point 1", "Point 2", "Point 3"] : ["Top", "Middle", "Bottom"]).map((name, k) => '<div class="al-point' + (hand[k] ? " hand" : "") + '"><i></i><span class="n">' + name + '</span><span class="s">' + (hand[k] ? "By hand" : "Automatic") + "</span>" +
             '<button type="button" class="al-point-back" data-k="' + k + '"' + (hand[k] ? "" : " disabled") + ' title="Puts this point back where the app found it" aria-label="' + name + ' point back to automatic">↺</button></div>').join("") +
           '<button type="button" class="btn btn-small btn-secondary" id="csAlignDotsAuto"' + (nHand ? "" : " disabled") + ' title="Puts the three points of this photo back where the app found them">Back to automatic</button></div>' +
           '<p class="al-hint dim">Drag a point to put it exactly on its mark. Scroll to zoom in first.</p>';
@@ -5039,6 +5109,7 @@
       under.innerHTML = html;
       under.querySelector("#csAlignGuided").addEventListener("click", gaOpen);
       under.querySelector("#csAlignFireOne").addEventListener("click", () => alFireOne(sel.camera));
+      { const pr = under.querySelector("#csAlignPointsRight"); if (pr) pr.addEventListener("click", () => alPointsRight(sel.camera)); }
       const again = under.querySelector("#csAlignCheckAgain");
       if (again) {
         again.addEventListener("click", alMarksAgain);
@@ -5060,14 +5131,15 @@
     const livePhotos = alLive();
     const need = livePhotos.filter((p) => alBad(p.camera)).length;
     const allMarked = livePhotos.length > 0 && livePhotos.every((p) => (al.data[p.camera] || {}).found && al.solved[p.camera]);
+    const toCheckN = livePhotos.filter((p) => alToCheck(p.camera)).length;
     // Com Live aim, uma câmera mexida depois da foto: as fotos não valem mais para guardar o alinhamento
     const moved = livePhotos.some((p) => alMoved(p.camera));
     const goneN = alGoneAll().length;
-    alFoot((marked ? need + " of " + livePhotos.length + " cameras need a change" : "") + (goneN ? (marked ? " · " : "") + goneN + " not connected" : ""),
+    alFoot((marked && toCheckN ? toCheckN + " of " + livePhotos.length + " cameras to check" : marked ? need + " of " + livePhotos.length + " cameras need a change" : "") + (goneN ? (marked ? " · " : "") + goneN + " not connected" : ""),
       [["← Back", "btn-secondary", alBackOut],
        ["Cancel", "btn-secondary", alCancel],
        ["Fire again", "btn-secondary", alFire, { disabled: al.busy || busy || csTest.capturing || !alConnected().length }],
-       ["Review alignment", "btn-primary", () => { al.step = 3; exp.alignSoloOn = false; alignScreen.panelScroll = 0; alRender(); }, { disabled: !allMarked || al.busy || moved, title: !allMarked ? "Every photo needs its three marks first" : moved ? "The cameras moved since these photos. Fire again first." : "" }]]);
+       ["Review alignment", "btn-primary", () => { al.step = 3; exp.alignSoloOn = false; alignScreen.panelScroll = 0; alRender(); }, { disabled: !allMarked || al.busy || moved || toCheckN > 0, title: toCheckN ? "Check the points of every camera first" : !allMarked ? "Every photo needs its three marks first" : moved ? "The cameras moved since these photos. Fire again first." : "" }]]);
     if (al.firing) { const n = $("csAlignNote"); if (n) n.textContent = "Taking a photo with each camera"; }
     alFootWarn();
   }
