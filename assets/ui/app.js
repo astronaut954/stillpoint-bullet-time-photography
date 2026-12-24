@@ -14133,6 +14133,15 @@
   }
   // (vários ajustes seguidos, um por câmera, redesenham a tabela uma vez só: com 235 câmeras, redesenhar a cada um
   // travava a janela; 2026-12-24)
+  // O mesmo ajuste em várias câmeras: um pedido por valor, com a lista das câmeras (um pedido por câmera relia todas
+  // as câmeras a cada um e travava a tela com centenas delas). pairs: [câmera, valor]
+  function csSetMany(key, pairs) {
+    if (!pairs.length) return;
+    const byValue = {};
+    pairs.forEach((x) => { (byValue[x[1]] = byValue[x[1]] || []).push(x[0]); csPending.add(x[0] + "|" + key); });
+    csRenderSoon();
+    Object.keys(byValue).forEach((v) => window.setCameraSetting(byValue[v].length > 1 ? byValue[v].join(",") : byValue[v][0], key, String(v)));
+  }
   let csRenderQueued = false;
   function csRenderSoon() {
     if (csRenderQueued) return;
@@ -14343,10 +14352,11 @@
       csRecord = false;
       try {
         if (every && todo.every((x) => x[2] && x[1] === todo[0][1])) csSet("*", "aspect", todo[0][1]);
-        else todo.forEach((x) => csSet(x[0], "aspect", x[1]));
+        else csSetMany("aspect", todo);
       } finally { csRecord = was; }
       if (was) recordAction({ label: "Aspect ratio → " + rig + " (all cameras)", camera: true,
-        undo: () => { csCheck.got = {}; csRestore(before, { keys: csKeyGroup("aspect") }); },
+        undo: () => { csCheck.got = {}; const live = csSnapshot();
+          csSetMany("aspect", before.filter((b) => { const n = live.find((x) => x.camera === b.camera); return n && b.values.aspect !== undefined && n.values.aspect !== b.values.aspect; }).map((b) => [b.camera, b.values.aspect])); },
         redo: () => { csRecord = false; try { csApplyRigRatio(rig); } finally { csRecord = true; } } });
     }
     if (!set && !closest && !cannot) return;
@@ -14510,7 +14520,14 @@
           "-",
           { label: "Set " + rig + " on this camera", disabled: mine === null, dim: mine === null, onClick: () => csSet(c.camera, "aspect", +mine) },
           { label: "Set " + rig + " on the " + plural(differ.length, "camera that differs", "cameras that differ"), disabled: !can.length, dim: !can.length,
-            onClick: () => can.forEach((x) => csSet(x.camera, "aspect", +choice(x))) },
+            onClick: () => {
+              // (um pedido só e um passo só no desfazer, como em All cameras)
+              const before = csSnapshot(), pairs = can.map((x) => [x.camera, +choice(x)]);
+              const back = () => { const live = csSnapshot(); csSetMany("aspect", before.filter((b) => { const n = live.find((x) => x.camera === b.camera); return n && b.values.aspect !== undefined && n.values.aspect !== b.values.aspect && pairs.some((q) => q[0] === b.camera); }).map((b) => [b.camera, b.values.aspect])); };
+              csSetMany("aspect", pairs);
+              log("Aspect ratio → " + rig + " on " + plural(pairs.length, "camera", "cameras"), "ok");
+              recordAction({ label: "Aspect ratio → " + rig + " (" + plural(pairs.length, "camera", "cameras") + ")", camera: true, undo: back, redo: () => csSetMany("aspect", pairs) });
+            } },
         ]);
       });
       return td;

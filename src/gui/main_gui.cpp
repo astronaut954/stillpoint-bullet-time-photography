@@ -5195,9 +5195,26 @@ namespace
             const std::string target = args[0], key = args[1];
             long long value = 0;
             try { value = std::stoll(args[2]); } catch (...) { return "null"; }
-            cameras.Post([&, target, key, value]
+            // (2026-12-24) "câmera1,câmera2,...": o mesmo ajuste em várias câmeras num pedido só, com uma leitura só no
+            // fim. Um pedido por câmera relia todas as câmeras a cada um: com centenas, travava a tela por muito tempo.
+            std::set<std::string> several;
+            if (target.find(',') != std::string::npos)
             {
-                auto result = Json("cameraSettingResult").Add("camera", target).Add("key", key);
+                size_t from = 0;
+                while (from <= target.size())
+                {
+                    const size_t to = target.find(',', from);
+                    const std::string one = target.substr(from, to == std::string::npos ? std::string::npos : to - from);
+                    if (!one.empty()) several.insert(one);
+                    if (to == std::string::npos) break;
+                    from = to + 1;
+                }
+            }
+            cameras.Post([&, target, key, value, several]
+            {
+                const bool many = target == "*" || !several.empty();
+                const auto wanted = [&](const std::string& name) { return target == "*" || (several.empty() ? name == target : several.count(name) > 0); };
+                auto result = Json("cameraSettingResult").Add("camera", several.empty() ? target : std::string("*")).Add("key", key);
                 if (busy || controller.HasPendingConnections())
                 {
                     listener.Emit(result.Add("ok", false).Add("error", busy ? "Stillpoint is busy. Try again when it finishes."
@@ -5207,13 +5224,13 @@ namespace
                 std::vector<std::string> errors;
                 int total = 0, done = 0;
                 for (const auto& cam : controller.GetCameras())
-                    if (cam.sessionOpen && (target == "*" || cam.shortName == target)) ++total;
-                if (target == "*") WorkProgress("write", 0, total, "");
+                    if (cam.sessionOpen && wanted(cam.shortName)) ++total;
+                if (many) WorkProgress("write", 0, total, "");
                 for (const auto& cam : controller.GetCameras())
                 {
-                    if (!cam.sessionOpen || (target != "*" && cam.shortName != target))
+                    if (!cam.sessionOpen || !wanted(cam.shortName))
                         continue;
-                    if (target == "*") WorkProgress("write", ++done, total, cam.shortName);
+                    if (many) WorkProgress("write", ++done, total, cam.shortName);
                     if (target == "*" && !controller.ReadSettings(cam).adjustable)
                         continue;
                     std::string error;
