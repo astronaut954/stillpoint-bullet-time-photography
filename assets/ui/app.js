@@ -14331,6 +14331,8 @@
   // A lista de proporções de uma câmera (modo "só recorte"): clicar na proporção da linha abre esta lista
   function csRatioMenu(c, anchor, why) {
     const a = c.settings && c.settings.aspect, choices = a && a.available ? a.choices.filter(([, l]) => RATIOS[l]) : [];
+    // (a lista abre sempre da caixa inteira: clicar na proporção ou na seta dá a mesma lista, no mesmo lugar)
+    anchor = (anchor.closest && anchor.closest(".cs-rec-box")) || anchor;
     const now = recordedRatio(c), r = anchor.getBoundingClientRect(), items = [];
     if (why) items.push({ html: el("div", "cs-rec-why", why) }, "-");
     if (!choices.length) items.push({ html: el("div", "cs-rec-why", "The app cannot change the ratio of this camera: change it in the camera menu, then check it with the photo icon.") });
