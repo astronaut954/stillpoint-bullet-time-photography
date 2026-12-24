@@ -3191,3 +3191,9 @@ Atualizar esta tabela sempre que uma função mudar de status.
 - Corrigido no caminho: apagar foto pelo botão direito apagava a foto errada se a fileira fosse refeita entre o menu e a confirmação.
 - Não mexido, a decidir: os botões `RIG | AS SHOT` do Align photos (ali é o alinhamento, não a proporção).
 
+### Proporção do rig: fechada nos testes do dono (2026-12-24)
+
+- Com ok do dono: `All cameras` manda a proporção para as câmeras (um pedido só, sem travar com 235), desfazer, `Settings` › `Shooting` › `Rig ratio` (`Sets the cameras` / `Crop only`), caixas da coluna, ícone I1, lista de proporções.
+- **Teste com as Canon de verdade adiado pelo dono** ("bem mais pra frente, quando terminarmos tudo"; ele está sem as câmeras): o ícone da foto trocar a proporção de uma câmera que diverge; a câmera que não tem a proporção do rig ir para a que menos recorta; a que não aceita troca pelo app. Lembrar antes do merge.
+- Rodada completa dos testes: última no `1a32c7e`; obrigatória antes do merge.
+
