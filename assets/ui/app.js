@@ -14128,8 +14128,16 @@
       log(d.name + " → " + d.text + " on " + target + " (" + d.code + ")", "tech");
     }
     csPending.add(camera + "|" + key);
-    renderCamSettings();
+    csRenderSoon();
     window.setCameraSetting(camera, key, String(value));
+  }
+  // (vários ajustes seguidos, um por câmera, redesenham a tabela uma vez só: com 235 câmeras, redesenhar a cada um
+  // travava a janela; 2026-12-24)
+  let csRenderQueued = false;
+  function csRenderSoon() {
+    if (csRenderQueued) return;
+    csRenderQueued = true;
+    queueMicrotask(() => { csRenderQueued = false; renderCamSettings(); });
   }
   // Espera as câmeras terminarem de aplicar (csPending vazio) antes de seguir; desiste em 10 s
   function csWhenIdle(fn) {
@@ -14312,6 +14320,7 @@
   function csApplyRigRatio(rig) {
     if (!RATIOS[rig]) return;
     let set = 0, closest = 0, cannot = 0;
+    const todo = [];  // [câmera, código]
     camSettings.forEach((c) => {
       const rec = recordedRatio(c);
       const a = c.settings && c.settings.aspect, choices = a && a.available ? a.choices.filter(([, l]) => RATIOS[l]) : [];
@@ -14319,13 +14328,27 @@
       if (rec === rig && (!a || !a.available || a.label === rig)) { delete csCheck.got[c.camera]; return; }
       const best = exact || choices.slice().sort((x, y) => keepFraction(y[1], rig) - keepFraction(x[1], rig))[0];
       if (best && (exact || !rec || keepFraction(best[1], rig) > keepFraction(rec, rig))) {
-        csSet(c.camera, "aspect", +best[0]);
+        todo.push([c.camera, +best[0], !!exact]);
         csCheck.got[c.camera] = { ratio: best[1], status: exact ? "set" : "closest",
           note: exact ? "The app set this camera to " + rig + ", the ratio of the rig. The photo icon checks it with a photo."
             : "This camera has no " + rig + ". The app set it to " + best[1] + ", the ratio it accepts that is cropped the least (keeps " + keepPercent(best[1], rig) + "%)." };
         if (exact) set++; else closest++;
       } else if (rec !== rig) { delete csCheck.got[c.camera]; cannot++; }
     });
+    if (todo.length) {
+      // Um pedido só quando todas as câmeras aceitam o mesmo código (o caso comum): um por câmera, com centenas de
+      // câmeras, trava a janela por muito tempo. E um passo só no desfazer.
+      const before = csSnapshot(), was = csRecord;
+      const every = camSettings.every((c) => { const a = c.settings && c.settings.aspect; return a && a.available && a.choices.some(([v, l]) => l === rig && +v === todo[0][1]); });
+      csRecord = false;
+      try {
+        if (every && todo.every((x) => x[2] && x[1] === todo[0][1])) csSet("*", "aspect", todo[0][1]);
+        else todo.forEach((x) => csSet(x[0], "aspect", x[1]));
+      } finally { csRecord = was; }
+      if (was) recordAction({ label: "Aspect ratio → " + rig + " (all cameras)", camera: true,
+        undo: () => { csCheck.got = {}; csRestore(before, { keys: csKeyGroup("aspect") }); },
+        redo: () => { csRecord = false; try { csApplyRigRatio(rig); } finally { csRecord = true; } } });
+    }
     if (!set && !closest && !cannot) return;
     const parts = [];
     if (set) parts.push("set on " + plural(set, "camera", "cameras"));
