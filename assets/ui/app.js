@@ -171,6 +171,7 @@
     expand: '<path d="M2 5V2h3M9 2h3v3M12 9v3H9M5 12H2V9"/>',
     shrink: '<path d="M5 2v3H2M12 5H9V2M9 12V9h3M2 9h3v3"/>',
     trash: '<path d="M2.5 4h9M5.5 4V2.5h3V4M3.5 4l.6 7.5h5.8l.6-7.5"/>',
+    applyAll: '<rect x="2" y="2" width="4" height="4"/><rect x="8" y="2" width="4" height="4"/><rect x="2" y="8" width="4" height="4"/><rect x="8" y="8" width="4" height="4"/>',
     shot: '<path d="M1.5 4.5h2.6l1-1.6h3.8l1 1.6h2.6v7h-11z"/><circle cx="7" cy="7.8" r="2"/>',
     photo: '<rect x="1.5" y="2.5" width="11" height="9" rx="1"/><path d="M1.5 10l3.2-3.2 2.3 2.3 1.6-1.6 3.9 3.9"/><circle cx="9.6" cy="5.4" r="1"/>',
     menu: '<path d="M2.5 4h9M2.5 7h9M2.5 10h9"/>',
@@ -14517,7 +14518,9 @@
       // (toda proporção fica num quadro, com o botão da foto dentro; dono, 2026-12-23)
       const crop = rigRatioCropOnly();
       const pick = (text, cls) => { const pb = el("button", cls + " cs-rec-pick", text); pb.type = "button"; pb.addEventListener("click", () => csRatioMenu(c, pb)); return pb; };
-      const frame = (node) => { const f = el("span", "cs-rec-box same"); f.append(node, shoot()); return f; };
+      // (só recorte: a seta da lista de proporções da câmera, ao lado do ícone da foto)
+      const caret = (why) => { const cb = el("button", "cs-rec-caret"); cb.type = "button"; cb.setAttribute("aria-label", "Choose the ratio of this camera"); cb.addEventListener("click", () => csRatioMenu(c, cb.parentNode, why)); return cb; };
+      const frame = (node) => { const f = el("span", "cs-rec-box same" + (crop ? " crop" : "")); f.append(node, shoot()); if (crop) f.appendChild(caret()); return f; };
       if (!rec) { td.append(frame(csText("—", "na", "Not known yet: it shows after a photo from this camera, or when the camera reports its ratio."))); return td; }
       if (!rig || rec === rig) {
         td.append(frame(crop ? pick(rec, "cs-rec") : el("span", "cs-rec", rec)));
@@ -14531,7 +14534,8 @@
       q.dataset.itip = "Keeps " + keep + "%. This camera records " + rec + "; in the " + rig + " of the rig, " + keep + "% of each photo is used and the rest is cropped." + (got && got.note ? " " + got.note : "");
       if (got && got.status === "cannot") td.classList.add("cs-rec-cannot");
       // (o botão da foto, bem pequeno, fica dentro do quadro da proporção; dono, 2026-12-23)
-      const box = el("span", "cs-rec-box"); box.append(b, shoot());
+      const box = el("span", "cs-rec-box" + (crop ? " crop" : "")); box.append(b, shoot());
+      if (crop) box.appendChild(caret("This camera records " + rec + ". In the " + rig + " of the rig, " + keep + "% of each photo is used."));
       td.append(box, q);
       const choice = (cam) => { const a = cam.settings.aspect; const o = a && a.available && a.choices.find(([, l]) => l === rig); return o ? o[0] : null; };
       b.addEventListener("click", () => {
@@ -14636,18 +14640,27 @@
       if (!rigRatio.ratio) opts.unshift(["", "Choose…", true]);
       td.classList.add("cs-rigratio");
       // (escolher aqui também põe a proporção nas câmeras, não só no recorte; dono, 2026-12-23 e 24)
-      td.appendChild(csSelect(opts, rigRatio.ratio, (v) => { if (v) { rigRatioSet(v); if (!rigRatioCropOnly()) csApplyRigRatio(v); } }, rigRatio.ratio ? "" : "diff"));
       if (rigRatioCropOnly()) {
-        // Só recorte: a proporção só vai para as câmeras por este botão, ao lado
-        const ab = el("button", "cs-rec-apply"); ab.type = "button";
-        ab.innerHTML = icon("down", 11);
+        // Só recorte (layout do dono, 2026-12-24): a mesma caixa das câmeras: proporção, o ícone que aplica em todas
+        // (no lugar do ícone da foto) e a seta da lista
+        const box = el("span", "cs-rec-box same crop" + (rigRatio.ratio ? "" : " unset"));
+        const menu = (anchor) => { const r = anchor.getBoundingClientRect(); popupMenuAt(r.left, r.bottom + 2, RATIO_ORDER.map((v) => ({ label: v + (v === rigRatio.ratio ? "  ✓" : ""), onClick: () => rigRatioSet(v) }))); };
+        const pb = el("button", "cs-rec cs-rec-pick", rigRatio.ratio || "—"); pb.type = "button";
+        pb.addEventListener("click", () => menu(box));
+        const ab = el("button", "cs-rec-shot cs-rec-apply"); ab.type = "button";
+        ab.innerHTML = icon("applyAll", 11);
         ab.setAttribute("aria-label", "Set this ratio on every camera");
         ab.dataset.itip = rigRatio.ratio ? "Sets " + rigRatio.ratio + " on every camera. Without this, the ratio here only crops the final photos, and each camera keeps its own."
           : "Choose a ratio first. This button then sets it on every camera.";
         ab.disabled = !rigRatio.ratio;
         ab.addEventListener("click", () => csApplyRigRatio(rigRatio.ratio));
-        td.appendChild(ab);
+        const cb = el("button", "cs-rec-caret"); cb.type = "button"; cb.setAttribute("aria-label", "Choose the ratio of the rig");
+        cb.addEventListener("click", () => menu(box));
+        box.append(pb, ab, cb);
+        td.appendChild(box);
+        return td;
       }
+      td.appendChild(csSelect(opts, rigRatio.ratio, (v) => { if (v) { rigRatioSet(v); csApplyRigRatio(v); } }, rigRatio.ratio ? "" : "diff"));
       return td;
     }
     if (!cams.length) { td.appendChild(csText("—", "na")); return td; }

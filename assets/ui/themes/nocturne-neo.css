@@ -3854,4 +3854,12 @@ td.cs-rigratio .cs-sel.diff { width: auto; max-width: 118px; }
 .cs-rec-apply:hover:not(:disabled) { background: rgba(0, 255, 102, .18); }
 .cs-rec-apply:disabled { opacity: .35; cursor: default; }
 .cs-rec-box .cs-rec-pick { border: 0; background: transparent; cursor: pointer; align-self: stretch; flex: 1; text-align: left; color: inherit; }
+/* Só recorte: todas as caixas com proporção, ícone e seta (layout do dono, 2026-12-24) */
+.cs-rec-box.crop { width: 80px; max-width: 80px; }
+.cs-rec-caret { flex: none; align-self: stretch; width: 16px; padding: 0; border: 0; background: transparent; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.cs-rec-caret::before { content: ""; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid var(--noct-pending); }
+.cs-rec-box.same .cs-rec-caret::before { border-top-color: var(--noct-primary); }
+.cs-rec-box.crop .cs-rec-shot, .cs-rec-box.crop.same .cs-rec-shot { margin: 0 1px 0 0; }
+.cs-rec-box .cs-rec-apply { width: 16px; height: 16px; margin: 0 1px 0 0; border: 0; }
+.cs-rec-box.unset { border-color: var(--noct-pending); }
 
