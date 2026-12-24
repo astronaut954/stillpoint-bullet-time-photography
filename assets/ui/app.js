@@ -611,6 +611,8 @@
     b.setAttribute("aria-label", n + " " + name + (done ? ", done" : ""));
   }
   function dialog(title, text, actions, extra, opts) {
+    // (uma lista aberta não fica por cima da janela que acabou de abrir; 2026-12-24)
+    try { closeMenu(); if (typeof closeSelectMenu === "function") closeSelectMenu(); } catch (e) {}
     ui.dialogTitle.textContent = title;
     ui.dialogText.textContent = text;
     ui.dialogActions.innerHTML = "";
@@ -14343,7 +14345,18 @@
     } }));
     popupMenuAt(r.left, r.bottom + 2, items);
     // (a mesma lista das outras colunas: a escolhida com o fundo verde, sem visto; dono, 2026-12-24)
-    if (openMenu) { openMenu.classList.add("select-menu"); openMenu.style.minWidth = Math.round(r.width) + "px"; }
+    csRatioMenuPlace(r);
+  }
+  // A lista de proporções fica como as listas das outras colunas: a escolhida com o fundo verde, sem visto, e
+  // alinhada com a caixa (mesma esquerda, mesma largura, logo abaixo); dono, 2026-12-24
+  function csRatioMenuPlace(r) {
+    const m = openMenu;
+    if (!m) return;
+    m.classList.add("select-menu", "ratio-menu");
+    m.style.minWidth = Math.round(r.width) + "px";
+    const below = window.innerHeight - r.bottom - 12, down = below >= m.offsetHeight || below >= r.top - 12;
+    m.style.left = Math.round(Math.max(8, Math.min(r.left, window.innerWidth - m.offsetWidth - 8))) + "px";
+    m.style.top = Math.round(down ? r.bottom + 4 : r.top - 4 - m.offsetHeight) + "px";
   }
   function csRatioCheck(c) {
     if (busy || csTest.capturing || csCheck.camera || typeof window.ratioPhotoOf !== "function") return;
@@ -14649,7 +14662,7 @@
         // (no lugar do ícone da foto) e a seta da lista
         const box = el("span", "cs-rec-box same crop" + (rigRatio.ratio ? "" : " unset"));
         const menu = (anchor) => { const r = anchor.getBoundingClientRect(); popupMenuAt(r.left, r.bottom + 2, RATIO_ORDER.map((v) => ({ label: v, current: v === rigRatio.ratio, onClick: () => rigRatioSet(v) })));
-          if (openMenu) { openMenu.classList.add("select-menu"); openMenu.style.minWidth = Math.round(r.width) + "px"; } };
+          csRatioMenuPlace(r); };
         const pb = el("button", "cs-rec cs-rec-pick", rigRatio.ratio || "—"); pb.type = "button";
         pb.addEventListener("click", () => menu(box));
         const ab = el("button", "cs-rec-shot cs-rec-apply"); ab.type = "button";

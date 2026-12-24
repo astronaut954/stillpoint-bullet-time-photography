@@ -550,6 +550,8 @@ def scenario_rig_ratio(t, name, photos):
     t.js("() => document.querySelectorAll('#csBody td.cs-rigratio .cs-rec-box')[1].querySelector('.cs-rec-diff, .cs-rec-pick').click()"); time.sleep(0.5)
     g2 = geo()
     check(t, "... the list of a camera is the same, in the same place, whether the click is on the ratio or on the arrow", bool(g1) and g1 == g2, (g1, g2))
+    bxr = t.js("() => { const r = document.querySelectorAll('#csBody td.cs-rigratio .cs-rec-box')[1].getBoundingClientRect(); return [Math.round(r.left), Math.round(r.bottom), Math.round(r.width)]; }")
+    check(t, "... and it is lined up with the box: same left edge, right below it, at least as wide", bool(g2) and g2[0] == bxr[0] and 0 <= g2[1] - bxr[1] <= 5 and g2[2] >= bxr[2], (g2[:3] if g2 else None, bxr))
     mn = t.js("() => { const m = document.querySelector('body > .app-menu:not(#appMenu)'); return m ? m.innerText : ''; }")
     check(t, "... and clicking the ratio of a camera opens its own list of ratios (here: the app cannot change this camera)", "cannot change the ratio of this camera" in mn, mn)
     t.js("() => document.querySelectorAll('body > .app-menu:not(#appMenu)').forEach(m => m.remove())")
