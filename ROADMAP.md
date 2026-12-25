@@ -3222,3 +3222,11 @@ Atualizar esta tabela sempre que uma função mudar de status.
 - Alinhamento a partir das posições: ponto central = o mais próximo de todos os eixos das câmeras; "para cima" = média das câmeras; cada foto girada por cálculo para mirar o ponto, nivelada, e com o tamanho igualado pela distância. Nos pontos da cena perto do centro, o espalhamento vertical entre câmeras caiu de 3,3% para 1,4% (tronco), de 6,6% para 0,2% (castelo) e de 9,8% para 1,5% (41 fotos).
 - Não testado: fundo liso de estúdio, pessoa, 235 câmeras (precisa casar só vizinhas), câmeras Canon do dono, embutir o motor no instalador (Windows e Mac).
 
+### Levantamento: como embutir o motor de fotogrametria (2026-12-25)
+
+- Motor avaliado: COLMAP (licença BSD nova; as bibliotecas de que ele depende têm licenças próprias, a conferir uma a uma antes de distribuir).
+- Tamanho medido pelos pacotes prontos `pycolmap` 4.2.1 (motor inteiro + dependências, sem interface e sem placa de vídeo): Mac Apple Silicon 20 MB compactado / 54 MB aberto; Windows x64 23 MB compactado / 65 MB aberto.
+- Casando só câmeras vizinhas (o que 235 câmeras exigem): 11 de 11 (castelo) e 10 de 10 (tronco) posicionadas, erro 0,37 e 0,46 px, 32 s e 36 s a 1600 px; a 1000 px, 19 s para 10 fotos (cerca de 1 s por foto na leitura dos detalhes, em 2 núcleos). Num conjunto fora de ordem (28 fotos do tronco), só 19 de 28: a ordem das câmeras precisa ser a do rig.
+- Caminhos: (1) programa auxiliar junto do app, como o `StillpointWorker`, conversando por arquivos; (2) motor ligado dentro do próprio Stillpoint (compilar Ceres, Eigen, Boost etc. no Windows e no Mac a cada build); (3) o usuário instala o COLMAP e o Stillpoint o encontra, como faz com Lightroom e Photoshop.
+- Pendências: binário oficial pronto só existe para Windows (no Mac é pelo Homebrew ou compilando); mexer em `third_party/` exige pedido explícito do dono; tempo com 235 câmeras não medido.
+
