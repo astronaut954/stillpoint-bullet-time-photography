@@ -3214,3 +3214,11 @@ Atualizar esta tabela sempre que uma função mudar de status.
 - **Animação nas telas de espera:** balas de arma sendo disparadas, com um bullet time visual nas balas.
 - **Alinhar sem marcas, como o Xangle** (vídeo "Easy camera alignment for bullet-time photography, no calibration bar required"): ver o levantamento de 2026-12-24 na conversa; decisão do caminho pendente com o dono.
 
+### Teste de viabilidade do alinhamento 3D, como o Xangle (2026-12-25, fora do app)
+
+- Caminho escolhido pelo dono: A (3D por fotogrametria), condicionado a este teste.
+- Feito com fotos gratuitas da internet (dois conjuntos de fotogrametria no GitHub: `alicevision/dataset_monstree`, celular na mão em volta de um tronco; `openMVG/ImageDataset_SceauxCastle`, 11 fotos de um castelo) e o motor aberto COLMAP (pacote `pycolmap` 4.2.1), em 2 núcleos, sem placa de vídeo, fotos reduzidas a 1600 px.
+- Resultado: todas as câmeras posicionadas nos três testes (10 de 10, 11 de 11, 41 de 41), erro médio de 0,4 a 0,5 px. Tempo: 32 s (10 fotos), 38 s (11 fotos), 172 s (41 fotos, casando todas com todas).
+- Alinhamento a partir das posições: ponto central = o mais próximo de todos os eixos das câmeras; "para cima" = média das câmeras; cada foto girada por cálculo para mirar o ponto, nivelada, e com o tamanho igualado pela distância. Nos pontos da cena perto do centro, o espalhamento vertical entre câmeras caiu de 3,3% para 1,4% (tronco), de 6,6% para 0,2% (castelo) e de 9,8% para 1,5% (41 fotos).
+- Não testado: fundo liso de estúdio, pessoa, 235 câmeras (precisa casar só vizinhas), câmeras Canon do dono, embutir o motor no instalador (Windows e Mac).
+
