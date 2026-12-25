@@ -5066,7 +5066,8 @@
       // (o botão ficava solto ao lado do texto: retorno do dono, 2026-11-24)
       let html = '<div><div class="ma-head"><h4>Camera ' + alNum(sel) + " · " + alEsc(sel.camera) + '</h4><button type="button" class="btn btn-small btn-secondary" id="csAlignFireOne" title="Takes a new photo with this camera only"' + (!al.busy && !al.check && !al.firingOne && alConnected().some((c) => c.name === sel.camera) ? "" : " disabled") + ">" + (al.firingOne === sel.camera ? "Taking the photo…" : "Fire this camera") + '</button><button type="button" class="btn btn-small btn-secondary" id="csAlignGuided"' + (alScene() ? ' disabled title="Guided aim follows the three marks on a stick in the live image. With a person or object there are no marks to follow."' : !al.busy && !al.check ? "" : " disabled") + ">Guided aim</button></div>", sideHtml = "";
       const checking = !al.busy && alToCheck(sel.camera) && !(al.clicks && al.clicks.camera === sel.camera);
-      if (checking) html = html.replace(/<\/div>$/, '<button type="button" class="btn btn-small btn-primary" id="csAlignPointsRight">Points are right · next</button></div>');
+      if (checking) html = html.replace(/<\/div>$/, '<button type="button" class="btn btn-small btn-primary" id="csAlignPointsRight">Points are right · next</button>' +
+        '<button type="button" class="btn btn-small btn-secondary" id="csAlignApproveAll" title="Accepts the suggested points of every camera still to check, as they are">Approve all</button></div>');
       if (al.busy) html += "";  // (a tela de espera cobre o passo: alWait)
       else if (al.check === sel.camera) {
         const others = al.photos.filter((q) => q.file && q.camera !== sel.camera).length;
@@ -5110,6 +5111,13 @@
       under.querySelector("#csAlignGuided").addEventListener("click", gaOpen);
       under.querySelector("#csAlignFireOne").addEventListener("click", () => alFireOne(sel.camera));
       { const pr = under.querySelector("#csAlignPointsRight"); if (pr) pr.addEventListener("click", () => alPointsRight(sel.camera)); }
+      // Approve all (pedido do dono, 2026-12-24): aceita de uma vez os pontos sugeridos de todas as câmeras que faltam
+      { const aa = under.querySelector("#csAlignApproveAll"); if (aa) aa.addEventListener("click", () => {
+        const left = al.photos.filter((q) => alToCheck(q.camera));
+        left.forEach((q) => { al.data[q.camera].checked = true; });
+        log("Align cameras: suggested points approved on " + plural(left.length, "camera", "cameras"), "tech");
+        alRender();
+      }); }
       const again = under.querySelector("#csAlignCheckAgain");
       if (again) {
         again.addEventListener("click", alMarksAgain);

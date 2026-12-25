@@ -2125,15 +2125,17 @@ def scenario_align_scene(t, name, photos):
         t.page.mouse.move(x0, y0); t.page.mouse.down(); t.page.mouse.move(x0 + 14, y0 + 6, steps=4); t.page.mouse.up(); time.sleep(0.6)
         o2 = t.js("() => [...document.querySelectorAll('#csAlignOrder .al-ord')].map(e => e.textContent)")
         check(t, "scene: dragging a suggested point marks it as placed by you", o2 and o2[0] == "1Point 1 · placed by you" and o2[1] == "2Point 2 · suggested", o2)
-        # Points are right · next: uma a uma, até o Review alignment acender
+        # Points are right · next numa câmera; Approve all aceita as que faltam de uma vez
         seen = []
-        for _ in range(3):
+        for _ in range(1):
             seen.append(t.js("() => document.querySelector('#csAlignMain .ma-item.sel').dataset.camera"))
             t.js("() => document.getElementById('csAlignPointsRight').click()"); time.sleep(0.6)
+        left2 = t.js("() => document.querySelectorAll('#csAlignMain .ma-item .t.al-sug-t').length")
+        t.js("() => document.getElementById('csAlignApproveAll').click()"); time.sleep(0.6)
         end = t.js("""() => ({ btn: !!document.getElementById('csAlignPointsRight'), list: [...document.querySelectorAll('#csAlignMain .ma-item .t.al-sug-t')].length,
             review: [...document.querySelectorAll('button')].filter(b => b.textContent === 'Review alignment').map(b => b.disabled), foot: document.getElementById('csAlignNote').textContent })""")
-        check(t, "scene: 'Points are right · next' goes camera by camera; with all checked, Review alignment lights up",
-              seen == cams[1:] and not end["btn"] and end["list"] == 0 and t.wait(lambda: t.js("() => [...document.querySelectorAll('button')].filter(b => b.textContent === 'Review alignment').map(b => b.disabled)") == [False], 8) and "to check" not in end["foot"], (seen, end))
+        check(t, "scene: 'Points are right · next' goes to the next camera; 'Approve all' accepts the rest at once, and Review alignment lights up",
+              seen == cams[1:2] and left2 == 2 and not end["btn"] and end["list"] == 0 and t.wait(lambda: t.js("() => [...document.querySelectorAll('button')].filter(b => b.textContent === 'Review alignment').map(b => b.disabled)") == [False], 8) and "to check" not in end["foot"], (seen, end))
         t.button("Review alignment")
         check(t, "scene: Review alignment opens the last step with the photos lined up", t.wait(lambda: t.js("() => document.querySelector('#csAlignStep2').classList.contains('on')"), 20))
         t.shot("scene-review")

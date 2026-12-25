@@ -3878,4 +3878,7 @@ td.cs-rigratio .cs-sel.diff { width: auto; max-width: 118px; }
 .al-yours-photo { position: relative; width: 100%; background-size: cover; background-position: center; border: 1px solid var(--noct-border-strong); }
 .al-your-dot { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 2px solid var(--noct-primary); border-radius: 50%; box-sizing: border-box; }
 .al-your-dot b { position: absolute; left: 12px; top: -9px; font: 700 9px/1 var(--noct-font-mono); color: #001a00; background: var(--noct-primary); padding: 1px 3px; }
+/* Ponto sugerido: linha fina, com mais traços (dono, 2026-12-24) */
+.al-dot.sug { width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 1px dashed var(--noct-pending); }
+.al-dot.sug::after { left: 20px; top: -9px; }
 

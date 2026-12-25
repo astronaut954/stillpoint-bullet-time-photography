@@ -3208,3 +3208,9 @@ Atualizar esta tabela sempre que uma função mudar de status.
 - **Não feito:** o `From this scene` no Align photos (por sessão, no Export); fica com o item do alinhamento por sessão / etapa `EDIT`.
 - **Não verificado:** a procura com uma pessoa de verdade. No teste automático a cena é a haste com as bolas (erro abaixo de 3% da foto na câmera vizinha); o teste de viabilidade de 2026-11-28 com pessoa errou bastante.
 
+### Backlog (pedidos do dono, 2026-12-24)
+
+- **JPG primeiro, RAW depois** (visto num vídeo do XangleCS, "3 ways to speed up multi-camera RAW capture"): para várias sessões num bullet time só. As fotos chegam primeiro em JPG, para carregar rápido; o RAW fica no cartão de cada câmera; depois o app pergunta quais sessões manter e só então baixa os RAW delas (ou descarta). O vídeo mostra três níveis: (1) JPG primeiro e RAW logo em seguida; (2) RAW fica no cartão e é baixado por sessão ou em lote, com um painel das sessões que têm RAW esperando; (3) fotografar só no cartão e depois ler os cartões, agrupando por sessão (inclusive rajadas). A estudar: o que o SDK da Canon permite (listar e baixar do cartão depois, apagar do cartão).
+- **Animação nas telas de espera:** balas de arma sendo disparadas, com um bullet time visual nas balas.
+- **Alinhar sem marcas, como o Xangle** (vídeo "Easy camera alignment for bullet-time photography, no calibration bar required"): ver o levantamento de 2026-12-24 na conversa; decisão do caminho pendente com o dono.
+
