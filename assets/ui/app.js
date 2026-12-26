@@ -12194,8 +12194,8 @@
         const cards = el("div", "rig-new-cards");
         const noteOf = (key) => {
           const v = src[key];
-          if (!v) return "Starts empty: you set it up and save it in the profile.";
-          if (v === "@current") return "What the cameras of this project have now.";
+          if (!v) return "Starts empty. You set it up later.";
+          if (v === "@current") return "As the cameras are now.";
           const p = d0.profiles.find((x) => x.name === v);
           return p ? "Saved " + p[AT[key]] + " · " + plural(p.cameras, "camera", "cameras") : "";
         };

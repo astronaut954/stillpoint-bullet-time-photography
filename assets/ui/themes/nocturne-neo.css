@@ -3897,4 +3897,14 @@ td.cs-rigratio .cs-sel.diff { width: auto; max-width: 118px; }
 .rig-new-lab svg { width: 20px; height: 20px; justify-self: center; }
 .rig-new-lab span { font: 600 12px/1.2 var(--noct-font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--noct-primary); }
 .rig-new-note { min-height: 0; margin-top: 5px; }
+/* Rig profile novo, L1 refinado (espaçamentos; dono, 2026-12-26): as margens laterais são as do título e do texto da
+   janela (18px); ícone e nome na altura da lista; uma linha só entre as partes; o texto da nota em uma linha */
+.dialog.rig-new-dialog { width: 600px; }
+.dialog.rig-new-dialog #dialogText { padding-bottom: 6px; }
+.dialog .dialog-extra.rig-new-cards { margin: 0; padding: 0 18px 8px; border-top: 0; }
+.rig-new-card { grid-template-columns: 20px 176px minmax(0, 1fr); column-gap: 12px; padding: 14px 0; align-items: start; border-bottom: 0; }
+.rig-new-card + .rig-new-card { border-top: 1px solid var(--noct-border); }
+.rig-new-lab svg, .rig-new-lab span { height: 32px; line-height: 32px; align-self: start; }
+.rig-new-lab svg { height: 20px; margin-top: 6px; }
+.rig-new-note { margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 

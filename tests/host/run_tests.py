@@ -4361,10 +4361,17 @@ def scenario_rig_new_from(t, name, photos):
           [x["lab"] for x in c] == ["Camera order", "Camera settings", "Camera alignment"] and all(x["icon"] and x["val"] == "" and x["opts"][0] == "From scratch" for x in c) and btns == ["Cancel", "Create profile"], (c, btns))
     check(t, "new-from: each list offers the current rig and the profiles that have that part (nothing has an alignment here, so that list only has From scratch)",
           c[0]["opts"] == ["From scratch", "Current rig", "Base rig"] and c[1]["opts"] == ["From scratch", "Current rig", "Base rig"] and c[2]["opts"] == ["From scratch"], [x["opts"] for x in c])
+    pick("order", "Base rig"); pick("settings", "@current"); time.sleep(0.8)
     t.shot("rig-new-from")
-    pick("order", "Base rig"); pick("settings", "@current"); time.sleep(0.3)
+    geo = t.js("""() => { const d = document.querySelector('#dialogOverlay .dialog').getBoundingClientRect(), tx = document.getElementById('dialogTitle'), r = [...document.querySelectorAll('#dialogOverlay .rig-new-card')];
+        const padL = parseFloat(getComputedStyle(tx).paddingLeft);
+        return { left: r.map(c => Math.round(c.querySelector('svg').getBoundingClientRect().left - d.left - padL)), right: r.map(c => Math.round(d.right - c.querySelector('select').getBoundingClientRect().right - padL)),
+          mid: r.map(c => { const s = c.querySelector('select').getBoundingClientRect(), l = c.querySelector('.rig-new-lab span').getBoundingClientRect(), i = c.querySelector('svg').getBoundingClientRect(); return [Math.round(Math.abs((s.top + s.bottom) / 2 - (l.top + l.bottom) / 2)), Math.round(Math.abs((s.top + s.bottom) / 2 - (i.top + i.bottom) / 2))]; }),
+          oneLine: r.every(c => c.querySelector('.rig-new-note').getBoundingClientRect().height < 20), gaps: r.slice(1).map((c, k) => Math.round(c.getBoundingClientRect().top - r[k].getBoundingClientRect().bottom)) }; }""")
+    check(t, "new-from: the rows start and end on the same margins as the title; icon and name sit at the height of the list; each note fits one line",
+          all(abs(x) <= 1 for x in geo["left"]) and all(abs(x) <= 1 for x in geo["right"]) and all(a <= 1 and b <= 1 for a, b in geo["mid"]) and geo["oneLine"], geo)
     c2 = cards()
-    check(t, "new-from: the line under each list says what that choice brings", c2[0]["note"].startswith("Saved ") and "4 cameras" in c2[0]["note"] and c2[1]["note"].startswith("What the cameras") and c2[2]["note"].startswith("Starts empty"), [x["note"] for x in c2])
+    check(t, "new-from: the line under each list says what that choice brings", c2[0]["note"].startswith("Saved ") and "4 cameras" in c2[0]["note"] and c2[1]["note"].startswith("As the cameras are now") and c2[2]["note"].startswith("Starts empty"), [x["note"] for x in c2])
     t.button("Create profile")
     t.wait(lambda: button() == "Mixed rig", 15)
     time.sleep(1.5)
