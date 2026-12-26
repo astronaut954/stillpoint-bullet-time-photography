@@ -613,7 +613,8 @@
   function dialog(title, text, actions, extra, opts) {
     ui.dialogText.parentElement.classList.remove("rig-new-dialog");
     // (uma lista aberta não fica por cima da janela que acabou de abrir; 2026-12-24)
-    try { closeMenu(); if (typeof closeSelectMenu === "function") closeSelectMenu(); } catch (e) {}
+    // (só as listas de escolha: o menu do Rig profile fica aberto atrás das perguntas dele, como o dono pediu)
+    try { if (openMenu && openMenu.classList.contains("select-menu")) closeMenu(); } catch (e) {}
     ui.dialogTitle.textContent = title;
     ui.dialogText.textContent = text;
     ui.dialogActions.innerHTML = "";

@@ -4344,7 +4344,8 @@ def scenario_rig_new_from(t, name, photos):
     d = api("list")
     check(t, "new-from: the list of profiles says which parts each one has", prof(d, "Base rig") and prof(d, "Base rig")["hasOrder"] and prof(d, "Base rig")["hasSettings"] and not prof(d, "Base rig")["hasAlignment"], prof(d, "Base rig"))
     def open_new(nm):
-        t.js("() => document.getElementById('rigProfileBtn').click()")
+        if not t.js("() => !!document.querySelector('.rig-profile-menu .rig-prof-new')"):  # (o menu fica aberto atrás das perguntas)
+            t.js("() => document.getElementById('rigProfileBtn').click()")
         t.wait(lambda: t.js("() => !!document.querySelector('.rig-profile-menu .rig-prof-new')"), 5)
         t.js("() => document.querySelector('.rig-profile-menu .rig-prof-new').click()"); time.sleep(0.5)
         t.page.fill("#promptInput", nm); time.sleep(0.2)
@@ -4381,6 +4382,7 @@ def scenario_rig_new_from(t, name, photos):
     e = prof(api("list"), "Empty rig")
     check(t, "new-from: left as it comes, everything from scratch, the profile starts empty", bool(e) and not e["hasOrder"] and not e["hasSettings"] and not e["hasAlignment"], e)
     t.dismiss()
+    t.page.keyboard.press("Escape"); time.sleep(0.3)
     for old in api("list")["profiles"]:
         api("delete", old["name"])
     api("none")
