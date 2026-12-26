@@ -4595,7 +4595,35 @@ namespace
                 {
                     RigProfile::Profile p;
                     p.name = a;
-                    if (b != "blank")
+                    if (b.rfind("parts:", 0) == 0)
+                    {
+                        // "parts:order=<de onde>|settings=<de onde>|alignment=<de onde>" (pedido do dono, 2026-12-26):
+                        // cada parte vem de um lugar: vazio (do zero), "@current" (o rig de agora) ou o nome de um perfil
+                        size_t from = 6;
+                        while (from < b.size())
+                        {
+                            const size_t to = b.find('|', from);
+                            const std::string one = b.substr(from, to == std::string::npos ? std::string::npos : to - from);
+                            const size_t eq = one.find('=');
+                            if (eq != std::string::npos)
+                            {
+                                const std::string part = one.substr(0, eq), src = one.substr(eq + 1);
+                                const bool known = part == "order" || part == "settings" || part == "alignment";
+                                if (known && src == "@current")
+                                {
+                                    if (RigProfile::PartExists(part, rigState)) { RigProfile::CopyPart(part, rigState, p.state); setPart(p, part, true); }
+                                }
+                                else if (known && !src.empty() && RigProfile::Exists(root, src))
+                                {
+                                    const RigProfile::Profile other = RigProfile::Load(root, src);
+                                    if (RigProfile::PartExists(part, other.state)) { RigProfile::CopyPart(part, other.state, p.state); setPart(p, part, true); }
+                                }
+                            }
+                            if (to == std::string::npos) break;
+                            from = to + 1;
+                        }
+                    }
+                    else if (b != "blank")
                         for (const char* part : kParts)
                             if (RigProfile::PartExists(part, rigState)) { RigProfile::CopyPart(part, rigState, p.state); setPart(p, part, true); }
                     if (RigProfile::Save(root, p)) { RigProfile::SetInUse(rigFolder, a); current = a; rigLegacy = false; }
@@ -4872,7 +4900,9 @@ namespace
             {
                 const RigProfile::Profile p = RigProfile::Load(root, name);
                 profiles += (profiles.size() > 1 ? "," : "") + Json("profile").Add("name", name).Add("cameras", static_cast<int>(p.state.cameras.size()))
-                    .Add("inUse", name == current).Str();
+                    .Add("inUse", name == current)
+                    .Add("hasOrder", p.hasOrder).Add("hasSettings", p.hasSettings).Add("hasAlignment", p.hasAlignment)
+                    .Add("orderAt", p.orderAt).Add("settingsAt", p.settingsAt).Add("alignmentAt", p.alignmentAt).Str();
             }
             std::string parts = "[";
             const RigProfile::Profile cur = current.empty() ? RigProfile::Profile() : RigProfile::Load(root, current);

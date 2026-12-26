@@ -3881,4 +3881,12 @@ td.cs-rigratio .cs-sel.diff { width: auto; max-width: 118px; }
 /* Ponto sugerido: linha fina, com mais traços (dono, 2026-12-24) */
 .al-dot.sug { width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 1px dashed var(--noct-pending); }
 .al-dot.sug::after { left: 20px; top: -9px; }
+/* Rig profile novo: três quadros, um por parte, cada um com a lista de onde a parte vem (N3 + lista; dono, 2026-12-26) */
+.dialog.rig-new-dialog { width: 980px; max-width: calc(100vw - 48px); }
+.rig-new-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 16px 0 8px; }
+.rig-new-card { border: 1px solid var(--noct-border); padding: 12px; display: grid; gap: 10px; align-content: start; }
+.rig-new-lab { display: flex; align-items: center; gap: 8px; font: 600 12px/1.2 var(--noct-font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--noct-primary); }
+.rig-new-lab svg { width: 16px; height: 16px; flex: none; }
+.rig-new-card .cs-sel.rig-new-sel { width: 100%; max-width: none; height: 32px; line-height: 30px; font-size: 12px; }
+.rig-new-note { font: 11px/1.4 var(--noct-font-mono); color: var(--noct-text-muted); min-height: 30px; }
 

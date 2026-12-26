@@ -3236,3 +3236,13 @@ Atualizar esta tabela sempre que uma função mudar de status.
 - A primeira rodada (C1/C2/C3, botão ou ícone para copiar só o alinhamento) foi substituída por dois pedidos do dono: (a) na criação de um Rig profile novo, escolher de onde vem cada parte (`Camera order`, `Camera settings`, `Camera alignment`): do rig atual, de outro perfil (podendo misturar: a ordem de um, os ajustes de outro) ou vazia; (b) duplicar um Rig profile.
 - Protótipos da segunda rodada: https://claude.ai/artifact/ (artefato "Rig profile novo a partir de outros, e duplicar"): N1 (uma lista por parte), N2 (grade), D1 (ícone de duplicar na lista de perfis). Aguardando a escolha do dono.
 
+### Rig profile novo a partir de outros (feito em 2026-12-26)
+
+- Escolha do dono: a lógica do N3 (três quadros, um por parte) com uma lista em cada quadro no lugar das caixas; a lista começa em `From scratch`.
+- `+ New profile…` › nome › janela `Start "…" from…`: três quadros (`Camera order`, `Camera settings`, `Camera alignment`), cada um com a lista `From scratch` / `Current rig` (se o rig tem a parte) / os perfis que têm aquela parte. `rigProfile("new", nome, "parts:order=…|settings=…|alignment=…")`. Com alguma parte vinda de outro perfil, o perfil novo é carregado (câmeras e projeto ficam como ele diz); ⌘Z desfaz. Os botões `Blank profile` e `Use current settings` saíram.
+- **Pendente com o dono:** (a) ao criar com partes `From scratch`, abrir uma configuração guiada (ideia dele: usar o Update profile); (b) duplicar um Rig profile (D1, ícone na lista) ainda sem escolha.
+
+### Backlog (pedido do dono, 2026-12-26)
+
+- **Camera order automático:** o app identificar sozinho a ordem correta das câmeras e corrigir para o usuário. (Ligação possível: o alinhamento 3D calcula a posição de cada câmera no espaço, e daí sai a ordem ao longo do arco.)
+

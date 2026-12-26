@@ -4325,6 +4325,67 @@ def scenario_align_tools(t, name, photos):
 
 
 
+def scenario_rig_new_from(t, name, photos):
+    line("\n== Rig profile: a new profile takes each part from scratch, from the current rig or from another profile (owner, 2026-12-26)")
+    api = lambda *args: t.js("(args) => window.rigProfile(...args)", list(args))
+    button = lambda: t.js("() => document.getElementById('rigProfileName').textContent")
+    prof = lambda d, n: next((p for p in d["profiles"] if p["name"] == n), None)
+    t.dismiss()
+    t.env["STILLPOINT_FAKE_CAMERAS"] = "4"
+    t.restart_app()
+    t.dismiss()
+    t.wait(lambda: t.js("() => document.querySelectorAll('li.camera:not(.rig-miss-row)').length") >= 4, 20)
+    for old in api("list")["profiles"]:
+        api("delete", old["name"])
+    api("none")
+    api("new", "Base rig")
+    t.js("() => window.onCoreEvent({ type: 'rigProfilesChanged' })")
+    t.wait(lambda: button() == "Base rig", 5)
+    d = api("list")
+    check(t, "new-from: the list of profiles says which parts each one has", prof(d, "Base rig") and prof(d, "Base rig")["hasOrder"] and prof(d, "Base rig")["hasSettings"] and not prof(d, "Base rig")["hasAlignment"], prof(d, "Base rig"))
+    def open_new(nm):
+        t.js("() => document.getElementById('rigProfileBtn').click()")
+        t.wait(lambda: t.js("() => !!document.querySelector('.rig-profile-menu .rig-prof-new')"), 5)
+        t.js("() => document.querySelector('.rig-profile-menu .rig-prof-new').click()"); time.sleep(0.5)
+        t.page.fill("#promptInput", nm); time.sleep(0.2)
+        t.js("() => document.getElementById('promptOk').click()")
+        t.wait(lambda: (t.dialog_title() or "").startswith('Start "' + nm + '"'), 5)
+    cards = lambda: t.js("""() => [...document.querySelectorAll('#dialogOverlay .rig-new-card')].map(c => ({ part: c.dataset.part, lab: c.querySelector('.rig-new-lab span').textContent, icon: !!c.querySelector('.rig-new-lab svg'),
+        val: c.querySelector('select').value, opts: [...c.querySelector('select').options].map(o => o.textContent), note: c.querySelector('.rig-new-note').textContent }))""")
+    pick = lambda part, v: t.js("(a) => { const s = document.querySelector('#dialogOverlay .rig-new-card[data-part=\"' + a[0] + '\"] select'); s.value = a[1]; s.dispatchEvent(new Event('change', { bubbles: true })); }", [part, v])
+    open_new("Mixed rig")
+    c = cards()
+    btns = t.js("() => [...document.querySelectorAll('#dialogActions button')].map(b => b.textContent)")
+    check(t, "new-from: after the name, the window has three boxes (Camera order, Camera settings, Camera alignment), each with its icon and a list that starts on 'From scratch'",
+          [x["lab"] for x in c] == ["Camera order", "Camera settings", "Camera alignment"] and all(x["icon"] and x["val"] == "" and x["opts"][0] == "From scratch" for x in c) and btns == ["Cancel", "Create profile"], (c, btns))
+    check(t, "new-from: each list offers the current rig and the profiles that have that part (nothing has an alignment here, so that list only has From scratch)",
+          c[0]["opts"] == ["From scratch", "Current rig", "Base rig"] and c[1]["opts"] == ["From scratch", "Current rig", "Base rig"] and c[2]["opts"] == ["From scratch"], [x["opts"] for x in c])
+    t.shot("rig-new-from")
+    pick("order", "Base rig"); pick("settings", "@current"); time.sleep(0.3)
+    c2 = cards()
+    check(t, "new-from: the line under each list says what that choice brings", c2[0]["note"].startswith("Saved ") and "4 cameras" in c2[0]["note"] and c2[1]["note"].startswith("What the cameras") and c2[2]["note"].startswith("Starts empty"), [x["note"] for x in c2])
+    t.button("Create profile")
+    t.wait(lambda: button() == "Mixed rig", 15)
+    time.sleep(1.5)
+    t.dismiss()
+    d = api("list")
+    m = prof(d, "Mixed rig")
+    check(t, "new-from: order from one profile and settings from the current rig make a profile with those two parts and no alignment, and it is the one in use",
+          d["current"] == "Mixed rig" and bool(m) and m["hasOrder"] and m["hasSettings"] and not m["hasAlignment"] and m["cameras"] == 4, (d["current"], m))
+    t.undo()
+    check(t, "new-from: ⌘Z takes the new profile away and 'Base rig' is in use again", t.wait(lambda: button() == "Base rig" and not prof(api("list"), "Mixed rig"), 15), (button(), [p["name"] for p in api("list")["profiles"]]))
+    t.dismiss()
+    open_new("Empty rig")
+    t.button("Create profile")
+    t.wait(lambda: button() == "Empty rig", 10)
+    e = prof(api("list"), "Empty rig")
+    check(t, "new-from: left as it comes, everything from scratch, the profile starts empty", bool(e) and not e["hasOrder"] and not e["hasSettings"] and not e["hasAlignment"], e)
+    t.dismiss()
+    for old in api("list")["profiles"]:
+        api("delete", old["name"])
+    api("none")
+
+
 def scenario_work_progress(t, name, photos):
     """Operações longas com muitas câmeras (P1 + W1, 2026-12-01): círculo e feitas/total no alto e no Camera settings."""
     t.dismiss()
@@ -5613,7 +5674,7 @@ def main():
                 only = os.environ.get("STILLPOINT_TEST_ONLY", "")  # para depurar: só os cenários com este nome
                 for sc in [x for x in (scenario_cleared, scenario_delete_edit_undo, scenario_photo_delete_restore,
                            scenario_remove_from_collection, scenario_delete_session, scenario_cancel, scenario_rapid_in_lightroom, scenario_crop_before_lightroom,
-                           scenario_export_edit, scenario_export_trash, scenario_lightroom_crop, scenario_undo_own_item, scenario_orientation, scenario_selection_kept, scenario_align_undo, scenario_flip, scenario_photoshop, scenario_rig_state, scenario_align_marks, scenario_align_cameras, scenario_align_scene, scenario_camera_tags, scenario_guided_aim, scenario_live_many, scenario_custom_drag, scenario_align_gone, scenario_align_uneven, scenario_align_tools, scenario_align_drag, scenario_align_entry, scenario_resolution, scenario_rig_profile, scenario_work_progress, scenario_rig_update, scenario_rig_ratio, scenario_nested_restore_undo) if any(o in x.__name__ for o in only.split(","))]:  # vários, separados por vírgula
+                           scenario_export_edit, scenario_export_trash, scenario_lightroom_crop, scenario_undo_own_item, scenario_orientation, scenario_selection_kept, scenario_align_undo, scenario_flip, scenario_photoshop, scenario_rig_state, scenario_align_marks, scenario_align_cameras, scenario_align_scene, scenario_camera_tags, scenario_guided_aim, scenario_live_many, scenario_custom_drag, scenario_align_gone, scenario_align_uneven, scenario_align_tools, scenario_align_drag, scenario_align_entry, scenario_resolution, scenario_rig_profile, scenario_rig_new_from, scenario_work_progress, scenario_rig_update, scenario_rig_ratio, scenario_nested_restore_undo) if any(o in x.__name__ for o in only.split(","))]:  # vários, separados por vírgula
                     try:
                         sc(t, name, photos)
                     except Exception:  # noqa: BLE001

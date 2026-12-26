@@ -611,6 +611,7 @@
     b.setAttribute("aria-label", n + " " + name + (done ? ", done" : ""));
   }
   function dialog(title, text, actions, extra, opts) {
+    ui.dialogText.parentElement.classList.remove("rig-new-dialog");
     // (uma lista aberta não fica por cima da janela que acabou de abrir; 2026-12-24)
     try { closeMenu(); if (typeof closeSelectMenu === "function") closeSelectMenu(); } catch (e) {}
     ui.dialogTitle.textContent = title;
@@ -12183,28 +12184,63 @@
     promptDialog("New rig profile", "A rig profile keeps the camera order, the camera settings and the alignment under a name, to use in any project.", "", "Next",
       rigProfNameProblem,
       (v) => {
-        const make = (mode) => {
+        // Layout N3 com uma lista em cada quadro (escolha do dono, 2026-12-26): cada parte vem do zero (o padrão), do
+        // rig de agora ou de outro perfil; dá para misturar (a ordem de um, as configurações de outro).
+        const d0 = rigProf.data || { profiles: [], parts: [] };
+        const src = { order: "", settings: "", alignment: "" };
+        const HAS = { order: "hasOrder", settings: "hasSettings", alignment: "hasAlignment" }, AT = { order: "orderAt", settings: "settingsAt", alignment: "alignmentAt" };
+        const ICON = { order: "orderBtn", settings: "camSettingsBtn", alignment: "alignBtn" };
+        const cards = el("div", "rig-new-cards");
+        const noteOf = (key) => {
+          const v = src[key];
+          if (!v) return "Starts empty: you set it up and save it in the profile.";
+          if (v === "@current") return "What the cameras of this project have now.";
+          const p = d0.profiles.find((x) => x.name === v);
+          return p ? "Saved " + p[AT[key]] + " · " + plural(p.cameras, "camera", "cameras") : "";
+        };
+        Object.keys(RIG_PARTS).forEach((key) => {
+          const card = el("div", "rig-new-card"); card.dataset.part = key;
+          const lab = el("div", "rig-new-lab");
+          const ic = $(ICON[key]) && $(ICON[key]).querySelector("svg");
+          if (ic) lab.appendChild(ic.cloneNode(true));
+          lab.appendChild(el("span", "", RIG_PARTS[key]));
+          const part = (d0.parts || []).find((x) => x.key === key);
+          const opts = [["", "From scratch"]];
+          if (part && part.exists) opts.push(["@current", "Current rig"]);
+          d0.profiles.filter((x) => x[HAS[key]]).forEach((x) => opts.push([x.name, x.name]));
+          const note = el("div", "rig-new-note", noteOf(key));
+          const sel = csSelect(opts, "", (val) => { src[key] = val; note.textContent = noteOf(key); });
+          sel.classList.add("rig-new-sel");
+          card.append(lab, sel, note);
+          cards.appendChild(card);
+        });
+        const create = () => {
           const before = rigProf.data ? rigProf.data.current : "";
-          rigProfCall("new", v, mode).then((d) => {
+          const spec = "parts:" + Object.keys(src).map((k) => k + "=" + src[k]).join("|");
+          const fromProfile = Object.keys(src).some((k) => src[k] && src[k] !== "@current");
+          const go = () => rigProfBlob("snapshot").then((snap) => rigProfCall("new", v, spec).then((d) => {
             if (!d || d.error) return;
-            log('Rig profile "' + v + '" created', "tech");
-            rigProfBlob("export", v).then((blob) => recordAction({ label: 'New rig profile "' + v + '"',
-              undo: () => rigProfCall("delete", v).then(() => rigProfCall("use", before)),
-              redo: () => rigProfCall("import", v, blob).then(() => rigProfCall("use", v)) }));
-          });
+            log('Rig profile "' + v + '" created (' + Object.keys(src).map((k) => RIG_PARTS[k].toLowerCase() + ": " + (!src[k] ? "from scratch" : src[k] === "@current" ? "current rig" : '"' + src[k] + '"')).join("; ") + ")", "tech");
+            // Parte vinda de outro perfil: o perfil novo é carregado, para as câmeras e o projeto ficarem como ele diz
+            const after = fromProfile ? rigProfCall("load", v).then(rigProfApplied) : Promise.resolve();
+            after.then(() => rigProfBlob("export", v)).then((blob) => recordAction({ label: 'New rig profile "' + v + '"', camera: fromProfile,
+              undo: () => rigProfCall("delete", v).then(() => (fromProfile ? rigProfCall("restore", snap, before).then(rigProfApplied) : rigProfCall("use", before))),
+              redo: () => rigProfCall("import", v, blob).then(() => (fromProfile ? rigProfCall("load", v).then(rigProfApplied) : rigProfCall("use", v))) }));
+          }));
+          // Nada vem do rig de agora, e o perfil em uso tem mudanças não salvas: pergunta antes (pedido do dono, 2026-12-20)
+          const dd = rigProf.data, keepsCurrent = Object.keys(src).some((k) => src[k] === "@current");
+          if (dd && dd.current && dd.unsaved && !keepsCurrent) { setTimeout(() => {
+            const parts = dd.parts.filter((p) => p.status === "changed").map((p) => RIG_PARTS[p.key].toLowerCase());
+            const list = parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : parts[0] || "rig";
+            dialog("Discard all the unsaved changes?",
+              "The " + list + " changed and " + (parts.length > 1 ? "are" : "is") + ' not saved in "' + dd.current + '". "' + v + '" does not start from the current rig: these changes are not saved in "' + dd.current + '" nor in "' + v + '".',
+              [{ label: "Cancel" }, { label: "Discard changes", primary: true, onClick: go }]);
+          }, 0); return; }
+          go();
         };
-        // Blank profile com mudanças não salvas no perfil em uso: uma segunda janela pergunta antes (pedido do dono, 2026-12-20)
-        const blankAsk = () => {
-          const d = rigProf.data;
-          if (!d || !d.current || !d.unsaved) { make("blank"); return; }
-          const parts = d.parts.filter((p) => p.status === "changed").map((p) => RIG_PARTS[p.key].toLowerCase());
-          const list = parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : parts[0] || "rig";
-          setTimeout(() => dialog("Discard all the unsaved changes?",
-            "The " + list + " changed and " + (parts.length > 1 ? "are" : "is") + ' not saved in "' + d.current + '". A blank profile starts empty: these changes are not saved in "' + d.current + '" nor in "' + v + '".',
-            [{ label: "Cancel" }, { label: "Discard changes", primary: true, onClick: () => make("blank") }]), 0);
-        };
-        dialog('Start "' + v + '" from…', "Use current settings: the profile starts with the camera order, the camera settings and the alignment this project has now. Blank profile: it starts empty and you save each part when you want.",
-          [{ label: "Cancel" }, { label: "Blank profile", onClick: () => blankAsk() }, { label: "Use current settings", primary: true, onClick: () => make("current") }]);
+        dialog('Start "' + v + '" from…', "Choose where each part of the profile comes from.",
+          [{ label: "Cancel" }, { label: "Create profile", primary: true, onClick: create }], cards);
+        $("dialogOverlay").querySelector(".dialog").classList.add("rig-new-dialog");
       });
   }
   function rigProfRename(from) {
