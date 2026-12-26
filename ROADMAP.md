@@ -3231,3 +3231,8 @@ Atualizar esta tabela sempre que uma função mudar de status.
 - Pendências: binário oficial pronto só existe para Windows (no Mac é pelo Homebrew ou compilando); mexer em `third_party/` exige pedido explícito do dono; tempo com 235 câmeras não medido.
 - **Decisões do dono (2026-12-25):** o alinhamento 3D entra pelo caminho 2 (motor compilado dentro do Stillpoint); é o **último item** antes do merge, depois de (3) copiar alinhamento entre Rig profiles e (4) estado do rig do app. Quando chegar a hora, confirmar com ele o pedido explícito para mexer em `third_party/`.
 
+### Copiar entre Rig profiles: novo desenho (dono, 2026-12-26)
+
+- A primeira rodada (C1/C2/C3, botão ou ícone para copiar só o alinhamento) foi substituída por dois pedidos do dono: (a) na criação de um Rig profile novo, escolher de onde vem cada parte (`Camera order`, `Camera settings`, `Camera alignment`): do rig atual, de outro perfil (podendo misturar: a ordem de um, os ajustes de outro) ou vazia; (b) duplicar um Rig profile.
+- Protótipos da segunda rodada: https://claude.ai/artifact/ (artefato "Rig profile novo a partir de outros, e duplicar"): N1 (uma lista por parte), N2 (grade), D1 (ícone de duplicar na lista de perfis). Aguardando a escolha do dono.
+
