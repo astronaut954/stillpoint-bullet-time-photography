@@ -12185,7 +12185,7 @@
     promptDialog("New rig profile", "A rig profile keeps the camera order, the camera settings and the alignment under a name, to use in any project.", "", "Next",
       rigProfNameProblem,
       (v) => {
-        // Layout N3 com uma lista em cada quadro (escolha do dono, 2026-12-26): cada parte vem do zero (o padrão), do
+        // Uma linha por parte, cada uma com a sua lista (N3 com lista, depois o layout L1; escolhas do dono, 2026-12-26): cada parte vem do zero (o padrão), do
         // rig de agora ou de outro perfil; dá para misturar (a ordem de um, as configurações de outro).
         const d0 = rigProf.data || { profiles: [], parts: [] };
         const src = { order: "", settings: "", alignment: "" };
@@ -12212,7 +12212,9 @@
           const note = el("div", "rig-new-note", noteOf(key));
           const sel = csSelect(opts, "", (val) => { src[key] = val; note.textContent = noteOf(key); });
           sel.classList.add("rig-new-sel");
-          card.append(lab, sel, note);
+          // (L1, escolha do dono em 2026-12-26: uma linha por parte: ícone, nome, a lista e, embaixo dela, o que ela traz)
+          const pickBox = el("div", "rig-new-pick"); pickBox.append(sel, note);
+          card.append(lab, pickBox);
           cards.appendChild(card);
         });
         const create = () => {

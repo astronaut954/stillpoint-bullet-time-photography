@@ -3889,4 +3889,12 @@ td.cs-rigratio .cs-sel.diff { width: auto; max-width: 118px; }
 .rig-new-lab svg { width: 16px; height: 16px; flex: none; }
 .rig-new-card .cs-sel.rig-new-sel { width: 100%; max-width: none; height: 32px; line-height: 30px; font-size: 12px; }
 .rig-new-note { font: 11px/1.4 var(--noct-font-mono); color: var(--noct-text-muted); min-height: 30px; }
+/* Rig profile novo, layout L1 (escolha do dono, 2026-12-26): linhas em janela estreita */
+.dialog.rig-new-dialog { width: 640px; }
+.rig-new-cards { display: grid; grid-template-columns: 1fr; gap: 0; margin: 14px 0 6px; border-top: 1px solid var(--noct-border); }
+.rig-new-card { border: 0; border-bottom: 1px solid var(--noct-border); padding: 12px 0; display: grid; grid-template-columns: 34px 190px minmax(0, 1fr); gap: 12px; align-items: center; }
+.rig-new-lab { display: contents; }
+.rig-new-lab svg { width: 20px; height: 20px; justify-self: center; }
+.rig-new-lab span { font: 600 12px/1.2 var(--noct-font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--noct-primary); }
+.rig-new-note { min-height: 0; margin-top: 5px; }
 
