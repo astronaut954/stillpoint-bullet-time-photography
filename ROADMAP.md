@@ -3245,4 +3245,6 @@ Atualizar esta tabela sempre que uma função mudar de status.
 ### Backlog (pedido do dono, 2026-12-26)
 
 - **Camera order automático:** o app identificar sozinho a ordem correta das câmeras e corrigir para o usuário. (Ligação possível: o alinhamento 3D calcula a posição de cada câmera no espaço, e daí sai a ordem ao longo do arco.)
+- **2026-12-26:** layout final do perfil novo = L1 (linhas em janela estreita), com os espaçamentos refinados; duplicar perfil feito (D1, ícone entre renomear e apagar; `rigProfDuplicate`, exporta e importa com outro nome; o perfil em uso não muda).
+- **Configuração guiada do perfil do zero (sugestão pedida pelo dono, aguardando a resposta dele):** protótipo G1/G2 no artefato "Configuração guiada de um Rig profile novo". Proposta: depois de `Create profile`, se alguma parte ficou `From scratch`, uma pergunta (`Later` / `Set up now`); a configuração usa a janela e as etapas do Update profile com um roteiro próprio, uma etapa por parte que falta (ordem pelas fotos, ajustes, alinhamento), cada uma com `Skip this part`, salvando a parte no perfil ao avançar.
 

@@ -3385,4 +3385,5 @@ Telas: janela principal (e tela cheia), Reorder by photo, Match automatically (p
 - 2026-12-24, `Settings` › `Shooting` › `Rig ratio`: `Sets the cameras` (padrão) ou `Crop only`. Em `Crop only`, a proporção de `All cameras` só recorta; um botão ao lado dela manda a proporção para todas as câmeras; clicar na proporção de uma câmera abre a lista de proporções dela; o ícone da foto só confere, sem trocar a câmera.
 - 2026-12-24, alinhar sem marcas: `Align cameras` › janela de escolha › `Reference` › `Person or object` › `Fire`; clicar três pontos numa foto; o app sugere nas outras; conferir uma a uma (arrastar o ponto errado) e `Points are right · next`; com todas conferidas, `Review alignment`.
 - 2026-12-26, Rig profile novo: `+ New profile…` › nome › `Next` › três quadros com uma lista cada (`From scratch`, `Current rig`, outros perfis); misturar a ordem de um perfil com os ajustes do rig atual; `Create profile`; ⌘Z desfaz.
+- 2026-12-26, duplicar Rig profile: no menu do Rig profile, o ícone do meio de cada perfil (entre renomear e apagar) pede o nome (já sugerido) e cria a cópia; o perfil em uso não muda; ⌘Z desfaz.
 
