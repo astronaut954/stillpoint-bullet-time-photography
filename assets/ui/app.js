@@ -12246,6 +12246,23 @@
         $("dialogOverlay").querySelector(".dialog").classList.add("rig-new-dialog");
       });
   }
+  // Duplicar um perfil: pede o nome (já sugerido) e cria uma cópia com a mesma ordem, as mesmas configurações e o mesmo
+  // alinhamento. O perfil em uso não muda. (D1, escolha do dono em 2026-12-26)
+  function rigProfDuplicate(from) {
+    const taken = (n) => rigProf.data && rigProf.data.profiles.some((p) => p.name.toLowerCase() === n.toLowerCase());
+    let k = 2; while (taken(from + " " + k)) k++;
+    $("promptInput").dataset.folderName = "profile";
+    promptDialog("Duplicate rig profile", 'A new profile with the same camera order, camera settings and alignment as "' + from + '".', from + " " + k, "Duplicate", rigProfNameProblem,
+      (v) => rigProfBlob("export", from).then((blob) => {
+        if (!blob) { toast('"' + from + '" could not be read.', 0, { warn: true }); return; }
+        rigProfCall("import", v, blob).then((d) => {
+          if (!d || d.error) return;
+          log('Rig profile "' + from + '" duplicated as "' + v + '"', "ok");
+          toast('"' + from + '" duplicated as "' + v + '"');
+          recordAction({ label: 'Duplicate rig profile "' + from + '"', undo: () => rigProfCall("delete", v), redo: () => rigProfCall("import", v, blob) });
+        });
+      }));
+  }
   function rigProfRename(from) {
     $("promptInput").dataset.folderName = "profile";
     promptDialog("Rename rig profile", "", from, "Rename", (v) => (v === from ? "" : rigProfNameProblem(v, from)),
@@ -13256,6 +13273,8 @@
       it.addEventListener("click", () => { if (!p.inUse) rigProfLoad(p.name); });
       row.append(it,
         icon("edit", "1", 'Rename "' + p.name + '"', '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5l.6-3.1 7.6-7.6 2.5 2.5-7.6 7.6z"/><path d="M9.4 4.1l2.5 2.5"/></svg>', () => rigProfRename(p.name)),
+        // Duplicar (D1, escolha do dono em 2026-12-26): entre renomear e apagar
+        icon("dup", "1d", 'Duplicate "' + p.name + '"', '<svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="7" height="7"/><path d="M5 11.5h6.5V5"/></svg>', () => rigProfDuplicate(p.name)),
         icon("del", "2", 'Delete "' + p.name + '"', '<svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4h9M5.5 4V2.5h3V4M3.5 4l.6 7.5h5.8l.6-7.5"/></svg>', () => rigProfDelete(p.name)));
       left.appendChild(row);
     });
@@ -13379,7 +13398,7 @@
     if (e.key !== "Tab") { const to = list[Math.max(0, Math.min(list.length - 1, list.indexOf(a) + (e.key === "ArrowDown" ? 1 : -1)))]; if (to) to.focus(); return; }
     // Tab: a coluna seguinte que tiver algo (dá a volta); nela, a mesma linha se houver, senão a primeira
     // (o botão do rodapé, coluna 5, entra na volta do Tab: ficava de fora; dono, 2026-12-11)
-    const cols = ["n", "0", "1", "2", "3", "4", "5"].filter((c) => rigProfCol(m, c).some((x) => !x.disabled));
+    const cols = ["n", "0", "1", "1d", "2", "3", "4", "5"].filter((c) => rigProfCol(m, c).some((x) => !x.disabled));
     const next = cols[(cols.indexOf(col) + (e.shiftKey ? cols.length - 1 : 1)) % cols.length];
     const there = rigProfCol(m, next), row = rigProfRowOf(a);
     const to = there.find((x) => row && rigProfRowOf(x) === row) || there.find((x) => { const r = rigProfRowOf(x); return r && r.classList.contains("on"); }) || there[0];

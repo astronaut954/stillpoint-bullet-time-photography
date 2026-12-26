@@ -4389,6 +4389,25 @@ def scenario_rig_new_from(t, name, photos):
     e = prof(api("list"), "Empty rig")
     check(t, "new-from: left as it comes, everything from scratch, the profile starts empty", bool(e) and not e["hasOrder"] and not e["hasSettings"] and not e["hasAlignment"], e)
     t.dismiss()
+    # Duplicar um perfil (D1): ícone entre renomear e apagar
+    if not t.js("() => !!document.querySelector('.rig-profile-menu .rig-prof-new')"):
+        t.js("() => document.getElementById('rigProfileBtn').click()")
+    t.wait(lambda: t.js("() => !!document.querySelector('.rig-profile-menu .rig-prof-icon.dup')"), 5)
+    ic = t.js("() => [...document.querySelector('.rig-profile-menu .rig-prof-row').querySelectorAll('.rig-prof-icon')].map(b => b.className.replace('rig-prof-icon ', '') + ':' + b.title)")
+    check(t, "duplicate: each profile in the menu has three icons in a row: rename, duplicate, delete", [x.split(":")[0] for x in ic] == ["edit", "dup", "del"] and ic[1].startswith('dup:Duplicate "'), ic)
+    cur0 = api("list")["current"]
+    src_name = ic[1].split('"')[1]
+    t.js("() => document.querySelector('.rig-profile-menu .rig-prof-row .rig-prof-icon.dup').click()"); time.sleep(0.5)
+    pr = t.js("() => [document.getElementById('promptTitle').textContent, document.getElementById('promptInput').value, document.getElementById('promptOk').textContent]")
+    check(t, "duplicate: it asks for the name, already suggested, with a Duplicate button", pr == ["Duplicate rig profile", src_name + " 2", "Duplicate"], pr)
+    t.js("() => document.getElementById('promptOk').click()")
+    t.wait(lambda: prof(api("list"), src_name + " 2"), 8)
+    d = api("list"); a0, b0 = prof(d, src_name), prof(d, src_name + " 2")
+    same = bool(a0 and b0) and all(a0[k] == b0[k] for k in ("cameras", "hasOrder", "hasSettings", "hasAlignment"))
+    check(t, "duplicate: the copy has the same parts and cameras, and the profile in use does not change", same and d["current"] == cur0, (a0, b0, d["current"], cur0))
+    t.shot("rig-duplicate")
+    t.undo()
+    check(t, "duplicate: ⌘Z takes the copy away", t.wait(lambda: not prof(api("list"), src_name + " 2"), 8))
     t.page.keyboard.press("Escape"); time.sleep(0.3)
     for old in api("list")["profiles"]:
         api("delete", old["name"])
@@ -5086,8 +5105,8 @@ def scenario_rig_profile(t, name, photos):
     check(t, "... the menu stays open after an action, and the next click in it works too ('Remove', then 'Save' on the same part)",
           still and t.js("() => !!document.querySelector('.rig-profile-menu')") and part(api("list"), "order")["status"] == "saved", (still, api("list")["parts"]))
     icons = t.js("() => { const m = document.querySelector('.rig-profile-menu'); return [[...m.querySelectorAll('.rig-prof-row')].map(r => [...r.querySelectorAll('.rig-prof-icon')].map(b => b.getAttribute('aria-label')).join('|')), [...m.querySelectorAll('button')].filter(b => /Rename profile|Delete profile/.test(b.textContent)).length]; }")
-    check(t, "... each profile has its own rename and delete icons; there are no 'Rename profile…' and 'Delete profile…' buttons any more",
-          icons == [['Rename "Test rig"|Delete "Test rig"'], 0], icons)
+    check(t, "... each profile has its own rename, duplicate and delete icons; there are no 'Rename profile…' and 'Delete profile…' buttons any more",
+          icons == [['Rename "Test rig"|Duplicate "Test rig"|Delete "Test rig"'], 0], icons)
     # Teclado: cinco colunas; Tab passa de uma para a outra, ↑ e ↓ andam dentro dela
     focus = lambda: t.js("() => { const a = document.activeElement; return a && a.closest('.rig-profile-menu') ? a.dataset.col + ':' + (a.getAttribute('aria-label') || a.textContent) : ''; }")
     seen = []
@@ -5096,14 +5115,14 @@ def scenario_rig_profile(t, name, photos):
     t.js("() => { document.documentElement.classList.remove('kbd-focus'); document.getElementById('rigProfileBtn').focus(); }")
     t.page.keyboard.press("Enter"); time.sleep(0.6)
     seen.append(focus())
-    for _ in range(4):
+    for _ in range(5):
         t.page.keyboard.press("Tab"); seen.append(focus())
     t.page.keyboard.press("ArrowDown"); seen.append(focus())
     bg = t.js("() => getComputedStyle(document.activeElement).backgroundColor")
     t.page.keyboard.press("Tab"); seen.append(focus())
     t.page.keyboard.press("Shift+Tab"); seen.append(focus())
-    check(t, "... keyboard: Enter on the selector opens the menu on '+ New profile…'; Tab goes one column at a time (profiles, rename, delete, Overwrite, Remove or Save) and round again; the arrows move inside the column",
-          seen[0] == 'n:+ New profile…' and seen[1].startswith('0:Test rig') and seen[2:] == ['1:Rename "Test rig"', '2:Delete "Test rig"', '4:Remove', '4:Remove', 'n:+ New profile…', '4:Remove'], seen)
+    check(t, "... keyboard: Enter on the selector opens the menu on '+ New profile…'; Tab goes one column at a time (profiles, rename, duplicate, delete, Overwrite, Remove or Save) and round again; the arrows move inside the column",
+          seen[0] == 'n:+ New profile…' and seen[1].startswith('0:Test rig') and seen[2:] == ['1:Rename "Test rig"', '1d:Duplicate "Test rig"', '2:Delete "Test rig"', '4:Remove', '4:Remove', 'n:+ New profile…', '4:Remove'], seen)
     check(t, "... an arrow at the end of a column leaves the focus where it is, without changing its background", bg in ("rgba(0, 0, 0, 0)", "transparent"), bg)
     icon = t.js("() => { const b = document.querySelector('.rig-profile-menu .rig-prof-icon'), r = b.getBoundingClientRect(), s = b.querySelector('svg').getBoundingClientRect(); return [Math.abs((s.left + s.right) / 2 - (r.left + r.right) / 2), Math.abs((s.top + s.bottom) / 2 - (r.top + r.bottom) / 2)]; }")
     check(t, "... the rename and delete icons sit in the middle of their squares", icon[0] < 1 and icon[1] < 1, icon)

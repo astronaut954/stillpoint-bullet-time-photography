@@ -3907,4 +3907,6 @@ td.cs-rigratio .cs-sel.diff { width: auto; max-width: 118px; }
 .rig-new-lab svg, .rig-new-lab span { height: 32px; line-height: 32px; align-self: start; }
 .rig-new-lab svg { height: 20px; margin-top: 6px; }
 .rig-new-note { margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Menu do Rig profile: três ícones por perfil (renomear, duplicar, apagar); 2026-12-26 */
+.rig-profile-menu .rig-prof-row { grid-template-columns: minmax(0, 1fr) auto auto auto; }
 
