@@ -2163,7 +2163,7 @@ def scenario_align_cameras(t, name, photos):
         t.js("() => document.getElementById('csTest').click()")
         check(t, "align: the Test shot shows the photos", t.wait(lambda: t.js("() => document.getElementById('csTestBox').classList.contains('has-photos')"), 30))
         check(t, "align: the Test shot no longer has an 'Align cameras' button (the way in is the main window)",
-              t.js("() => [...document.querySelectorAll('#csGallery .gallery-actions button')].map(b => b.textContent.trim()).join('|')") == "Hide photos")
+              t.js("() => [...document.querySelectorAll('#csGallery .gallery-actions button')].filter(b => getComputedStyle(b).display !== 'none').map(b => b.textContent.trim()).join('|')") == "Hide photos")
         align_open(t)
         ch = t.js("""() => { const o = document.getElementById('alModeOverlay'), d = o.querySelector('.al-mode-dialog');
             const cards = [...o.querySelectorAll('.al-mode-card')], r = cards.map((c) => c.getBoundingClientRect());
@@ -4501,6 +4501,8 @@ def scenario_rig_setup(t, name, photos):
         check(t, "setup: 'Camera settings →' saves the camera order in the profile and opens step 2 in a window of the same size: the Camera settings table, its tools in their own line, and below it Cancel, '← Camera order', Skip this part, 'Camera alignment →' (the only main button)",
               ok2 and c1["title"] == "Set up the rig profile \u201cNight shoot\u201d" and csteps() == ["1 ✓", "2 Camera settings*", "3"] and cfoot() == ["Cancel", "← Camera order", "Skip this part", "Camera alignment →"]
               and c1["done"] == "none" and c1["tip"] == "none" and not c1["match"] and c1["rect"] == o1["rect"] and c1["order"].endswith("cs-foot|csSetupFoot"), (c1, o1["rect"], csteps(), cfoot()))
+        ph = t.js("() => { const b = document.getElementById('csTestBox'); return [!b.classList.contains('hidden'), b.classList.contains('collapsed'), b.querySelector('.gallery-title').textContent, b.querySelectorAll('.carousel li').length, [...b.querySelectorAll('.gallery-actions button')].filter(x => getComputedStyle(x).display !== 'none').map(x => x.textContent)]; }")
+        check(t, "setup: the photos taken in the Camera order step are in Camera settings, folded (Show photos)", ph == [True, True, "Camera order photos", 4, ["Show photos"]], ph)
         t.shot("setup-settings")
         hit("#csSetupFoot", "← Camera order"); time.sleep(0.8)
         back = t.js("() => [!document.getElementById('orderOverlay').classList.contains('hidden'), document.getElementById('camSettingsOverlay').classList.contains('hidden'), document.querySelectorAll('#orderGallery .carousel li').length]")
@@ -4554,9 +4556,11 @@ def scenario_rig_setup(t, name, photos):
         # (as câmeras simuladas têm formatos diferentes: sem proporção escolhida, o Finish setup avisa e não grava, como o Save alignment)
         hit("#csAlignFoot", "Finish setup"); time.sleep(0.6)
         held = [t.js("() => !document.getElementById('camSettingsOverlay').classList.contains('hidden')"), prof(api("list"), "Night shoot")["hasAlignment"]]
-        check(t, "setup: with the cameras in different shapes, Finish setup asks for the aspect ratio first and saves nothing", held == [True, False], held)
-        t.js("() => [...document.querySelectorAll('#alignNewSessions .export-row:not(#alignNewRes) .segmented:not(.orient-seg) button')].find(b => b.textContent.trim() === '3:2').click()"); time.sleep(0.8)
-        hit("#csAlignFoot", "Finish setup")
+        # (com uma proporção já escolhida por um cenário anterior, o Finish setup grava direto)
+        check(t, "setup: with the cameras in different shapes and no ratio chosen, Finish setup asks for the aspect ratio first and saves nothing", held in ([True, False], [False, True]), held)
+        if held == [True, False]:
+            t.js("() => [...document.querySelectorAll('#alignNewSessions .export-row:not(#alignNewRes) .segmented:not(.orient-seg) button')].find(b => b.textContent.trim() === '3:2').click()"); time.sleep(0.8)
+            hit("#csAlignFoot", "Finish setup")
         fin = t.wait(lambda: t.js("() => document.getElementById('camSettingsOverlay').classList.contains('hidden')") and prof(api("list"), "Night shoot")["hasAlignment"], 30); time.sleep(0.8)
         d = api("list"); m = prof(d, "Night shoot")
         after = t.js("() => [document.getElementById('csTitleText').textContent, document.getElementById('csMatchBtn').classList.contains('btn-primary'), document.querySelector('#camSettingsOverlay .cs-sheet').classList.contains('gset'), document.querySelector('#orderOverlay .sheet').classList.contains('gset')]")
@@ -4596,6 +4600,16 @@ def scenario_rig_setup(t, name, photos):
         warn = t.wait(lambda: (t.dialog_title() or "").startswith('The cameras changed since "Mix shoot"'), 8)
         check(t, "setup: when the copied part belongs to other cameras, the question still comes first; the warning about the cameras waits and shows after Later", asked and still == 'Set up "Mix shoot" now?' and bool(warn), (asked, still, t.dialog_title()))
         t.dismiss()
+        # Vários ajustes em várias câmeras num pedido só (o que o Match automatically aplica): uma resposta e uma leitura
+        # (gravação do dono, 2026-12-27: um pedido por ajuste travava o app com 235 câmeras)
+        t.js("() => { const o = window.onCoreEvent; window.__bt = { res: [], reads: 0, iso: null }; window.onCoreEvent = (e) => { if (e.type === 'cameraSettingResult') window.__bt.res.push([e.camera, e.key, e.ok]); if (e.type === 'cameraSettings') { window.__bt.reads += 1; window.__bt.iso = e.cameras.map(c => [c.camera, c.settings.iso.value]); } return o(e); }; }")
+        t.js("() => window.setCameraSettingsBatch('SL3_1|iso|100;T7_1|iso|800;SL3_2|iso|200')")
+        got = t.wait(lambda: t.js("() => window.__bt.res.length > 0 && window.__bt.reads > 0"), 20); time.sleep(0.5)
+        bt = t.js("() => window.__bt")
+        iso = dict(bt["iso"] or [])
+        check(t, "settings: different values for several cameras go in one request: one answer, one reading of the cameras, every value applied",
+              got and bt["res"] == [["*", "*", True]] and bt["reads"] == 1 and [iso.get("SL3_1"), iso.get("T7_1"), iso.get("SL3_2")] == [100, 800, 200], bt)
+        t.js("() => window.setCameraSettingsBatch('SL3_1|iso|400;T7_1|iso|400;SL3_2|iso|400')"); time.sleep(1.5)
     finally:
         t.dismiss()
         if _photos_was is None: t.env.pop("STILLPOINT_FAKE_PHOTOS", None)

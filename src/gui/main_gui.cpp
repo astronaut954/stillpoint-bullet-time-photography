@@ -5276,6 +5276,67 @@ namespace
             return "null";
         });
 
+        // (2026-12-27) Vários ajustes diferentes em várias câmeras num pedido só ("câmera|ajuste|valor;..."), com o
+        // andamento e uma leitura só no fim: é o resultado do Match automatically. Um pedido por ajuste relia todas as
+        // câmeras a cada um e travava o app com centenas delas.
+        window.bind("setCameraSettingsBatch", [&](const std::string& request) -> std::string
+        {
+            const auto args = ParseStringArgs(request);
+            if (args.empty())
+                return "null";
+            struct One { std::string camera, key; long long value; };
+            std::vector<One> list;
+            const std::string& all = args[0];
+            size_t from = 0;
+            while (from <= all.size())
+            {
+                const size_t to = all.find(';', from);
+                const std::string item = all.substr(from, to == std::string::npos ? std::string::npos : to - from);
+                const size_t a = item.find('|');
+                const size_t b = a == std::string::npos ? std::string::npos : item.find('|', a + 1);
+                if (a != std::string::npos && b != std::string::npos)
+                {
+                    try { list.push_back({ item.substr(0, a), item.substr(a + 1, b - a - 1), std::stoll(item.substr(b + 1)) }); } catch (...) {}
+                }
+                if (to == std::string::npos) break;
+                from = to + 1;
+            }
+            if (list.empty())
+                return "null";
+            cameras.Post([&, list]
+            {
+                auto result = Json("cameraSettingResult").Add("camera", std::string("*")).Add("key", std::string("*"));
+                if (busy || controller.HasPendingConnections())
+                {
+                    listener.Emit(result.Add("ok", false).Add("error", busy ? "Stillpoint is busy. Try again when it finishes."
+                                                                             : "A camera is connecting. Try again when it is ready."));
+                    return;
+                }
+                std::vector<std::string> errors;
+                const int total = static_cast<int>(list.size());
+                int done = 0;
+                WorkProgress("batch", 0, total, "");
+                for (const auto& one : list)
+                {
+                    WorkProgress("batch", ++done, total, one.camera);
+                    for (const auto& cam : controller.GetCameras())
+                    {
+                        if (!cam.sessionOpen || cam.shortName != one.camera)
+                            continue;
+                        std::string error;
+                        if (!controller.WriteSetting(cam, one.key, one.value, error))
+                            errors.push_back(cam.shortName + ": " + error);
+                    }
+                }
+                std::string text;
+                for (const auto& e : errors)
+                    text += (text.empty() ? "" : " ") + e;
+                listener.Emit(result.Add("ok", errors.empty()).Add("error", text));
+                EmitCameraSettings(controller, listener, singleShotWarned);
+            });
+            return "null";
+        });
+
         window.bind("identify", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);

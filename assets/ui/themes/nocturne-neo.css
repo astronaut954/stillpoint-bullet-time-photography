@@ -3948,3 +3948,13 @@ td.cs-rigratio .cs-sel.diff { width: auto; max-width: 118px; }
 /* Lista aberta: etiqueta menor e mais fraca ao lado do nome (o perfil em uso em "Start … from…": "Current rig") */
 .select-menu button .opt-tag { margin-left: 10px; font: 600 10px var(--noct-font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--noct-text-dim); }
 .select-menu button:has(.opt-tag) { justify-content: flex-start; }
+
+/* Test shot cancelado ou sem fotos: a caixa pode ser fechada (dono, 2026-12-27) */
+.cs-test .cs-close-btn { display: none; }
+.cs-test.ended:not(.has-photos) .gallery-actions { visibility: visible; }
+.cs-test.ended .cs-close-btn { display: inline-flex; }
+.cs-test.ended .cs-hide-btn { display: none; }
+/* Com a tela das marcas (gray card, chart) aberta, a espera do Test shot não fica por cima dela */
+.cs-sheet:has(#csCardPick:not(.hidden)) .cs-wait { display: none !important; }
+/* Configuração guiada: o cabeçalho com as etapas continua no alto durante o Calibrate with chart */
+.cs-sheet.gset .cs-card-pick { top: var(--gs-head, 0px); }
