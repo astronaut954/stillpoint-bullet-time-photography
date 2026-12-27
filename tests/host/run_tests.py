@@ -4339,8 +4339,9 @@ def scenario_rig_new_from(t, name, photos):
         api("delete", old["name"])
     api("none")
     api("new", "Base rig")
+    api("new", "Work rig")  # (o perfil em uso; "Base rig" fica como outro perfil)
     t.js("() => window.onCoreEvent({ type: 'rigProfilesChanged' })")
-    t.wait(lambda: button() == "Base rig", 5)
+    t.wait(lambda: button() == "Work rig", 5)
     d = api("list")
     check(t, "new-from: the list of profiles says which parts each one has", prof(d, "Base rig") and prof(d, "Base rig")["hasOrder"] and prof(d, "Base rig")["hasSettings"] and not prof(d, "Base rig")["hasAlignment"], prof(d, "Base rig"))
     def open_new(nm):
@@ -4360,7 +4361,8 @@ def scenario_rig_new_from(t, name, photos):
     check(t, "new-from: after the name, the window has three boxes (Camera order, Camera settings, Camera alignment), each with its icon and a list that starts on 'From scratch'",
           [x["lab"] for x in c] == ["Camera order", "Camera settings", "Camera alignment"] and all(x["icon"] and x["val"] == "" and x["opts"][0] == "From scratch" for x in c) and btns == ["Cancel", "Create profile"], (c, btns))
     check(t, "new-from: each list offers the current rig and the profiles that have that part (nothing has an alignment here, so that list only has From scratch)",
-          c[0]["opts"] == ["From scratch", "The rig as it is now", "Rig profiles", "Base rig"] and c[1]["opts"] == ["From scratch", "The rig as it is now", "Rig profiles", "Base rig"] and c[2]["opts"] == ["From scratch"], [x["opts"] for x in c])
+          c[0]["opts"] == ["From scratch", "Work rig", "Base rig"] and c[1]["opts"] == ["From scratch", "Work rig", "Base rig"]
+          and t.js("() => [...document.querySelector('#dialogOverlay .rig-new-card select').options].map(o => [o.value, o.dataset.tag || ''])") == [["", ""], ["@current", "Current rig"], ["Base rig", ""]] and c[2]["opts"] == ["From scratch"], [x["opts"] for x in c])
     pick("order", "Base rig"); pick("settings", "@current"); time.sleep(0.8)
     t.shot("rig-new-from")
     geo = t.js("""() => { const d = document.querySelector('#dialogOverlay .dialog').getBoundingClientRect(), tx = document.getElementById('dialogTitle'), r = [...document.querySelectorAll('#dialogOverlay .rig-new-card')];
@@ -4371,14 +4373,14 @@ def scenario_rig_new_from(t, name, photos):
     check(t, "new-from: the rows start and end on the same margins as the title; icon and name sit at the height of the list; each note fits one line",
           all(abs(x) <= 1 for x in geo["left"]) and all(abs(x) <= 1 for x in geo["right"]) and all(a <= 1 and b <= 1 for a, b in geo["mid"]) and geo["oneLine"], geo)
     c2 = cards()
-    check(t, "new-from: the line under each list says what that choice brings", c2[0]["note"].startswith("Saved ") and "4 cameras" in c2[0]["note"] and c2[1]["note"].startswith("Not a profile: the cameras as they are now") and c2[2]["note"].startswith("Starts empty"), [x["note"] for x in c2])
+    check(t, "new-from: the line under each list says what that choice brings", c2[0]["note"].startswith("Saved ") and "4 cameras" in c2[0]["note"] and c2[1]["note"].startswith("The rig in use, as the cameras are now") and c2[2]["note"].startswith("Starts empty"), [x["note"] for x in c2])
     t.button("Create profile")
     t.wait(lambda: button() == "Mixed rig", 15)
     # (2026-12-27: com alguma parte do zero, vem a pergunta da configuração guiada; aqui fica para depois)
     asked = t.wait(lambda: (t.dialog_title() or "") == 'Set up "Mixed rig" now?', 8)
     g = t.js("() => [...document.querySelectorAll('#dialogOverlay .gs-card')].map(c => [c.dataset.part, c.querySelector('input').checked, c.querySelector('.gs-note').textContent, c.querySelector('.gs-num').textContent])")
     check(t, "new-from: with a part left from scratch, the guided setup is offered; the parts that came from a profile or from the current rig come unchecked",
-          asked and g == [["order", False, 'Copied from "Base rig"', "Skipped"], ["settings", False, "From the rig as it is now", "Skipped"], ["alignment", True, "Empty", "Step 1"]], g)
+          asked and g == [["order", False, 'Copied from "Base rig"', "Skipped"], ["settings", False, 'Copied from "Work rig"', "Skipped"], ["alignment", True, "Empty", "Step 1"]], g)
     t.dialog_click("Later")
     time.sleep(1.0)
     t.dismiss()
@@ -4387,7 +4389,7 @@ def scenario_rig_new_from(t, name, photos):
     check(t, "new-from: order from one profile and settings from the current rig make a profile with those two parts and no alignment, and it is the one in use",
           d["current"] == "Mixed rig" and bool(m) and m["hasOrder"] and m["hasSettings"] and not m["hasAlignment"] and m["cameras"] == 4, (d["current"], m))
     t.undo()
-    check(t, "new-from: ⌘Z takes the new profile away and 'Base rig' is in use again", t.wait(lambda: button() == "Base rig" and not prof(api("list"), "Mixed rig"), 15), (button(), [p["name"] for p in api("list")["profiles"]]))
+    check(t, "new-from: ⌘Z takes the new profile away and 'Work rig' is in use again", t.wait(lambda: button() == "Work rig" and not prof(api("list"), "Mixed rig"), 15), (button(), [p["name"] for p in api("list")["profiles"]]))
     t.dismiss()
     open_new("Empty rig")
     t.button("Create profile")
@@ -4440,8 +4442,9 @@ def scenario_rig_setup(t, name, photos):
             api("delete", old["name"])
         api("none")
         api("new", "Base rig")
+        api("new", "Work rig")
         t.js("() => window.onCoreEvent({ type: 'rigProfilesChanged' })")
-        t.wait(lambda: button() == "Base rig", 5)
+        t.wait(lambda: button() == "Work rig", 5)
         def open_new(nm, picks=()):
             if not t.js("() => !!document.querySelector('.rig-profile-menu .rig-prof-new')"):
                 t.js("() => document.getElementById('rigProfileBtn').click()")
@@ -4582,7 +4585,6 @@ def scenario_rig_setup(t, name, photos):
         # (gravação do dono, 2026-12-27: com câmeras diferentes das do perfil copiado, o aviso "The cameras changed since…"
         # tomava o lugar da pergunta e o roteiro nunca abria)
         t.dismiss()
-        api("use", "Base rig")
         t.env["STILLPOINT_FAKE_CAMERAS"] = "6"
         t.restart_app()
         t.wait(lambda: t.js("() => document.querySelectorAll('li.camera:not(.rig-miss-row)').length") >= 6, 20); time.sleep(3)

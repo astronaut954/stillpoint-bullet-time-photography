@@ -12222,7 +12222,7 @@
         const noteOf = (key) => {
           const v = src[key];
           if (!v) return "Starts empty. You set it up later.";
-          if (v === "@current") return "Not a profile: the cameras as they are now.";
+          if (v === "@current") return "The rig in use, as the cameras are now.";
           const p = d0.profiles.find((x) => x.name === v);
           return p ? "Saved " + p[AT[key]] + " · " + plural(p.cameras, "camera", "cameras") : "";
         };
@@ -12234,12 +12234,11 @@
           lab.appendChild(el("span", "", RIG_PARTS[key]));
           const part = (d0.parts || []).find((x) => x.key === key);
           const opts = [["", "From scratch"]];
-          // (dono, 2026-12-27: "Current rig" parecia o nome de um perfil; agora diz o que é, e os perfis vêm depois de um
-          // título próprio, que não se escolhe)
-          if (part && part.exists) opts.push(["@current", "The rig as it is now"]);
-          const from = d0.profiles.filter((x) => x[HAS[key]]);
-          if (from.length) opts.push(["@head", "Rig profiles", true]);
-          from.forEach((x) => opts.push([x.name, x.name]));
+          // (dono, 2026-12-27: "Current rig" sozinho parecia o nome de um perfil. O rig de agora aparece como o perfil em
+          // uso, com "Current rig" menor e mais fraco ao lado; esse perfil não se repete na lista)
+          const inUse = d0.current || "";
+          if (part && part.exists) opts.push(inUse ? ["@current", inUse, false, "Current rig"] : ["@current", "Current rig"]);
+          d0.profiles.filter((x) => x[HAS[key]] && !(part && part.exists && x.name === inUse)).forEach((x) => opts.push([x.name, x.name]));
           const note = el("div", "rig-new-note", noteOf(key));
           const sel = csSelect(opts, "", (val) => { src[key] = val; note.textContent = noteOf(key); });
           sel.classList.add("rig-new-sel");
@@ -12264,7 +12263,7 @@
               undo: () => rigProfCall("delete", v).then(() => (fromProfile ? rigProfCall("restore", snap, before).then(rigProfApplied) : rigProfCall("use", before))),
               redo: () => rigProfCall("import", v, blob).then(() => (fromProfile ? rigProfCall("load", v).then(rigProfApplied) : rigProfCall("use", v))) }))
               // Alguma parte ficou do zero: a pergunta da configuração guiada (G1c, escolha do dono em 2026-12-27)
-              .then(() => { if (wantAsk) setTimeout(() => gsAsk(v, Object.assign({}, src)), 0); });
+              .then(() => { if (wantAsk) setTimeout(() => gsAsk(v, Object.assign({}, src), before), 0); });
           }); });
           // Nada vem do rig de agora, e o perfil em uso tem mudanças não salvas: pergunta antes (pedido do dono, 2026-12-20)
           const dd = rigProf.data, keepsCurrent = Object.keys(src).some((k) => src[k] === "@current");
@@ -12302,11 +12301,11 @@
     const ask = gs.deferAsk; gs.deferAsk = null; gs.hold = 0;
     if (ask) setTimeout(() => { if (!gs.open && !gs.asking && !rupd.open) { if (ask.loaded) rigCamerasWindow(ask); else rigAsk(ask); } }, 300);
   }
-  function gsAsk(name, src) {
+  function gsAsk(name, src, cur) {
     gs.asking = true; gs.hold = 0;
     const ICON = { order: "orderBtn", settings: "camSettingsBtn", alignment: "alignBtn" };
     const box = el("div", "gs-ask"), on = {}, cards = {};
-    const noteOf = (k) => (!src[k] ? "Empty" : src[k] === "@current" ? "From the rig as it is now" : 'Copied from "' + src[k] + '"');
+    const noteOf = (k) => (!src[k] ? "Empty" : src[k] === "@current" ? (cur ? 'Copied from "' + cur + '"' : "From the current rig") : 'Copied from "' + src[k] + '"');
     let go = null;
     const paint = () => {
       let n = 0;
@@ -14270,11 +14269,12 @@
   function csSelect(options, current, onPick, extraClass) {
     const sel = document.createElement("select");
     sel.className = "cs-sel" + (extraClass ? " " + extraClass : "");
-    options.forEach(([value, label, disabled]) => {
+    options.forEach(([value, label, disabled, tag]) => {
       const o = document.createElement("option");
       o.value = value;
       o.textContent = label;
       if (disabled) o.disabled = true;
+      if (tag) o.dataset.tag = tag;  // (uma etiqueta menor e mais fraca ao lado do nome, na lista aberta)
       sel.appendChild(o);
     });
     sel.value = current;
@@ -14443,6 +14443,7 @@
       m.inPop = !!sel.closest("#csStylePop");  // (a caixa do ± pode ser redesenhada antes do clique chegar ao documento)
       const buttons = opts.map((o) => {
         const b = el("button", o.value === sel.value ? "current" : "", o.textContent);
+        if (o.dataset.tag) b.appendChild(el("span", "opt-tag", o.dataset.tag));
         b.type = "button";
         b.setAttribute("role", "option");
         if (o.disabled) b.disabled = true;

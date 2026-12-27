@@ -3944,3 +3944,7 @@ td.cs-rigratio .cs-sel.diff { width: auto; max-width: 118px; }
 .cs-sheet.gset #csDone { display: none; }
 .cs-sheet.gset:not(.aligning):not(.matching) #csSetupFoot { display: flex; }
 .cs-sheet.gset #csAlign { flex: 1; min-height: 0; height: auto; }
+
+/* Lista aberta: etiqueta menor e mais fraca ao lado do nome (o perfil em uso em "Start … from…": "Current rig") */
+.select-menu button .opt-tag { margin-left: 10px; font: 600 10px var(--noct-font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--noct-text-dim); }
+.select-menu button:has(.opt-tag) { justify-content: flex-start; }
