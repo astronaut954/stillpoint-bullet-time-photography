@@ -611,7 +611,7 @@
     b.setAttribute("aria-label", n + " " + name + (done ? ", done" : ""));
   }
   function dialog(title, text, actions, extra, opts) {
-    ui.dialogText.parentElement.classList.remove("rig-new-dialog");
+    ui.dialogText.parentElement.classList.remove("rig-new-dialog", "gs-ask-dialog");
     // (uma lista aberta não fica por cima da janela que acabou de abrir; 2026-12-24)
     // (só as listas de escolha: o menu do Rig profile fica aberto atrás das perguntas dele, como o dono pediu)
     try { if (openMenu && openMenu.classList.contains("select-menu")) closeMenu(); } catch (e) {}
@@ -3359,6 +3359,9 @@
 
   // =================== Reordenar por foto ===================
   const order = { open: false, capturing: false, session: null, one: "" };
+  // Configuração guiada de um Rig profile novo (dono, 2026-12-27): as partes marcadas na pergunta, a etapa aberta, o
+  // que já foi gravado e as fotos da etapa Camera order (servem ao alinhamento)
+  const gs = { open: false, name: "", parts: [], at: 0, done: {}, photos: null, deferAsk: null };
   const orderGallery = Gallery(ui.orderGallery, {
     draggable: true,
     // Cada mudança de ordem (arrastar ou setas) é um passo no Desfazer, mesmo antes de "Save";
@@ -3681,6 +3684,7 @@
     if (al.firing) { alCancelFire(); return; }
     if (al.measuring) return;
     if (al.host === "upd") { alChooseHide(); rigUpdStepGo(2); return; }
+    if (al.host === "setup") { gsAlignOut(); return; }
     alClose();
   }
   function alChooseRender() {
@@ -3777,6 +3781,13 @@
         const has = !!rigUpdAlignPhotos();
         btn("Skip alignment", "btn-secondary", rigUpdAlignSkip, { title: "Save the profile without aligning now. The cameras without alignment stay without it." });
         if (!had) btn("Use the photos of step 1", "btn-secondary", rigUpdAlignUse, { disabled: !has || busy, title: has ? "The photos taken in 1 Camera positions, with no new shot" : "There are no photos from 1 Camera positions" });
+      } else if (al.host === "setup") {
+        // (configuração guiada, R4: Cancel volta à etapa anterior; as fotos da etapa Camera order servem aqui)
+        foot.appendChild(note);
+        btn("Cancel", "btn-secondary", alChooseCancel);
+        btn("Skip this part", "btn-secondary", gsSkip);
+        const n1 = gs.parts.indexOf("order") + 1;
+        if (!had && gsAlignPhotos()) btn("Use the photos of step " + n1, "btn-secondary", gsAlignUse, { disabled: busy, title: "The photos taken in " + n1 + " Camera order, with no new shot" });
       } else {
         foot.appendChild(note);
         btn("Cancel", "btn-secondary", alChooseCancel);
@@ -3870,6 +3881,7 @@
   // Cancel com trabalho feito (marcas clicadas ou achadas, ajustes do passo 3): pergunta antes de sair e perder
   // (pedido do dono, 2026-11-26). Sem nada feito ainda, sai direto.
   function alCancel() {
+    if (al.host === "setup") { gsCancel(); return; }  // (configuração guiada: o Cancel é o dela)
     const work = al.step >= 2 && al.photos.some((p) => (al.data[p.camera] || {}).tried);
     if (!work) { alClose(); return; }
     dialog("Leave without saving?",
@@ -3895,11 +3907,18 @@
     $("csAlignTitle").textContent = title;
     $("csAlignSub").textContent = sub;
     if (al.host === "upd") { $("rigUpdSub").textContent = sub; rigUpdAlignHead(step); }
+    // (configuração guiada: o título e as etapas dela; no botão da etapa, a tela atual e os traços, como no Update profile)
+    const setup = al.host === "setup";
+    $("csAlignSetupSteps").classList.toggle("hidden", !setup);
+    if (setup) {
+      $("csAlignTitle").textContent = gsTitle();
+      gsSteps($("csAlignSetupSteps"), step >= 2 ? { names: al.mode === "manual" ? ["Review"] : ["Mark and aim", "Review"], at: al.mode === "manual" ? 0 : step - 2 } : null);
+    }
     // Sem a tela Prepare (2026-12-18): no automático são duas etapas (1 Mark and aim, 2 Save); no manual a tela é uma só
     // e as etapas somem
     const list = al.mode === "manual" ? [] : ["Mark and aim", "Save"], cur = step - 2;
     const els = [1, 2, 3].map((k) => $("csAlignStep" + k)), box = els[0].parentElement, seps = box.querySelectorAll(".cs-step-sep");
-    box.classList.toggle("hidden", !list.length);
+    box.classList.toggle("hidden", !list.length || setup);
     els.forEach((s, k) => {
       const has = k < list.length;
       s.classList.toggle("hidden", !has);
@@ -3917,7 +3936,7 @@
   function alFoot(note, buttons) {
     // Dentro do Update profile (etapa 3), os botões vão para o rodapé daquela janela, com os nomes de lá
     const inUpd = al.host === "upd", f = inUpd ? $("rigUpdFoot") : $("csAlignFoot");
-    const parts = inUpd ? rigUpdAlignFoot(buttons) : { left: [], right: buttons };
+    const parts = inUpd ? rigUpdAlignFoot(buttons) : al.host === "setup" ? gsAlignFoot(buttons) : { left: [], right: buttons };
     f.innerHTML = "";
     const put = ([label, kind, fn, opts]) => {
       const b = document.createElement("button");
@@ -4020,6 +4039,7 @@
     if (busy || csTest.capturing || !alConnected().length) return;
     // (etapa 3 do Update profile: fotos novas apagam as da etapa 1, que deixam de servir lá e aqui)
     if (al.host === "upd") rupd.photos = null;
+    if (al.host === "setup") gs.photos = null;
     al.firing = true;
     al.msg = "Taking a photo with each camera";
     alRender();
@@ -5602,7 +5622,7 @@
   }
 
   function openOrder() {
-    if (!order.keep && typeof rupd !== "undefined" && rupd.photos) orderPhotosDrop();
+    if (!order.keep && ((typeof rupd !== "undefined" && rupd.photos) || gs.photos)) orderPhotosDrop();
     if (!order.keep) orderWindowForget();
     order.open = true;
     ui.orderOverlay.classList.remove("hidden");
@@ -5664,13 +5684,17 @@
     const keep = order.keep && !order.capturing && orderGallery.items.some((i) => i.file);
     order.keep = false;
     if (keep) rupd.photos = { session: order.session, items: orderGallery.items.slice() };
+    // (configuração guiada: as fotos ficam para voltar a esta etapa e para o "Use the photos of step N" do alinhamento)
+    const keepS = !!order.setup && !order.capturing && orderGallery.items.some((i) => i.file);
+    order.setup = false;
+    if (keepS) gs.photos = { session: order.session, items: orderGallery.items.slice() };
     // (fotos novas na etapa 1 apagam as que o alinhamento da etapa 3 estava usando: ele recomeça)
     if (keep && rupd.alOn && al.session && al.session !== order.session) { rupd.alOn = false; rupd.alignPayload = null; }
     order.open = false;
     order.capturing = false;
     orderPlayStop();
     ui.orderOverlay.classList.add("hidden");
-    if (!keep) orderPhotosDrop();
+    if (!keep && !keepS) orderPhotosDrop();
     // (aberto pelo Update profile: o passo seguinte dele)
     orderFlowUi(false);
     if (order.onDone) { const done = order.onDone; order.onDone = null; done(save, orderGallery.items.map((i) => i.name), prev); }
@@ -5699,12 +5723,14 @@
     if (!on) top.innerHTML = "";
     if (!on) top.classList.add("hidden");
     if (on && typeof rigUpdSteps === "function") rigUpdSteps($("orderSteps"), 1);
+    gsOrderUi();
   }
 
   function orderPhotosDrop() {
     window.discardOrderPhotos();
     Object.keys(photoCache).filter((k) => k.startsWith("order/")).forEach((k) => delete photoCache[k]);
     if (typeof rupd !== "undefined") rupd.photos = null;
+    gs.photos = null;
   }
   // Reabre o Reorder cameras com as fotos já tiradas (na ordem das câmeras de agora)
   function openOrderKept(kept, names) {
@@ -5729,7 +5755,7 @@
   function openOrderIdle() {
     order.open = true; order.capturing = false; order.session = null;
     ui.orderOverlay.classList.remove("hidden");
-    orderFlowUi(true);
+    orderFlowUi(!order.setup);
     orderGallery.setItems([]);
     const n = placedCameras().filter((c) => c.connected).length;
     orderGallery.setHead(plural(n, "camera", "cameras"), "No photos yet");
@@ -5770,6 +5796,7 @@
       if (rs) { rs.disabled = off; rs.textContent = order.one ? "Shooting…" : "Reshoot"; rs.classList.toggle("hidden", !orderGallery.items.length); }
       if (idf) { idf.disabled = off; idf.classList.toggle("hidden", !orderGallery.items.length); } }
     const idle = !!order.keep && !order.capturing && !orderGallery.items.length;
+    if (order.open && order.setup) gsOrderFoot();
     ui.orderRetake.textContent = idle ? "Take the photos" : "Take new photos";
     ui.orderRetake.classList.toggle("btn-primary", idle); ui.orderRetake.classList.toggle("btn-secondary", !idle);
     if (order.open && order.keep && typeof rigUpdPosLane === "function") rigUpdPosLane();
@@ -12228,7 +12255,9 @@
             const after = fromProfile ? rigProfCall("load", v).then(rigProfApplied) : Promise.resolve();
             after.then(() => rigProfBlob("export", v)).then((blob) => recordAction({ label: 'New rig profile "' + v + '"', camera: fromProfile,
               undo: () => rigProfCall("delete", v).then(() => (fromProfile ? rigProfCall("restore", snap, before).then(rigProfApplied) : rigProfCall("use", before))),
-              redo: () => rigProfCall("import", v, blob).then(() => (fromProfile ? rigProfCall("load", v).then(rigProfApplied) : rigProfCall("use", v))) }));
+              redo: () => rigProfCall("import", v, blob).then(() => (fromProfile ? rigProfCall("load", v).then(rigProfApplied) : rigProfCall("use", v))) }))
+              // Alguma parte ficou do zero: a pergunta da configuração guiada (G1c, escolha do dono em 2026-12-27)
+              .then(() => { if (Object.keys(src).some((k) => !src[k]) && cameras.some((c) => c.connected)) setTimeout(() => gsAsk(v, Object.assign({}, src)), 0); });
           }));
           // Nada vem do rig de agora, e o perfil em uso tem mudanças não salvas: pergunta antes (pedido do dono, 2026-12-20)
           const dd = rigProf.data, keepsCurrent = Object.keys(src).some((k) => src[k] === "@current");
@@ -12245,6 +12274,252 @@
           [{ label: "Cancel" }, { label: "Create profile", primary: true, onClick: create }], cards);
         $("dialogOverlay").querySelector(".dialog").classList.add("rig-new-dialog");
       });
+  }
+  // =================== Configuração guiada de um Rig profile novo (G1c e R1 a R7; dono, 2026-12-27) ===================
+  // Depois de Create profile, com alguma parte "From scratch": a pergunta (três quadros, um por parte; a parte que veio
+  // de outro perfil ou do rig de agora já vem desmarcada; o que fica desmarcado é pulado). "Set up now" abre o roteiro:
+  // uma etapa por parte marcada, nas telas que já existem (Reorder cameras, Camera settings, Align cameras), numa janela
+  // do mesmo tamanho. Cada parte é gravada no perfil ao avançar; Skip this part não grava; Cancel pergunta antes de
+  // sair e o que já foi gravado fica (decisão do dono).
+  const gsTitle = () => "Set up the rig profile \u201c" + gs.name + "\u201d";
+  const gsKey = () => gs.parts[gs.at];
+  const gsNextLabel = () => (gs.at + 1 < gs.parts.length ? RIG_PARTS[gs.parts[gs.at + 1]] + " →" : "Finish setup");
+  const gsAlignPhotos = () => (gs.parts.includes("order") && gs.photos && gs.photos.session && gs.photos.items.some((i) => i.file) ? gs.photos : null);
+  function gsAsk(name, src) {
+    const ICON = { order: "orderBtn", settings: "camSettingsBtn", alignment: "alignBtn" };
+    const box = el("div", "gs-ask"), on = {}, cards = {};
+    const noteOf = (k) => (!src[k] ? "Empty" : src[k] === "@current" ? "From the current rig" : 'Copied from "' + src[k] + '"');
+    let go = null;
+    const paint = () => {
+      let n = 0;
+      Object.keys(RIG_PARTS).forEach((k) => { cards[k].classList.toggle("off", !on[k]); cards[k].querySelector(".gs-num").textContent = on[k] ? "Step " + (++n) : "Skipped"; });
+      if (go) go.disabled = !n;
+    };
+    Object.keys(RIG_PARTS).forEach((k) => {
+      on[k] = !src[k];
+      const c = el("label", "gs-card"); c.dataset.part = k;
+      const chk = document.createElement("input"); chk.type = "checkbox"; chk.className = "cs-check"; chk.checked = on[k];
+      chk.addEventListener("change", () => { on[k] = chk.checked; paint(); });
+      c.appendChild(chk);
+      const ic = $(ICON[k]) && $(ICON[k]).querySelector("svg");
+      if (ic) c.appendChild(ic.cloneNode(true));
+      c.append(el("span", "gs-name", RIG_PARTS[k]), el("span", "gs-note", noteOf(k)), el("span", "gs-num", ""));
+      cards[k] = c; box.appendChild(c);
+    });
+    dialog('Set up "' + name + '" now?', "The checked parts are set up now, one after the other. The unchecked parts are skipped.",
+      [{ label: "Later", cancel: true }, { label: "Set up now", primary: true, onClick: () => gsStart(name, Object.keys(RIG_PARTS).filter((k) => on[k])) }], box);
+    $("dialogOverlay").querySelector(".dialog").classList.add("gs-ask-dialog");
+    go = ui.dialogActions.lastElementChild;
+    paint();
+  }
+  // As etapas no alto, no padrão do app (M1): a aberta com número e nome, as outras só com o número (✓ na que já foi
+  // gravada); não são clicáveis. No alinhamento, a tela atual e os traços de progresso.
+  function gsSteps(box, sub) {
+    box.innerHTML = "";
+    gs.parts.forEach((k, i) => {
+      if (i) box.appendChild(el("span", "cs-step-sep", "—"));
+      const cur = i === gs.at, b = el("span", "cs-step" + (cur ? " on" : ""));
+      stepPaint(b, i + 1, RIG_PARTS[k], cur, !cur && !!gs.done[k]);
+      b.dataset.s = String(i + 1);
+      if (cur) b.setAttribute("aria-current", "step");
+      if (cur && sub) {
+        b.textContent = "";
+        b.append((i + 1) + " " + RIG_PARTS[k], el("span", "cs-sub-sep", "›"), sub.names[sub.at]);
+        const pr = el("span", "cs-sub-prog");
+        sub.names.forEach((n, j) => pr.appendChild(el("i", j <= sub.at ? "on" : "")));
+        b.appendChild(pr);
+        b.dataset.sub = sub.names[sub.at];
+        b.setAttribute("aria-label", (i + 1) + " " + RIG_PARTS[k] + ", " + sub.names[sub.at] + ", screen " + (sub.at + 1) + " of " + sub.names.length);
+      }
+      box.appendChild(b);
+    });
+  }
+  function gsFootPut(f, left, right) {
+    f.innerHTML = "";
+    const put = ([label, kind, fn, opts]) => {
+      const b = el("button", "btn " + kind, label); b.type = "button";
+      if (opts && opts.disabled) b.disabled = true;
+      if (opts && opts.title) b.title = opts.title;
+      b.addEventListener("click", fn);
+      f.appendChild(b);
+    };
+    left.forEach(put); f.appendChild(el("span", "spacer")); right.forEach(put);
+  }
+  function gsStart(name, parts) {
+    if (!parts.length || gs.open) return;
+    closeMenu();
+    if (gs.photos) orderPhotosDrop();
+    Object.assign(gs, { open: true, name, parts, at: 0, done: {}, photos: null, deferAsk: null });
+    log('Rig profile "' + name + '": guided setup (' + parts.map((k) => RIG_PARTS[k].toLowerCase()).join(", ") + ")", "tech");
+    gsShow();
+  }
+  // Abre a etapa de agora. Camera settings e o alinhamento moram na mesma janela: indo de um para o outro ela fica.
+  function gsShow() {
+    const k = gsKey(), cs = $("camSettingsOverlay");
+    if (k === "order") { gsCsUi(false); if (!cs.classList.contains("hidden")) closeCamSettingsNow(); gsOrderOpen(); return; }
+    if (k === "settings" && cs.classList.contains("hidden")) openCamSettings(false);
+    gsCsUi(true);
+    if (k === "alignment") gsAlignOpen();
+  }
+  function gsAdvance() { gs.at += 1; if (gs.at >= gs.parts.length) gsFinish(); else gsShow(); }
+  function gsBack() { if (gs.at < 1) return; gs.at -= 1; gsShow(); }
+  function gsSkip() {
+    const k = gsKey();
+    if (k === "order") { order.onDone = () => gsAdvance(); closeOrder(false); return; }
+    if (k === "alignment") gsAlignDrop();
+    gsAdvance();
+  }
+  // Grava uma parte no perfil (entra no ⌘Z, como o Save do menu do Rig profile)
+  function gsSavePart(key) {
+    const d = rigProf.data, name = gs.name;
+    if (!d || d.current !== name) return Promise.resolve(false);
+    return rigProfBlob("export", name).then((before) => rigProfCall("save", key).then((r) => {
+      if (!r || r.error) return false;
+      return rigProfBlob("export", name).then((after) => {
+        recordAction({ label: "Save " + RIG_PARTS[key] + ' · rig profile "' + name + '"', undo: () => rigProfCall("import", name, before), redo: () => rigProfCall("import", name, after) });
+        log(RIG_PARTS[key] + ' saved in rig profile "' + name + '"', "ok");
+        gs.done[key] = true;
+        return true;
+      });
+    }));
+  }
+  // ----- Etapa Camera order: a janela do Reorder cameras, sem disparar nada ao abrir (R1, R2) -----
+  function gsOrderOpen() {
+    order.setup = true;
+    order.onDone = (saved, names) => {
+      if (!saved) return;
+      // (a ordem nova vai para as câmeras pela fila delas: espera a lista chegar nessa ordem antes de gravar)
+      const t0 = Date.now();
+      const wait = () => (cameraOrderNames().join("|") === names.join("|") || Date.now() - t0 > 8000 ? gsSavePart("order").then(gsAdvance) : setTimeout(wait, 100));
+      wait();
+    };
+    orderWindowForget();
+    if (gs.photos) openOrderKept(gs.photos); else openOrderIdle();
+  }
+  function gsOrderUi() {
+    const on = !!order.setup, sheet = ui.orderOverlay.querySelector(".sheet");
+    sheet.classList.toggle("gset", on);
+    if (!on) { $("orderSetupFoot").innerHTML = ""; return; }
+    sheet.classList.add("upd");
+    sheet.querySelector("h3").textContent = gsTitle();
+    const st = $("orderSteps"); st.classList.remove("hidden"); gsSteps(st);
+    gsOrderFoot();
+  }
+  function gsOrderFoot() {
+    const has = orderGallery.items.length > 0, cap = order.capturing || !!order.one;
+    $("orderHelp").textContent = has || order.capturing ? "Camera order: drag the photos into the order the cameras are set up. The first photo becomes camera 01."
+      : "Camera order: one photo with every camera, for you to drag each one to where it stands in the rig.";
+    const right = [["Skip this part", "btn-secondary", gsSkip]];
+    if (!has && !order.capturing) right.push(["Take the photos", "btn-primary", takeOrderPhotos]);
+    else { right.push(["Take new photos", "btn-secondary", takeOrderPhotos, { disabled: cap }]); right.push([gsNextLabel(), "btn-primary", () => closeOrder(true), { disabled: cap || !has }]); }
+    gsFootPut($("orderSetupFoot"), [["Cancel", "btn-secondary", gsCancel]], right);
+  }
+  // ----- Etapa Camera settings: a tabela de hoje; as ferramentas numa linha, os botões de andar embaixo (R3) -----
+  function gsCsUi(on) {
+    const sheet = $("camSettingsOverlay").querySelector(".cs-sheet"), p = $("csHelpText"), mb = $("csMatchBtn");
+    if (!gsCsUi.help) gsCsUi.help = p.innerHTML;
+    sheet.classList.toggle("gset", on);
+    $("csTitleText").textContent = on ? gsTitle() : "Camera settings";
+    p.innerHTML = on ? "Camera settings: set every camera the way this rig shoots. A value in <b>All cameras</b> goes to every camera. <b>Test shot</b> shows how the photos look." : gsCsUi.help;
+    // (um botão principal só na tela: o de avançar)
+    mb.classList.toggle("btn-primary", !on); mb.classList.toggle("btn-secondary", on);
+    $("csSetupFoot").innerHTML = ""; $("csSetupSteps").innerHTML = "";
+    if (!on) return;
+    gsSteps($("csSetupSteps"));
+    const left = [["Cancel", "btn-secondary", gsCancel]];
+    if (gs.at > 0) left.push(["← " + RIG_PARTS[gs.parts[gs.at - 1]], "btn-secondary", gsKey() === "alignment" ? gsAlignOut : gsBack]);
+    const right = [["Skip this part", "btn-secondary", gsSkip]];
+    if (gsKey() === "settings") right.push([gsNextLabel(), "btn-primary", gsSettingsNext]);
+    gsFootPut($("csSetupFoot"), left, right);
+  }
+  function gsSettingsNext() {
+    if (work.what === "read" && work.since) { toast("The cameras are still being read.", TOAST_MS, { warn: true }); return; }
+    const go = () => gsSavePart("settings").then(gsAdvance);
+    const n = camSettings.filter((c) => c.notRead).length;
+    if (n) {
+      dialog("Not every camera was read", plural(n, "camera was", "cameras were") + " not read, so their settings are not shown and may not match the others.",
+        [{ label: "Continue", onClick: go }, { label: "Read again", primary: true, onClick: () => $("csRead").click() }]);
+      return;
+    }
+    go();
+  }
+  // ----- Etapa Camera alignment: a janela de escolha e as telas do Align cameras (R4, R5, R6) -----
+  function gsAlignOpen() {
+    if (busy || csTest.capturing) { setTimeout(() => { if (gs.open && gsKey() === "alignment" && !al.open) gsAlignOpen(); }, 400); return; }
+    if ($("csAlignMain").parentElement !== $("csAlign")) rigUpdAlignDetach();
+    Promise.resolve(window.alignInfo && window.alignInfo()).catch(() => null).then((info) => {
+      if (!gs.open || gsKey() !== "alignment" || al.open) return;
+      al.saved = info || null;
+      alReset();
+      al.host = "setup"; al.fromMain = false; al.open = true;
+      alRender();
+    });
+  }
+  function gsAlignUse() {
+    const ph = gsAlignPhotos();
+    if (!ph || al.firing || al.measuring || busy) return;
+    al.firing = true;
+    alGotPhotos([{ name: ph.session, photos: ph.items.filter((i) => i.file).map((i) => ({ camera: i.name, file: i.file, previewable: i.previewable !== false })) }]);
+  }
+  // Fecha o alinhamento da configuração sem gravar
+  function gsAlignDrop() {
+    if (al.open && al.host === "setup") {
+      if (al.firing || al.photos.some((p) => p.file)) alClose();
+      else { alChooseHide(); al.open = false; alWindow(false); }
+    }
+    if (al.host === "setup") al.host = "";
+  }
+  // Cancel da janela de escolha (e o "← etapa anterior" atrás dela): volta à etapa anterior; na primeira etapa é o Cancel
+  function gsAlignOut() {
+    if (gs.at < 1) { gsCancel(); return; }
+    gsAlignDrop();
+    gsBack();
+  }
+  function gsAlignFoot(buttons) {
+    const by = (re) => buttons.find((b) => re.test(b[0])) || ["", "btn-secondary", () => {}, { disabled: true }];
+    const cancel = ["Cancel", "btn-secondary", gsCancel], back = by(/Back/);
+    if (al.step === 2) {
+      const rev = by(/^Review/);
+      return { left: [cancel, ["← Back", back[1], back[2]]], right: [["Skip this part", "btn-secondary", gsSkip], by(/^Fire again/), ["Review →", rev[1], rev[2], rev[3]]] };
+    }
+    const save = by(/^Save/), off = !!(save[3] && save[3].disabled);
+    return { left: [cancel, [al.mode === "manual" ? "← Back" : "← Mark and aim", back[1], back[2]]], right: [["Finish setup", "btn-primary", gsAlignFinish, { disabled: off }]] };
+  }
+  // Finish setup: o alinhamento é gravado no projeto (como o Save alignment) e depois na parte Camera alignment do perfil
+  function gsAlignFinish() {
+    const w = alSavePrep();
+    if (!w) return;
+    Promise.resolve(window.alignSave(w.json)).then((info) => {
+      al.saved = info || null;
+      try { const r = JSON.parse(w.json).ratio; if (RATIOS[r]) rigRatioSet(r, true); } catch (err) { /* sem proporção */ }
+      alRenderEntry();
+      alClose(); al.host = "";
+      log(w.text, w.warn ? "warn" : undefined);
+      gsSavePart("alignment").then(gsAdvance);
+    });
+  }
+  // ----- Sair -----
+  function gsCancel() {
+    dialog("Leave the setup?", "The parts already set up stay saved in \u201c" + gs.name + "\u201d. The others stay as they are.",
+      [{ label: "Keep setting up", cancel: true }, { label: "Leave", primary: true, onClick: gsLeave }]);
+  }
+  function gsLeave() {
+    if (order.open && order.setup) { order.onDone = null; closeOrder(false); }
+    gsAlignDrop();
+    gsClose(false);
+  }
+  function gsClose(finished) {
+    gsCsUi(false);
+    gs.open = false;
+    if (!$("camSettingsOverlay").classList.contains("hidden")) closeCamSettingsNow();
+    const ask = gs.deferAsk; gs.deferAsk = null;
+    if (ask && !finished) setTimeout(() => { if (!gs.open && !rupd.open) rigAsk(ask); }, 300);
+  }
+  function gsFinish() {
+    const name = gs.name, done = gs.parts.filter((k) => gs.done[k]).map((k) => RIG_PARTS[k].toLowerCase());
+    gsClose(true);
+    const text = done.length ? 'Rig profile "' + name + '" set up: ' + done.join(", ") : 'Rig profile "' + name + '": nothing was set up';
+    toast(text); log(text, "ok");
   }
   // Duplicar um perfil: pede o nome (já sugerido) e cria uma cópia com a mesma ordem, as mesmas configurações e o mesmo
   // alinhamento. O perfil em uso não muda. (D1, escolha do dono em 2026-12-26)
@@ -16261,6 +16536,7 @@
   }
   function csDiscardTest() {
     if (!csTest.has && !csTest.capturing) return;
+    gs.photos = null;  // (as fotos da etapa Camera order da configuração guiada somem junto, logo abaixo)
     csTest.has = false;
     csSetZoom(false);
     $("csTestBox").classList.add("hidden");
@@ -16273,6 +16549,8 @@
     // Com o Align cameras aberto, Esc (ou clicar fora) é o Cancel dele: com trabalho feito, pergunta antes de sair
     // (pedido do dono, 2026-11-26)
     if (al.open && $("dialogOverlay").classList.contains("hidden")) { alCancel(); return; }
+    // (configuração guiada: Esc e clicar fora são o Cancel dela, que pergunta antes de sair)
+    if (gs.open) { if ($("dialogOverlay").classList.contains("hidden")) gsCancel(); return; }
     // No meio do Match automatically (foto de teste ou revisão): pergunta antes de fechar
     if (!$("csMatch").classList.contains("hidden") && (matchWin.step === 2 || matchWin.step === 3) && $("dialogOverlay").classList.contains("hidden")) { csMatchLeave(closeCamSettingsNow); return; }
     closeCamSettingsNow();
@@ -16358,7 +16636,7 @@
     o.classList.toggle("cs-partial", partial);
     return reading ? "reading" : partial ? "partial" : "";
   }
-  const CS_FREE = { reading: "#csReadCancel, #csDone", partial: "#csRead, #csDone" };
+  const CS_FREE = { reading: "#csReadCancel, #csDone, #csSetupFoot", partial: "#csRead, #csDone, #csSetupFoot" };
   ["mousedown", "click", "keydown", "change", "input"].forEach((type) => $("camSettingsOverlay").addEventListener(type, (e) => {
     const state = csLockState();
     if (!state || e.target.closest("#dialogOverlay")) return;
@@ -16369,6 +16647,7 @@
     e.stopImmediatePropagation();
   }, true));
   function closeCamSettingsAsk() {
+    if (gs.open) { closeCamSettings(); return; }
     const n = camSettings.filter((c) => c.notRead).length;
     if (!n || (work.what === "read" && work.since)) { closeCamSettings(); return; }
     dialog("Not every camera was read",
@@ -16447,7 +16726,7 @@
     exportOverlay: () => { if (!exp.waiting) askCloseExport(); },
     settingsOverlay: () => $("settingsOverlay").classList.add("hidden"),
     aboutOverlay: () => $("aboutOverlay").classList.add("hidden"),
-    orderOverlay: () => (order.keep ? rigUpdCancel() : ui.orderCancel.click()),  // (na atualização do perfil: a pergunta de sair dela)
+    orderOverlay: () => (order.setup ? gsCancel() : order.keep ? rigUpdCancel() : ui.orderCancel.click()),  // (na atualização do perfil: a pergunta de sair dela)
     rigUpdOverlay: () => rigUpdCancel(),
     camSettingsOverlay: () => closeCamSettingsAsk(),
     dialogOverlay: () => { const b = dialogCancelButton(); if (b) b.click(); },
@@ -16568,6 +16847,8 @@
     // Update profile aberto (ou o Reorder cameras dele): a pergunta espera a janela fechar; se ela fechar salvando, o
     // perfil novo já é o das câmeras e a pergunta não volta (2026-12-05)
     if (rupd.open || order.keep) { rupd.deferAsk = e; return; }
+    // (configuração guiada aberta: a pergunta espera; se ela for abandonada, volta)
+    if (gs.open) { gs.deferAsk = e; return; }
     // (a oferta de salvar o rig como perfil, se estava aberta, volta depois deste aviso)
     try { if ($("dialogTitle").textContent === "This project keeps its own rig" && !$("dialogOverlay").classList.contains("hidden")) { rigLegacyAsked.delete(project.folder); setTimeout(rigProfLegacy, 1500); } } catch (err) {}
     if (e.profile) { rigCamerasWindow(e); return; }

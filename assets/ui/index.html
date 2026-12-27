@@ -227,6 +227,8 @@
         <button id="orderCancel" class="btn btn-secondary">Cancel</button>
         <button id="orderSave" class="btn btn-primary">Save order</button>
       </div>
+      <!-- (configuração guiada de um Rig profile novo: o rodapé dela, no lugar do de cima; dono, 2026-12-27) -->
+      <div id="orderSetupFoot" class="gs-foot"></div>
     </div>
   </div>
 
@@ -343,7 +345,7 @@
   <div id="camSettingsOverlay" class="overlay hidden">
     <div class="sheet cs-sheet">
       <div class="cs-head">
-        <h3>Camera settings
+        <h3><span id="csTitleText">Camera settings</span>
           <span class="info-tip" tabindex="0" aria-label="What the colors mean">?
             <span class="info-tip-text">
               <span class="cs-key cs-key-diff"></span>Different from the other cameras<br>
@@ -357,7 +359,9 @@
           <button id="csReadCancel" type="button" class="btn btn-secondary btn-small hidden">Cancel</button>
           <span id="csNotRead" class="cs-tag diff hidden" tabindex="0"></span>
         </h3>
-        <p>Settings of each camera, read from the camera. Change a value in <b>All cameras</b> to set it on every camera, or change one camera only. <b>Test shot</b> fires all cameras to show how the photos look. With <b>Match automatically</b> on, it also changes the cameras so they look alike.</p>
+        <p id="csHelpText">Settings of each camera, read from the camera. Change a value in <b>All cameras</b> to set it on every camera, or change one camera only. <b>Test shot</b> fires all cameras to show how the photos look. With <b>Match automatically</b> on, it also changes the cameras so they look alike.</p>
+        <!-- (configuração guiada de um Rig profile novo: as etapas, no canto; dono, 2026-12-27) -->
+        <div id="csSetupSteps" class="cs-steps"></div>
       </div>
       <!-- Teste rápido: uma foto de cada câmera, só para conferir (não é salva) -->
       <div id="csTestBox" class="cs-test hidden"><div id="csGallery" class="gallery"></div>
@@ -404,7 +408,7 @@
       <div id="csAlign" class="ts-panel hidden">
         <div class="cs-match-head">
           <div><h3 id="csAlignTitle">Align cameras</h3><p id="csAlignSub"></p></div>
-          <div class="cs-steps"><span id="csAlignStep1" class="cs-step on">1 Prepare</span><span class="cs-step-sep">—</span><span id="csAlignStep2" class="cs-step">2 Mark and aim</span><span class="cs-step-sep">—</span><span id="csAlignStep3" class="cs-step">3 Save</span></div>
+          <div class="cs-steps"><span id="csAlignStep1" class="cs-step on">1 Prepare</span><span class="cs-step-sep">—</span><span id="csAlignStep2" class="cs-step">2 Mark and aim</span><span class="cs-step-sep">—</span><span id="csAlignStep3" class="cs-step">3 Save</span></div><div id="csAlignSetupSteps" class="cs-steps hidden"></div>
         </div>
         <div id="csAlignOff" class="al-again hidden"><span class="al-again-kind"></span><span class="al-again-text"></span></div>
         <div id="csAlignMain" class="ts-main"></div>
@@ -420,6 +424,8 @@
         <label class="cs-copy"><span>Copy from camera</span><select id="csCopy" class="cs-sel"></select></label>
         <button id="csDone" class="btn btn-primary">Done</button>
       </div>
+      <!-- (configuração guiada: os botões de andar, embaixo das ferramentas) -->
+      <div id="csSetupFoot" class="gs-foot"></div>
     </div>
   </div>
 

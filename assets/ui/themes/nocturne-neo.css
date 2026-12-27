@@ -3910,3 +3910,37 @@ td.cs-rigratio .cs-sel.diff { width: auto; max-width: 118px; }
 /* Menu do Rig profile: três ícones por perfil (renomear, duplicar, apagar); 2026-12-26 */
 .rig-profile-menu .rig-prof-row { grid-template-columns: minmax(0, 1fr) auto auto auto; }
 
+
+/* ===== Configuração guiada de um Rig profile novo (G1c e R1 a R7; escolhas do dono, 2026-12-27) =====
+   A pergunta depois de Create profile: três quadros lado a lado, um por parte, com a caixa de marcar no canto. O
+   marcado fica aceso (vira etapa), o desmarcado apagado (é pulado). */
+.dialog.gs-ask-dialog { width: 660px; max-width: calc(100vw - 48px); }
+.dialog .dialog-extra.gs-ask { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 4px 18px 16px; border-top: 0; }
+.gs-card { position: relative; border: 1px solid var(--noct-primary); background: var(--noct-elevated); box-shadow: var(--noct-glow-primary-soft); padding: 14px; display: grid; gap: 10px; align-content: start; cursor: pointer; min-height: 132px; }
+.gs-card svg { width: 24px; height: 24px; color: var(--noct-primary); }
+.gs-card .cs-check { position: absolute; right: 12px; top: 12px; }
+.gs-card .gs-name { font: 600 12px/1.2 var(--noct-font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--noct-primary); }
+.gs-card .gs-note { font: 11px/1.4 var(--noct-font-mono); color: var(--noct-text-muted); overflow-wrap: anywhere; }
+.gs-card .gs-num { font: 700 10px var(--noct-font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--noct-text-muted); }
+.gs-card.off { border-color: var(--noct-border); background: transparent; box-shadow: none; }
+.gs-card.off svg, .gs-card.off .gs-name { color: var(--noct-text-dim); }
+/* O roteiro: uma janela do mesmo tamanho em todas as etapas; embaixo, Cancel e voltar à esquerda, Skip this part, as
+   ações da etapa e avançar à direita */
+.gs-foot { display: none; align-items: center; gap: 10px; padding: 14px 22px; border-top: 1px solid var(--noct-border); }
+.gs-foot .spacer { flex: 1; }
+#orderOverlay .sheet.upd.gset, .cs-sheet.gset { width: min(1180px, 96vw); max-width: none; height: 86vh; max-height: none; min-height: 0; position: relative; top: calc(var(--log-h) / 2); }
+#orderOverlay .sheet.gset .sheet-actions { display: none; }
+#orderOverlay .sheet.gset #orderSetupFoot { display: flex; }
+#orderOverlay .sheet.gset .gallery { flex: 1; min-height: 0; }
+#csSetupSteps { display: none; }
+.cs-sheet.gset .cs-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; padding: 18px 22px 12px; border-bottom: 1px solid var(--noct-border); }
+.cs-sheet.gset .cs-head:has(+ .cs-test.hidden) { border-bottom: 1px solid var(--noct-border); }
+.cs-sheet.gset .cs-head h3 { grid-column: 1; margin: 0 0 4px; }
+.cs-sheet.gset .cs-head h3 > .info-tip { display: none; }
+.cs-sheet.gset .cs-head p { grid-column: 1; margin: 0; font-size: 13px; }
+.cs-sheet.gset .cs-head #csSetupSteps { display: flex; grid-column: 2; grid-row: 1 / span 2; align-self: start; }
+.cs-sheet.gset #csBody { flex: 1; min-height: 0; overflow: auto; }
+.cs-sheet.gset .cs-foot { padding: 10px 22px; }
+.cs-sheet.gset #csDone { display: none; }
+.cs-sheet.gset:not(.aligning):not(.matching) #csSetupFoot { display: flex; }
+.cs-sheet.gset #csAlign { flex: 1; min-height: 0; height: auto; }

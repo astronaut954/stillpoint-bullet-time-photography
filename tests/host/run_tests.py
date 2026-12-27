@@ -4374,7 +4374,13 @@ def scenario_rig_new_from(t, name, photos):
     check(t, "new-from: the line under each list says what that choice brings", c2[0]["note"].startswith("Saved ") and "4 cameras" in c2[0]["note"] and c2[1]["note"].startswith("As the cameras are now") and c2[2]["note"].startswith("Starts empty"), [x["note"] for x in c2])
     t.button("Create profile")
     t.wait(lambda: button() == "Mixed rig", 15)
-    time.sleep(1.5)
+    # (2026-12-27: com alguma parte do zero, vem a pergunta da configuração guiada; aqui fica para depois)
+    asked = t.wait(lambda: (t.dialog_title() or "") == 'Set up "Mixed rig" now?', 8)
+    g = t.js("() => [...document.querySelectorAll('#dialogOverlay .gs-card')].map(c => [c.dataset.part, c.querySelector('input').checked, c.querySelector('.gs-note').textContent, c.querySelector('.gs-num').textContent])")
+    check(t, "new-from: with a part left from scratch, the guided setup is offered; the parts that came from a profile or from the current rig come unchecked",
+          asked and g == [["order", False, 'Copied from "Base rig"', "Skipped"], ["settings", False, "From the current rig", "Skipped"], ["alignment", True, "Empty", "Step 1"]], g)
+    t.dialog_click("Later")
+    time.sleep(1.0)
     t.dismiss()
     d = api("list")
     m = prof(d, "Mixed rig")
@@ -4386,6 +4392,7 @@ def scenario_rig_new_from(t, name, photos):
     open_new("Empty rig")
     t.button("Create profile")
     t.wait(lambda: button() == "Empty rig", 10)
+    t.wait(lambda: (t.dialog_title() or "") == 'Set up "Empty rig" now?', 8); t.dialog_click("Later"); time.sleep(0.4)
     e = prof(api("list"), "Empty rig")
     check(t, "new-from: left as it comes, everything from scratch, the profile starts empty", bool(e) and not e["hasOrder"] and not e["hasSettings"] and not e["hasAlignment"], e)
     t.dismiss()
@@ -4412,6 +4419,174 @@ def scenario_rig_new_from(t, name, photos):
     for old in api("list")["profiles"]:
         api("delete", old["name"])
     api("none")
+
+
+def scenario_rig_setup(t, name, photos):
+    line("\n== Rig profile: guided setup of a new profile (G1c and R1 to R7; owner, 2026-12-27)")
+    api = lambda *args: t.js("(args) => window.rigProfile(...args)", list(args))
+    button = lambda: t.js("() => document.getElementById('rigProfileName').textContent")
+    prof = lambda d, n: next((p for p in d["profiles"] if p["name"] == n), None)
+    t.dismiss()
+    t.env["STILLPOINT_FAKE_CAMERAS"] = "4"
+    t.env["STILLPOINT_FAKE_FOCAL"] = "35"
+    _photos_was = t.env.get("STILLPOINT_FAKE_PHOTOS")
+    t.env["STILLPOINT_FAKE_PHOTOS"] = "pole"
+    try:
+        t.restart_app()
+        t.dismiss()
+        t.wait(lambda: t.js("() => document.querySelectorAll('li.camera:not(.rig-miss-row)').length") >= 4, 20)
+        time.sleep(3)
+        for old in api("list")["profiles"]:
+            api("delete", old["name"])
+        api("none")
+        api("new", "Base rig")
+        t.js("() => window.onCoreEvent({ type: 'rigProfilesChanged' })")
+        t.wait(lambda: button() == "Base rig", 5)
+        def open_new(nm, picks=()):
+            if not t.js("() => !!document.querySelector('.rig-profile-menu .rig-prof-new')"):
+                t.js("() => document.getElementById('rigProfileBtn').click()")
+            t.wait(lambda: t.js("() => !!document.querySelector('.rig-profile-menu .rig-prof-new')"), 5)
+            t.js("() => document.querySelector('.rig-profile-menu .rig-prof-new').click()"); time.sleep(0.5)
+            t.page.fill("#promptInput", nm); time.sleep(0.2)
+            t.js("() => document.getElementById('promptOk').click()")
+            t.wait(lambda: (t.dialog_title() or "").startswith('Start "' + nm + '"'), 5)
+            for part, v in picks:
+                t.js("(a) => { const s = document.querySelector('#dialogOverlay .rig-new-card[data-part=\"' + a[0] + '\"] select'); s.value = a[1]; s.dispatchEvent(new Event('change', { bubbles: true })); }", [part, v])
+            time.sleep(0.3)
+            t.button("Create profile")
+            return t.wait(lambda: (t.dialog_title() or "") == 'Set up "' + nm + '" now?', 15)
+        cards = lambda: t.js("() => [...document.querySelectorAll('#dialogOverlay .gs-card')].map(c => [c.dataset.part, c.querySelector('input').checked, c.classList.contains('off'), c.querySelector('.gs-name').textContent, c.querySelector('.gs-note').textContent, c.querySelector('.gs-num').textContent, !!c.querySelector('svg')])")
+        tick = lambda part: (t.js("(p) => document.querySelector('#dialogOverlay .gs-card[data-part=' + p + '] input').click()", part), time.sleep(0.2))
+        go_off = lambda: t.js("() => [...document.querySelectorAll('#dialogActions button')].map(b => [b.textContent, b.disabled])")
+        asked = open_new("Night shoot", [("order", "Base rig")])
+        c = cards()
+        row = t.js("() => { const r = [...document.querySelectorAll('#dialogOverlay .gs-card')].map(c => c.getBoundingClientRect()); return r.every(x => Math.abs(x.top - r[0].top) < 1 && Math.abs(x.height - r[0].height) < 1) && r[1].left > r[0].right && r[2].left > r[1].right; }")
+        check(t, "setup: after Create profile, the question has three boxes side by side (Camera order, Camera settings, Camera alignment), each with its icon; the part copied from another profile comes unchecked and 'Skipped', the others are Step 1 and Step 2; Later / Set up now",
+              asked and c == [["order", False, True, "Camera order", 'Copied from "Base rig"', "Skipped", True], ["settings", True, False, "Camera settings", "Empty", "Step 1", True], ["alignment", True, False, "Camera alignment", "Empty", "Step 2", True]]
+              and row and go_off() == [["Later", False], ["Set up now", False]], (c, row, go_off()))
+        tick("order")
+        n3 = [x[5] for x in cards()]
+        tick("order"); tick("settings"); tick("alignment")
+        none = (go_off(), [x[5] for x in cards()])
+        tick("order"); tick("settings"); tick("alignment")
+        check(t, "setup: ticking a box renumbers the steps; with nothing ticked, Set up now is off",
+              n3 == ["Step 1", "Step 2", "Step 3"] and none == ([["Later", False], ["Set up now", True]], ["Skipped", "Skipped", "Skipped"]) and [x[5] for x in cards()] == ["Step 1", "Step 2", "Step 3"], (n3, none))
+        t.shot("setup-ask")
+        t.dialog_click("Set up now"); time.sleep(1.0)
+        ofoot = lambda: t.js("() => [...document.querySelectorAll('#orderSetupFoot button')].map(b => b.textContent + (b.disabled ? '-' : ''))")
+        osteps = lambda: t.js("() => [...document.querySelectorAll('#orderSteps .cs-step')].map(b => b.textContent + (b.classList.contains('on') ? '*' : ''))")
+        o1 = t.js("""() => { const o = document.getElementById('orderOverlay'), sh = o.querySelector('.sheet'), r = sh.getBoundingClientRect();
+            return { open: !o.classList.contains('hidden'), title: sh.querySelector('h3').textContent, frames: o.querySelectorAll('#orderGallery .carousel li').length, old: getComputedStyle(o.querySelector('.sheet-actions')).display,
+              menu: !!document.querySelector('.rig-profile-menu'), clickable: [...o.querySelectorAll('#orderSteps .cs-step')].some(b => b.tagName === 'BUTTON'), rect: [Math.round(r.width), Math.round(r.height), Math.round(r.top)] }; }""")
+        check(t, "setup: Set up now opens step 1 Camera order without firing anything: the title, the steps (the open one with its name, the others only the number, not clickable), Cancel on the left, Skip this part and Take the photos on the right",
+              o1["open"] and o1["title"] == "Set up the rig profile \u201cNight shoot\u201d" and osteps() == ["1 Camera order*", "2", "3"] and o1["frames"] == 0 and o1["old"] == "none" and not o1["menu"] and not o1["clickable"]
+              and ofoot() == ["Cancel", "Skip this part", "Take the photos"], (o1, osteps(), ofoot()))
+        t.js("() => [...document.querySelectorAll('#orderSetupFoot button')].find(b => b.textContent === 'Take the photos').click()")
+        got = t.wait(lambda: t.js("() => document.querySelectorAll('#orderGallery .carousel li').length") >= 4 and ofoot() == ["Cancel", "Skip this part", "Take new photos", "Camera settings →"], 40)
+        check(t, "setup: with the photos, the footer has Take new photos and 'Camera settings →'", got, ofoot())
+        t.shot("setup-order")
+        hit = lambda sel, label: (t.js("(a) => [...document.querySelectorAll(a[0] + ' button')].find(b => b.textContent === a[1]).click()", [sel, label]), time.sleep(0.3))
+        hit("#orderSetupFoot", "Camera settings →")
+        cs_open = lambda: t.js("() => !document.getElementById('camSettingsOverlay').classList.contains('hidden') && document.getElementById('orderOverlay').classList.contains('hidden')")
+        csteps = lambda: t.js("() => [...document.querySelectorAll('#csSetupSteps .cs-step')].map(b => b.textContent + (b.classList.contains('on') ? '*' : ''))")
+        cfoot = lambda: t.js("() => [...document.querySelectorAll('#csSetupFoot button')].map(b => b.textContent + (b.disabled ? '-' : ''))")
+        ok2 = t.wait(lambda: cs_open() and prof(api("list"), "Night shoot")["hasOrder"], 20); time.sleep(1.0)
+        c1 = t.js("""() => { const o = document.getElementById('camSettingsOverlay'), sh = o.querySelector('.cs-sheet'), r = sh.getBoundingClientRect(), m = document.getElementById('csMatchBtn');
+            return { title: document.getElementById('csTitleText').textContent, done: getComputedStyle(document.getElementById('csDone')).display, tip: getComputedStyle(sh.querySelector('.cs-head h3 > .info-tip')).display,
+              match: m.classList.contains('btn-primary'), rect: [Math.round(r.width), Math.round(r.height), Math.round(r.top)], rows: o.querySelectorAll('#csBody tr, #csBody .cs-row').length,
+              order: [...sh.children].filter(e => getComputedStyle(e).display !== 'none').map(e => e.id || e.className).join('|') }; }""")
+        check(t, "setup: 'Camera settings →' saves the camera order in the profile and opens step 2 in a window of the same size: the Camera settings table, its tools in their own line, and below it Cancel, '← Camera order', Skip this part, 'Camera alignment →' (the only main button)",
+              ok2 and c1["title"] == "Set up the rig profile \u201cNight shoot\u201d" and csteps() == ["1 ✓", "2 Camera settings*", "3"] and cfoot() == ["Cancel", "← Camera order", "Skip this part", "Camera alignment →"]
+              and c1["done"] == "none" and c1["tip"] == "none" and not c1["match"] and c1["rect"] == o1["rect"] and c1["order"].endswith("cs-foot|csSetupFoot"), (c1, o1["rect"], csteps(), cfoot()))
+        t.shot("setup-settings")
+        hit("#csSetupFoot", "← Camera order"); time.sleep(0.8)
+        back = t.js("() => [!document.getElementById('orderOverlay').classList.contains('hidden'), document.getElementById('camSettingsOverlay').classList.contains('hidden'), document.querySelectorAll('#orderGallery .carousel li').length]")
+        check(t, "setup: '← Camera order' goes back to step 1 with the photos already taken", back == [True, True, 4] and osteps() == ["1 Camera order*", "2", "3"], (back, osteps()))
+        hit("#orderSetupFoot", "Camera settings →")
+        t.wait(cs_open, 20); time.sleep(0.8)
+        t.page.keyboard.press("Escape"); time.sleep(0.5)
+        ask = [t.dialog_title(), t.js("() => [...document.querySelectorAll('#dialogActions button')].map(b => b.textContent)")]
+        t.dialog_click("Keep setting up"); time.sleep(0.4)
+        check(t, "setup: Esc asks before leaving (Keep setting up / Leave), and Keep setting up stays", ask == ["Leave the setup?", ["Keep setting up", "Leave"]] and cs_open() and cfoot()[-1] == "Camera alignment →", (ask, cfoot()))
+        hit("#csSetupFoot", "Camera alignment →")
+        choice = lambda: t.js("() => { const o = document.getElementById('alModeOverlay'); return o.classList.contains('hidden') ? null : [...o.querySelectorAll('.al-mode-actions button')].map(b => b.textContent + (b.disabled ? '-' : '')); }")
+        ok3 = t.wait(lambda: choice() is not None and prof(api("list"), "Night shoot")["hasSettings"], 20)
+        check(t, "setup: 'Camera alignment →' saves the camera settings in the profile and opens the choice window of the alignment over the window (step 3 lit): Cancel, Skip this part, 'Use the photos of step 1', Fire",
+              ok3 and choice() == ["Cancel", "Skip this part", "Use the photos of step 1", "Fire"] and csteps() == ["1 ✓", "2 ✓", "3 Camera alignment*"] and cfoot() == ["Cancel", "← Camera settings", "Skip this part"]
+              and t.js("() => !document.getElementById('camSettingsOverlay').classList.contains('hidden')"), (choice(), csteps(), cfoot()))
+        t.shot("setup-choice")
+        hit("#alModeOverlay .al-mode-actions", "Cancel"); time.sleep(0.6)
+        check(t, "setup: Cancel in the choice window goes back to step 2", choice() is None and csteps() == ["1 ✓", "2 Camera settings*", "3"] and cfoot()[-1] == "Camera alignment →" and cs_open(), (choice(), csteps(), cfoot()))
+        hit("#csSetupFoot", "Camera alignment →")
+        t.wait(lambda: choice() is not None, 15)
+        hit("#alModeOverlay .al-mode-actions", "Use the photos of step 1")
+        ok4 = t.wait(lambda: t.js("() => document.querySelectorAll('#csAlignMain .ma-item').length === 4 && document.getElementById('alModeOverlay').classList.contains('hidden')"), 40); time.sleep(1.0)
+        alv = lambda: t.js("""() => { const b = document.querySelector('#csAlignSetupSteps .cs-step.on'), sh = document.querySelector('#camSettingsOverlay .cs-sheet'), r = sh.getBoundingClientRect();
+            return { title: document.getElementById('csAlignTitle').textContent, steps: [...document.querySelectorAll('#csAlignSetupSteps .cs-step')].map(x => x.dataset.full + (x.classList.contains('on') ? '*' : '')), sub: b ? b.dataset.sub : '',
+              prog: b ? [...b.querySelectorAll('.cs-sub-prog i')].map(i => i.classList.contains('on') ? '1' : '0').join('') : '', own: document.querySelector('#csAlign .cs-match-head .cs-steps:not(#csAlignSetupSteps)').classList.contains('hidden'),
+              foot: [...document.querySelectorAll('#csAlignFoot button')].map(x => x.textContent + (x.disabled ? '-' : '')), rect: [Math.round(r.width), Math.round(r.height), Math.round(r.top)], bar: getComputedStyle(document.getElementById('csSetupFoot')).display }; }""")
+        a1 = alv()
+        check(t, "setup: 'Use the photos of step 1' opens Mark and aim with no new shot, in the same window: the step button says '3 Camera alignment › Mark and aim' with two dashes; Cancel and ← Back on the left, Skip this part, Fire again and 'Review →' on the right",
+              ok4 and a1["title"] == "Set up the rig profile \u201cNight shoot\u201d" and a1["steps"] == ["1 Camera order", "2 Camera settings", "3 Camera alignment*"] and a1["sub"] == "Mark and aim" and a1["prog"] == "10" and a1["own"]
+              and a1["foot"] == ["Cancel", "← Back", "Skip this part", "Fire again", "Review →-"] and a1["rect"] == o1["rect"] and a1["bar"] == "none", a1)
+        order_dir = os.path.join(t.data, "Order photos")
+        sess = sorted(d for d in os.listdir(order_dir) if not d.startswith("."))[-1]
+        sel = t.js("() => document.querySelector('#csAlignMain .ma-item.sel').dataset.camera")
+        f = [x for x in os.listdir(os.path.join(order_dir, sess)) if "_" + sel + "_IMG_" in x][0]
+        centers = _mark_centers(os.path.join(order_dir, sess, f))
+        box = _box_ready(t, "#csAlignMain .ma-row > .al-photo")
+        dots = lambda: t.js("() => document.querySelectorAll('#csAlignMain .al-dot.num').length")
+        for k in range(3):
+            for _ in range(3):
+                n0 = dots(); x, y = box["x"] + centers[k][0] * box["width"], box["y"] + centers[k][1] * box["height"]
+                t.page.mouse.move(x, y); time.sleep(0.3); t.page.mouse.click(x, y); time.sleep(0.5)
+                if dots() > n0 or k == 2: break
+        found = t.wait(lambda: t.js("() => document.querySelectorAll('#csAlignMain .ma-item.ready, #csAlignMain .ma-item.needs').length === 4") and alv()["foot"][-1] == "Review →", 40)
+        t.shot("setup-mark")
+        hit("#csAlignFoot", "Review →")
+        rev = t.wait(lambda: t.js("() => !!document.querySelector('#csAlignMain .align-stage') && !document.querySelector('#csAlignMain .align-wait')"), 30); time.sleep(2.0)
+        a2 = alv()
+        check(t, "setup: Review is the last screen: '← Mark and aim' on the left and Finish setup on the right", found and rev and a2["sub"] == "Review" and a2["prog"] == "11" and a2["foot"] == ["Cancel", "← Mark and aim", "Finish setup"], a2)
+        t.shot("setup-review")
+        # (as câmeras simuladas têm formatos diferentes: sem proporção escolhida, o Finish setup avisa e não grava, como o Save alignment)
+        hit("#csAlignFoot", "Finish setup"); time.sleep(0.6)
+        held = [t.js("() => !document.getElementById('camSettingsOverlay').classList.contains('hidden')"), prof(api("list"), "Night shoot")["hasAlignment"]]
+        check(t, "setup: with the cameras in different shapes, Finish setup asks for the aspect ratio first and saves nothing", held == [True, False], held)
+        t.js("() => [...document.querySelectorAll('#alignNewSessions .export-row:not(#alignNewRes) .segmented:not(.orient-seg) button')].find(b => b.textContent.trim() === '3:2').click()"); time.sleep(0.8)
+        hit("#csAlignFoot", "Finish setup")
+        fin = t.wait(lambda: t.js("() => document.getElementById('camSettingsOverlay').classList.contains('hidden')") and prof(api("list"), "Night shoot")["hasAlignment"], 30); time.sleep(0.8)
+        d = api("list"); m = prof(d, "Night shoot")
+        after = t.js("() => [document.getElementById('csTitleText').textContent, document.getElementById('csMatchBtn').classList.contains('btn-primary'), document.querySelector('#camSettingsOverlay .cs-sheet').classList.contains('gset'), document.querySelector('#orderOverlay .sheet').classList.contains('gset')]")
+        check(t, "setup: Finish setup saves the alignment in the profile and closes the window: the profile is in use with its three parts, and Camera settings is back to its own look",
+              fin and d["current"] == "Night shoot" and m["hasOrder"] and m["hasSettings"] and m["hasAlignment"] and after == ["Camera settings", True, False, False], (m, after))
+        t.dismiss()
+        # Só uma parte marcada: o roteiro tem uma etapa; Cancel sai e o que não foi gravado fica vazio
+        asked = open_new("Day shoot")
+        tick("order"); tick("alignment")
+        t.dialog_click("Set up now")
+        one = t.wait(lambda: cs_open() and csteps() == ["1 Camera settings*"], 15)
+        check(t, "setup: with only Camera settings ticked, the window opens on it as the only step: Cancel, Skip this part, Finish setup (no back button)", asked and one and cfoot() == ["Cancel", "Skip this part", "Finish setup"], (csteps(), cfoot()))
+        t.shot("setup-one-step")
+        hit("#csSetupFoot", "Cancel"); time.sleep(0.4)
+        t.dialog_click("Leave"); time.sleep(0.8)
+        e = prof(api("list"), "Day shoot")
+        check(t, "setup: Cancel, then Leave, closes the setup; what was not set up stays empty", t.js("() => document.getElementById('camSettingsOverlay').classList.contains('hidden')") and bool(e) and not e["hasOrder"] and not e["hasSettings"] and not e["hasAlignment"], e)
+        t.dismiss()
+        asked = open_new("Dusk shoot")
+        tick("order"); tick("alignment")
+        t.dialog_click("Set up now")
+        t.wait(lambda: cs_open() and cfoot() == ["Cancel", "Skip this part", "Finish setup"], 15); time.sleep(0.8)
+        hit("#csSetupFoot", "Finish setup")
+        e2 = t.wait(lambda: t.js("() => document.getElementById('camSettingsOverlay').classList.contains('hidden')") and prof(api("list"), "Dusk shoot")["hasSettings"], 20)
+        check(t, "setup: on the last step the button is Finish setup: it saves that part and closes", e2, prof(api("list"), "Dusk shoot"))
+    finally:
+        t.dismiss()
+        if _photos_was is None: t.env.pop("STILLPOINT_FAKE_PHOTOS", None)
+        else: t.env["STILLPOINT_FAKE_PHOTOS"] = _photos_was
+        t.env.pop("STILLPOINT_FAKE_FOCAL", None)
+        for old in api("list")["profiles"]:
+            api("delete", old["name"])
+        api("none")
 
 
 def scenario_work_progress(t, name, photos):
@@ -5702,7 +5877,7 @@ def main():
                 only = os.environ.get("STILLPOINT_TEST_ONLY", "")  # para depurar: só os cenários com este nome
                 for sc in [x for x in (scenario_cleared, scenario_delete_edit_undo, scenario_photo_delete_restore,
                            scenario_remove_from_collection, scenario_delete_session, scenario_cancel, scenario_rapid_in_lightroom, scenario_crop_before_lightroom,
-                           scenario_export_edit, scenario_export_trash, scenario_lightroom_crop, scenario_undo_own_item, scenario_orientation, scenario_selection_kept, scenario_align_undo, scenario_flip, scenario_photoshop, scenario_rig_state, scenario_align_marks, scenario_align_cameras, scenario_align_scene, scenario_camera_tags, scenario_guided_aim, scenario_live_many, scenario_custom_drag, scenario_align_gone, scenario_align_uneven, scenario_align_tools, scenario_align_drag, scenario_align_entry, scenario_resolution, scenario_rig_profile, scenario_rig_new_from, scenario_work_progress, scenario_rig_update, scenario_rig_ratio, scenario_nested_restore_undo) if any(o in x.__name__ for o in only.split(","))]:  # vários, separados por vírgula
+                           scenario_export_edit, scenario_export_trash, scenario_lightroom_crop, scenario_undo_own_item, scenario_orientation, scenario_selection_kept, scenario_align_undo, scenario_flip, scenario_photoshop, scenario_rig_state, scenario_align_marks, scenario_align_cameras, scenario_align_scene, scenario_camera_tags, scenario_guided_aim, scenario_live_many, scenario_custom_drag, scenario_align_gone, scenario_align_uneven, scenario_align_tools, scenario_align_drag, scenario_align_entry, scenario_resolution, scenario_rig_profile, scenario_rig_new_from, scenario_rig_setup, scenario_work_progress, scenario_rig_update, scenario_rig_ratio, scenario_nested_restore_undo) if any(o in x.__name__ for o in only.split(","))]:  # vários, separados por vírgula
                     try:
                         sc(t, name, photos)
                     except Exception:  # noqa: BLE001
