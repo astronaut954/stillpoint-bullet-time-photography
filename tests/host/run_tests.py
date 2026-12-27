@@ -4360,7 +4360,7 @@ def scenario_rig_new_from(t, name, photos):
     check(t, "new-from: after the name, the window has three boxes (Camera order, Camera settings, Camera alignment), each with its icon and a list that starts on 'From scratch'",
           [x["lab"] for x in c] == ["Camera order", "Camera settings", "Camera alignment"] and all(x["icon"] and x["val"] == "" and x["opts"][0] == "From scratch" for x in c) and btns == ["Cancel", "Create profile"], (c, btns))
     check(t, "new-from: each list offers the current rig and the profiles that have that part (nothing has an alignment here, so that list only has From scratch)",
-          c[0]["opts"] == ["From scratch", "Current rig", "Base rig"] and c[1]["opts"] == ["From scratch", "Current rig", "Base rig"] and c[2]["opts"] == ["From scratch"], [x["opts"] for x in c])
+          c[0]["opts"] == ["From scratch", "The rig as it is now", "Rig profiles", "Base rig"] and c[1]["opts"] == ["From scratch", "The rig as it is now", "Rig profiles", "Base rig"] and c[2]["opts"] == ["From scratch"], [x["opts"] for x in c])
     pick("order", "Base rig"); pick("settings", "@current"); time.sleep(0.8)
     t.shot("rig-new-from")
     geo = t.js("""() => { const d = document.querySelector('#dialogOverlay .dialog').getBoundingClientRect(), tx = document.getElementById('dialogTitle'), r = [...document.querySelectorAll('#dialogOverlay .rig-new-card')];
@@ -4371,14 +4371,14 @@ def scenario_rig_new_from(t, name, photos):
     check(t, "new-from: the rows start and end on the same margins as the title; icon and name sit at the height of the list; each note fits one line",
           all(abs(x) <= 1 for x in geo["left"]) and all(abs(x) <= 1 for x in geo["right"]) and all(a <= 1 and b <= 1 for a, b in geo["mid"]) and geo["oneLine"], geo)
     c2 = cards()
-    check(t, "new-from: the line under each list says what that choice brings", c2[0]["note"].startswith("Saved ") and "4 cameras" in c2[0]["note"] and c2[1]["note"].startswith("As the cameras are now") and c2[2]["note"].startswith("Starts empty"), [x["note"] for x in c2])
+    check(t, "new-from: the line under each list says what that choice brings", c2[0]["note"].startswith("Saved ") and "4 cameras" in c2[0]["note"] and c2[1]["note"].startswith("Not a profile: the cameras as they are now") and c2[2]["note"].startswith("Starts empty"), [x["note"] for x in c2])
     t.button("Create profile")
     t.wait(lambda: button() == "Mixed rig", 15)
     # (2026-12-27: com alguma parte do zero, vem a pergunta da configuração guiada; aqui fica para depois)
     asked = t.wait(lambda: (t.dialog_title() or "") == 'Set up "Mixed rig" now?', 8)
     g = t.js("() => [...document.querySelectorAll('#dialogOverlay .gs-card')].map(c => [c.dataset.part, c.querySelector('input').checked, c.querySelector('.gs-note').textContent, c.querySelector('.gs-num').textContent])")
     check(t, "new-from: with a part left from scratch, the guided setup is offered; the parts that came from a profile or from the current rig come unchecked",
-          asked and g == [["order", False, 'Copied from "Base rig"', "Skipped"], ["settings", False, "From the current rig", "Skipped"], ["alignment", True, "Empty", "Step 1"]], g)
+          asked and g == [["order", False, 'Copied from "Base rig"', "Skipped"], ["settings", False, "From the rig as it is now", "Skipped"], ["alignment", True, "Empty", "Step 1"]], g)
     t.dialog_click("Later")
     time.sleep(1.0)
     t.dismiss()
@@ -4579,6 +4579,21 @@ def scenario_rig_setup(t, name, photos):
         hit("#csSetupFoot", "Finish setup")
         e2 = t.wait(lambda: t.js("() => document.getElementById('camSettingsOverlay').classList.contains('hidden')") and prof(api("list"), "Dusk shoot")["hasSettings"], 20)
         check(t, "setup: on the last step the button is Finish setup: it saves that part and closes", e2, prof(api("list"), "Dusk shoot"))
+        # (gravação do dono, 2026-12-27: com câmeras diferentes das do perfil copiado, o aviso "The cameras changed since…"
+        # tomava o lugar da pergunta e o roteiro nunca abria)
+        t.dismiss()
+        api("use", "Base rig")
+        t.env["STILLPOINT_FAKE_CAMERAS"] = "6"
+        t.restart_app()
+        t.wait(lambda: t.js("() => document.querySelectorAll('li.camera:not(.rig-miss-row)').length") >= 6, 20); time.sleep(3)
+        t.dismiss()
+        asked = open_new("Mix shoot", [("order", "Base rig")])
+        time.sleep(2.5)
+        still = t.dialog_title()
+        t.dialog_click("Later")
+        warn = t.wait(lambda: (t.dialog_title() or "").startswith('The cameras changed since "Mix shoot"'), 8)
+        check(t, "setup: when the copied part belongs to other cameras, the question still comes first; the warning about the cameras waits and shows after Later", asked and still == 'Set up "Mix shoot" now?' and bool(warn), (asked, still, t.dialog_title()))
+        t.dismiss()
     finally:
         t.dismiss()
         if _photos_was is None: t.env.pop("STILLPOINT_FAKE_PHOTOS", None)

@@ -3361,7 +3361,7 @@
   const order = { open: false, capturing: false, session: null, one: "" };
   // Configuração guiada de um Rig profile novo (dono, 2026-12-27): as partes marcadas na pergunta, a etapa aberta, o
   // que já foi gravado e as fotos da etapa Camera order (servem ao alinhamento)
-  const gs = { open: false, name: "", parts: [], at: 0, done: {}, photos: null, deferAsk: null };
+  const gs = { open: false, name: "", parts: [], at: 0, done: {}, photos: null, deferAsk: null, asking: false, hold: 0 };
   const orderGallery = Gallery(ui.orderGallery, {
     draggable: true,
     // Cada mudança de ordem (arrastar ou setas) é um passo no Desfazer, mesmo antes de "Save";
@@ -12222,7 +12222,7 @@
         const noteOf = (key) => {
           const v = src[key];
           if (!v) return "Starts empty. You set it up later.";
-          if (v === "@current") return "As the cameras are now.";
+          if (v === "@current") return "Not a profile: the cameras as they are now.";
           const p = d0.profiles.find((x) => x.name === v);
           return p ? "Saved " + p[AT[key]] + " · " + plural(p.cameras, "camera", "cameras") : "";
         };
@@ -12234,8 +12234,12 @@
           lab.appendChild(el("span", "", RIG_PARTS[key]));
           const part = (d0.parts || []).find((x) => x.key === key);
           const opts = [["", "From scratch"]];
-          if (part && part.exists) opts.push(["@current", "Current rig"]);
-          d0.profiles.filter((x) => x[HAS[key]]).forEach((x) => opts.push([x.name, x.name]));
+          // (dono, 2026-12-27: "Current rig" parecia o nome de um perfil; agora diz o que é, e os perfis vêm depois de um
+          // título próprio, que não se escolhe)
+          if (part && part.exists) opts.push(["@current", "The rig as it is now"]);
+          const from = d0.profiles.filter((x) => x[HAS[key]]);
+          if (from.length) opts.push(["@head", "Rig profiles", true]);
+          from.forEach((x) => opts.push([x.name, x.name]));
           const note = el("div", "rig-new-note", noteOf(key));
           const sel = csSelect(opts, "", (val) => { src[key] = val; note.textContent = noteOf(key); });
           sel.classList.add("rig-new-sel");
@@ -12248,7 +12252,10 @@
           const before = rigProf.data ? rigProf.data.current : "";
           const spec = "parts:" + Object.keys(src).map((k) => k + "=" + src[k]).join("|");
           const fromProfile = Object.keys(src).some((k) => src[k] && src[k] !== "@current");
-          const go = () => rigProfBlob("snapshot").then((snap) => rigProfCall("new", v, spec).then((d) => {
+          // (com alguma parte do zero vem a pergunta da configuração guiada: o aviso "The cameras changed since…" que o
+          // perfil novo pode disparar espera por ela, em vez de tomar o lugar dela; dono, 2026-12-27)
+          const wantAsk = Object.keys(src).some((k) => !src[k]) && cameras.some((c) => c.connected);
+          const go = () => rigProfBlob("snapshot").then((snap) => { if (wantAsk) gsAskHold(); return rigProfCall("new", v, spec).then((d) => {
             if (!d || d.error) return;
             log('Rig profile "' + v + '" created (' + Object.keys(src).map((k) => RIG_PARTS[k].toLowerCase() + ": " + (!src[k] ? "from scratch" : src[k] === "@current" ? "current rig" : '"' + src[k] + '"')).join("; ") + ")", "tech");
             // Parte vinda de outro perfil: o perfil novo é carregado, para as câmeras e o projeto ficarem como ele diz
@@ -12257,8 +12264,8 @@
               undo: () => rigProfCall("delete", v).then(() => (fromProfile ? rigProfCall("restore", snap, before).then(rigProfApplied) : rigProfCall("use", before))),
               redo: () => rigProfCall("import", v, blob).then(() => (fromProfile ? rigProfCall("load", v).then(rigProfApplied) : rigProfCall("use", v))) }))
               // Alguma parte ficou do zero: a pergunta da configuração guiada (G1c, escolha do dono em 2026-12-27)
-              .then(() => { if (Object.keys(src).some((k) => !src[k]) && cameras.some((c) => c.connected)) setTimeout(() => gsAsk(v, Object.assign({}, src)), 0); });
-          }));
+              .then(() => { if (wantAsk) setTimeout(() => gsAsk(v, Object.assign({}, src)), 0); });
+          }); });
           // Nada vem do rig de agora, e o perfil em uso tem mudanças não salvas: pergunta antes (pedido do dono, 2026-12-20)
           const dd = rigProf.data, keepsCurrent = Object.keys(src).some((k) => src[k] === "@current");
           if (dd && dd.current && dd.unsaved && !keepsCurrent) { setTimeout(() => {
@@ -12285,10 +12292,21 @@
   const gsKey = () => gs.parts[gs.at];
   const gsNextLabel = () => (gs.at + 1 < gs.parts.length ? RIG_PARTS[gs.parts[gs.at + 1]] + " →" : "Finish setup");
   const gsAlignPhotos = () => (gs.parts.includes("order") && gs.photos && gs.photos.session && gs.photos.items.some((i) => i.file) ? gs.photos : null);
+  // O aviso das câmeras que chegar enquanto o perfil novo é criado (ou com a pergunta aberta) espera: volta no Later,
+  // ou ao sair do roteiro sem terminar. Se a pergunta não chegar a abrir, o aviso volta sozinho.
+  function gsAskHold() {
+    gs.hold = Date.now() + 6000;
+    setTimeout(() => { if (!gs.asking && !gs.open) gsAskFlush(); }, 6200);
+  }
+  function gsAskFlush() {
+    const ask = gs.deferAsk; gs.deferAsk = null; gs.hold = 0;
+    if (ask) setTimeout(() => { if (!gs.open && !gs.asking && !rupd.open) { if (ask.loaded) rigCamerasWindow(ask); else rigAsk(ask); } }, 300);
+  }
   function gsAsk(name, src) {
+    gs.asking = true; gs.hold = 0;
     const ICON = { order: "orderBtn", settings: "camSettingsBtn", alignment: "alignBtn" };
     const box = el("div", "gs-ask"), on = {}, cards = {};
-    const noteOf = (k) => (!src[k] ? "Empty" : src[k] === "@current" ? "From the current rig" : 'Copied from "' + src[k] + '"');
+    const noteOf = (k) => (!src[k] ? "Empty" : src[k] === "@current" ? "From the rig as it is now" : 'Copied from "' + src[k] + '"');
     let go = null;
     const paint = () => {
       let n = 0;
@@ -12307,7 +12325,8 @@
       cards[k] = c; box.appendChild(c);
     });
     dialog('Set up "' + name + '" now?', "The checked parts are set up now, one after the other. The unchecked parts are skipped.",
-      [{ label: "Later", cancel: true }, { label: "Set up now", primary: true, onClick: () => gsStart(name, Object.keys(RIG_PARTS).filter((k) => on[k])) }], box);
+      [{ label: "Later", cancel: true, onClick: () => { gs.asking = false; gsAskFlush(); } },
+        { label: "Set up now", primary: true, onClick: () => { gs.asking = false; gsStart(name, Object.keys(RIG_PARTS).filter((k) => on[k])); } }], box);
     $("dialogOverlay").querySelector(".dialog").classList.add("gs-ask-dialog");
     go = ui.dialogActions.lastElementChild;
     paint();
@@ -12349,7 +12368,7 @@
     if (!parts.length || gs.open) return;
     closeMenu();
     if (gs.photos) orderPhotosDrop();
-    Object.assign(gs, { open: true, name, parts, at: 0, done: {}, photos: null, deferAsk: null });
+    Object.assign(gs, { open: true, name, parts, at: 0, done: {}, photos: null });
     log('Rig profile "' + name + '": guided setup (' + parts.map((k) => RIG_PARTS[k].toLowerCase()).join(", ") + ")", "tech");
     gsShow();
   }
@@ -12512,8 +12531,7 @@
     gsCsUi(false);
     gs.open = false;
     if (!$("camSettingsOverlay").classList.contains("hidden")) closeCamSettingsNow();
-    const ask = gs.deferAsk; gs.deferAsk = null;
-    if (ask && !finished) setTimeout(() => { if (!gs.open && !rupd.open) rigAsk(ask); }, 300);
+    if (finished) { gs.deferAsk = null; gs.hold = 0; } else gsAskFlush();
   }
   function gsFinish() {
     const name = gs.name, done = gs.parts.filter((k) => gs.done[k]).map((k) => RIG_PARTS[k].toLowerCase());
@@ -13681,7 +13699,11 @@
   }, true);
   handlers.rigProfileLoaded = (e) => {
     // (as câmeras ligadas não são as do perfil: a janela das câmeras, só para informar; os ajustes já foram aplicados)
-    if (((e.missing || []).length || (e.fresh || []).length) && !(rigProf.quietUntil > Date.now())) rigCamerasWindow({ profile: rigProf.data ? rigProf.data.current : "", missing: e.missing || [], fresh: e.fresh || [], diffs: [], loaded: true });
+    if (((e.missing || []).length || (e.fresh || []).length) && !(rigProf.quietUntil > Date.now())) {
+      const w = { profile: rigProf.data ? rigProf.data.current : "", missing: e.missing || [], fresh: e.fresh || [], diffs: [], loaded: true };
+      // (perfil novo com a pergunta da configuração guiada a caminho, ou o roteiro aberto: a janela das câmeras espera)
+      if (gs.open || gs.asking || Date.now() < gs.hold) gs.deferAsk = w; else rigCamerasWindow(w);
+    }
     const some = (list, one, many) => (!list.length ? [] : list.length <= 3 ? list.map((c) => c.name + one)
       : [list.length + many + " (" + list.slice(0, 3).map((c) => c.name).join(", ") + " and " + (list.length - 3) + " more)"]);
     const others = some(e.missing || [], " not connected", " cameras of the profile not connected").concat(some(e.fresh || [], " is not in the profile", " cameras not in the profile"));
@@ -16848,7 +16870,7 @@
     // perfil novo já é o das câmeras e a pergunta não volta (2026-12-05)
     if (rupd.open || order.keep) { rupd.deferAsk = e; return; }
     // (configuração guiada aberta: a pergunta espera; se ela for abandonada, volta)
-    if (gs.open) { gs.deferAsk = e; return; }
+    if (gs.open || gs.asking || Date.now() < gs.hold) { gs.deferAsk = e; return; }
     // (a oferta de salvar o rig como perfil, se estava aberta, volta depois deste aviso)
     try { if ($("dialogTitle").textContent === "This project keeps its own rig" && !$("dialogOverlay").classList.contains("hidden")) { rigLegacyAsked.delete(project.folder); setTimeout(rigProfLegacy, 1500); } } catch (err) {}
     if (e.profile) { rigCamerasWindow(e); return; }
