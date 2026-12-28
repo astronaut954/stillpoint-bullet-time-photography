@@ -4502,11 +4502,20 @@ def scenario_rig_setup(t, name, photos):
               ok2 and c1["title"] == "Set up the rig profile \u201cNight shoot\u201d" and csteps() == ["1 ✓", "2 Camera settings*", "3"] and cfoot() == ["Cancel", "← Camera order", "Skip this part", "Camera alignment →"]
               and c1["done"] == "none" and c1["tip"] == "none" and not c1["match"] and c1["rect"] == o1["rect"] and c1["order"].endswith("cs-foot|csSetupFoot"), (c1, o1["rect"], csteps(), cfoot()))
         ph = t.js("() => { const b = document.getElementById('csTestBox'); return [!b.classList.contains('hidden'), b.classList.contains('collapsed'), b.querySelector('.gallery-title').textContent, b.querySelectorAll('.carousel li').length, [...b.querySelectorAll('.gallery-actions button')].filter(x => getComputedStyle(x).display !== 'none').map(x => x.textContent)]; }")
-        check(t, "setup: the photos taken in the Camera order step are in Camera settings, folded (Show photos)", ph == [True, True, "Camera order photos", 4, ["Show photos"]], ph)
+        check(t, "setup: the photos taken in the Camera order step are in Camera settings, folded (Show photos)", ph == [True, True, "Test shot", 4, ["Show photos"]], ph)
         t.shot("setup-settings")
+        # (dono, 2026-12-28: as fotos do rig são um conjunto só. O primeiro Test shot só mostra as da etapa 1; o
+        # seguinte tira outras, e essas valem ao voltar para a etapa 1)
+        tb = lambda: t.js("() => { const b = document.getElementById('csTestBox'), sh = document.querySelector('#camSettingsOverlay .cs-sheet'); return [b.classList.contains('collapsed'), sh.classList.contains('capturing'), b.classList.contains('has-photos')]; }")
+        t.js("() => document.getElementById('csTest').click()"); time.sleep(1.2)
+        ts1 = tb()
+        t.js("() => document.getElementById('csTest').click()"); time.sleep(0.4)
+        ts2 = tb()
+        ts3 = t.wait(lambda: tb() == [False, False, True], 40); time.sleep(1.0)
+        check(t, "setup: with the photos of step 1 folded, the first Test shot only shows them; the next one takes new photos", ts1 == [False, False, True] and ts2[1] and ts3, (ts1, ts2, tb()))
         hit("#csSetupFoot", "← Camera order"); time.sleep(0.8)
         back = t.js("() => [!document.getElementById('orderOverlay').classList.contains('hidden'), document.getElementById('camSettingsOverlay').classList.contains('hidden'), document.querySelectorAll('#orderGallery .carousel li').length]")
-        check(t, "setup: '← Camera order' goes back to step 1 with the photos already taken", back == [True, True, 4] and osteps() == ["1 Camera order*", "2", "3"], (back, osteps()))
+        check(t, "setup: '← Camera order' goes back to step 1 with the photos of the Test shot", back == [True, True, 4] and osteps() == ["1 Camera order*", "2", "3"], (back, osteps()))
         hit("#orderSetupFoot", "Camera settings →")
         t.wait(cs_open, 20); time.sleep(0.8)
         t.page.keyboard.press("Escape"); time.sleep(0.5)
@@ -4615,6 +4624,151 @@ def scenario_rig_setup(t, name, photos):
         if _photos_was is None: t.env.pop("STILLPOINT_FAKE_PHOTOS", None)
         else: t.env["STILLPOINT_FAKE_PHOTOS"] = _photos_was
         t.env.pop("STILLPOINT_FAKE_FOCAL", None)
+        for old in api("list")["profiles"]:
+            api("delete", old["name"])
+        api("none")
+
+
+def scenario_rig_setup_undo(t, name, photos):
+    line("\n== Rig profile, guided setup: undo and redo (owner, 2026-12-28)")
+    api = lambda *args: t.js("(args) => window.rigProfile(...args)", list(args))
+    prof = lambda n: next((p for p in api("list")["profiles"] if p["name"] == n), None)
+    t.dismiss()
+    t.env["STILLPOINT_FAKE_CAMERAS"] = "4"
+    _photos_was = t.env.get("STILLPOINT_FAKE_PHOTOS")
+    t.env["STILLPOINT_FAKE_PHOTOS"] = "pole"
+    try:
+        t.restart_app()
+        t.dismiss()
+        t.wait(lambda: t.js("() => document.querySelectorAll('li.camera:not(.rig-miss-row)').length") >= 4, 20)
+        time.sleep(3)
+        for old in api("list")["profiles"]:
+            api("delete", old["name"])
+        api("none")
+        cams = lambda: t.js("() => [...document.querySelectorAll('#cameraList li[data-name]')].map(li => li.dataset.name).filter(Boolean)")
+        frames = lambda: t.js("() => [...document.querySelectorAll('#orderGallery .carousel li')].map(li => (li.querySelector('.frame-sub, .sub, small') || li).textContent.trim())")
+        gal = lambda: t.js("() => { const o = document.getElementById('orderOverlay'); return o.classList.contains('hidden') ? null : [...o.querySelectorAll('#orderGallery .carousel li')].map(li => li.title || li.getAttribute('aria-label') || li.textContent.trim()); }")
+        where = lambda: t.js("""() => { const vis = (id) => !document.getElementById(id).classList.contains('hidden');
+            const st = [...document.querySelectorAll(vis('orderOverlay') ? '#orderSteps .cs-step' : '#csSetupSteps .cs-step')].map(b => b.textContent + (b.classList.contains('on') ? '*' : ''));
+            return (vis('orderOverlay') ? 'order' : vis('alModeOverlay') ? 'choice' : vis('camSettingsOverlay') ? 'settings' : 'closed') + ' ' + (vis('orderOverlay') || vis('camSettingsOverlay') ? st.join(',') : ''); }""")
+        undo = lambda: (t.page.keyboard.press("Control+z"), time.sleep(1.2))
+        redo = lambda: (t.page.keyboard.press("Control+Shift+z"), time.sleep(1.2))
+        hit = lambda sel, label: (t.js("(a) => [...document.querySelectorAll(a[0] + ' button')].find(b => b.textContent === a[1]).click()", [sel, label]), time.sleep(0.4))
+        def start(nm, untick=()):
+            if not t.js("() => !!document.querySelector('.rig-profile-menu .rig-prof-new')"):
+                t.js("() => document.getElementById('rigProfileBtn').click()")
+            t.wait(lambda: t.js("() => !!document.querySelector('.rig-profile-menu .rig-prof-new')"), 5)
+            t.js("() => document.querySelector('.rig-profile-menu .rig-prof-new').click()"); time.sleep(0.5)
+            t.page.fill("#promptInput", nm); time.sleep(0.2)
+            t.js("() => document.getElementById('promptOk').click()")
+            t.wait(lambda: (t.dialog_title() or "").startswith('Start "' + nm + '"'), 5)
+            t.button("Create profile")
+            t.wait(lambda: (t.dialog_title() or "") == 'Set up "' + nm + '" now?', 15)
+            for part in untick:
+                t.js("(p) => document.querySelector('#dialogOverlay .gs-card[data-part=' + p + '] input').click()", part)
+            t.dialog_click("Set up now"); time.sleep(1.0)
+        start("Night shoot")
+        # (a) no começo do roteiro o ⌘Z não desfaz o que veio antes (a criação do perfil)
+        undo()
+        check(t, "setup undo: at the start of the setup, ⌘Z does not go back past it (the new profile stays)", where() == "order 1 Camera order*,2,3" and bool(prof("Night shoot")), (where(), prof("Night shoot")))
+        hit("#orderSetupFoot", "Take the photos")
+        t.wait(lambda: t.js("() => document.querySelectorAll('#orderGallery .carousel li').length") >= 4, 40); time.sleep(1.5)
+        order0 = cams()
+        names = lambda: t.js("() => window.__gsNames ? window.__gsNames() : null")
+        shown = lambda: t.js("() => [...document.querySelectorAll('#orderGallery .carousel li')].map(li => li.title)")
+        first = shown()
+        t.js("() => document.querySelector('#orderGallery .carousel li').click()"); time.sleep(0.3)
+        t.js("() => [...document.querySelectorAll('#orderGallery .gallery-actions button')].find(b => /Move later/.test(b.textContent)).click()"); time.sleep(0.6)
+        moved = shown()
+        check(t, "setup undo: (setting) a photo moved one place later in the Camera order step", moved != first and sorted(moved) == sorted(first), (first, moved))
+        hit("#orderSetupFoot", "Camera settings →")
+        t.wait(lambda: where().startswith("settings") and (prof("Night shoot") or {}).get("hasOrder"), 20); time.sleep(1.0)
+        order1 = cams()
+        a = (where(), order1 != order0)
+        # (b) ⌘Z do avanço: volta para a etapa 1, as câmeras na ordem de antes, as fotos como estavam, a parte fora do perfil
+        undo()
+        b = (where(), cams() == order0, shown() == moved, prof("Night shoot")["hasOrder"])
+        check(t, "setup undo: ⌘Z after 'Camera settings →' goes back to step 1: the cameras in the order of before, the photos as they were when advancing, and the camera order out of the profile",
+              a == ("settings 1 ✓,2 Camera settings*,3", True) and b == ("order 1 Camera order*,2,3", True, True, False), (a, b))
+        # (c) ⇧⌘Z: de volta à etapa 2, a ordem nova nas câmeras e no perfil
+        redo()
+        ok = t.wait(lambda: where() == "settings 1 ✓,2 Camera settings*,3" and cams() == order1 and prof("Night shoot")["hasOrder"], 15)
+        check(t, "setup undo: ⇧⌘Z goes forward again to step 2, with the new order on the cameras and in the profile", ok, (where(), cams(), order1))
+        # (d) dois ⌘Z: o avanço e depois a foto arrastada; dois ⇧⌘Z refazem os dois
+        undo(); undo()
+        d1 = (where(), shown() == first)
+        redo(); time.sleep(0.3)
+        d2 = (where(), shown() == moved)
+        redo()
+        d3 = t.wait(lambda: where() == "settings 1 ✓,2 Camera settings*,3" and cams() == order1, 15)
+        check(t, "setup undo: a second ⌘Z undoes the photo moved in step 1, and two ⇧⌘Z redo the move and the advance", d1 == ("order 1 Camera order*,2,3", True) and d2 == ("order 1 Camera order*,2,3", True) and d3, (d1, d2, where()))
+        time.sleep(1.0)
+        # (e) um ajuste na etapa 2: ⌘Z desfaz o ajuste e fica na etapa; outro ⌘Z volta à etapa 1; ⇧⌘Z duas vezes refaz tudo
+        iso = lambda: t.js("() => { const s = document.querySelector('#csBody tr[data-cam] select'); return s ? s.value : null; }")
+        iso0 = iso()
+        t.js("() => { const s = document.querySelector('#csBody tr[data-cam] select'); const o = [...s.options].find(x => x.value !== s.value && !x.disabled); s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true })); }")
+        t.wait(lambda: iso() != iso0, 10); time.sleep(1.5)
+        iso1 = iso()
+        undo(); t.wait(lambda: iso() == iso0, 10)
+        e1 = (where(), iso() == iso0)
+        undo()
+        e2 = where()
+        redo(); t.wait(lambda: where().startswith("settings"), 10)
+        redo(); e3 = t.wait(lambda: iso() == iso1, 10)
+        check(t, "setup undo: in step 2, ⌘Z undoes a camera setting and stays there; the next ⌘Z goes back to step 1; ⇧⌘Z twice brings back step 2 and the setting",
+              iso1 != iso0 and e1 == ("settings 1 ✓,2 Camera settings*,3", True) and e2 == "order 1 Camera order*,2,3" and e3 and where() == "settings 1 ✓,2 Camera settings*,3", (iso0, iso1, e1, e2, where()))
+        time.sleep(1.0)
+        # (f) o botão de voltar e o Skip são passos do ⌘Z
+        hit("#csSetupFoot", "← Camera order"); time.sleep(0.6)
+        f1 = where(); undo(); f2 = where(); redo(); f3 = where(); undo(); time.sleep(0.5)
+        hit("#csSetupFoot", "Skip this part"); t.wait(lambda: where().startswith("choice"), 10)
+        f4 = (where(), prof("Night shoot")["hasSettings"]); undo(); f5 = where(); redo(); t.wait(lambda: where().startswith("choice"), 10); f6 = where()
+        check(t, "setup undo: '← Camera order' and Skip this part are steps of ⌘Z too (undo returns, redo goes again)",
+              f1 == "order 1 Camera order*,2,3" and f2 == "settings 1 ✓,2 Camera settings*,3" and f3 == "order 1 Camera order*,2,3" and f4 == ("choice 1 ✓,2,3 Camera alignment*", False)
+              and f5 == "settings 1 ✓,2 Camera settings*,3" and f6.startswith("choice"), (f1, f2, f3, f4, f5, f6))
+        undo(); time.sleep(0.5)
+        # (g) 'Camera alignment →' grava os ajustes; ⌘Z tira do perfil e volta; ⇧⌘Z grava de novo
+        hit("#csSetupFoot", "Camera alignment →"); t.wait(lambda: where().startswith("choice") and prof("Night shoot")["hasSettings"], 15)
+        undo(); g1 = (where(), prof("Night shoot")["hasSettings"])
+        redo(); g2 = t.wait(lambda: where().startswith("choice") and prof("Night shoot")["hasSettings"], 15)
+        check(t, "setup undo: ⌘Z after 'Camera alignment →' takes the camera settings out of the profile and goes back to step 2; ⇧⌘Z saves them again", g1 == ("settings 1 ✓,2 Camera settings*,3", False) and g2, (g1, where()))
+        # (h) sair: ⌘Z reabre onde estava; ⇧⌘Z fecha de novo
+        undo(); time.sleep(0.5)
+        hit("#csSetupFoot", "Cancel"); time.sleep(0.3)
+        text = t.js("() => document.getElementById('dialogText').textContent")
+        t.dialog_click("Leave"); time.sleep(0.8)
+        h1 = where(); undo(); h2 = where(); redo(); h3 = where()
+        check(t, "setup undo: after Leave, ⌘Z opens the setup again where it was, and ⇧⌘Z closes it again (the question says so)", h1.startswith("closed") and h2 == "settings 1 ✓,2 Camera settings*,3" and h3.startswith("closed") and "\u2318Z opens the setup again" in text, (h1, h2, h3, text))
+        undo(); time.sleep(0.5)
+        # (i) terminar numa etapa só e desfazer
+        hit("#csSetupFoot", "Cancel"); time.sleep(0.3); t.dialog_click("Leave"); time.sleep(0.8)
+        t.dismiss()
+        start("Day shoot", untick=("order", "alignment"))
+        t.wait(lambda: where() == "settings 1 Camera settings*", 15); time.sleep(0.8)
+        hit("#csSetupFoot", "Finish setup")
+        t.wait(lambda: where().startswith("closed") and prof("Day shoot")["hasSettings"], 15)
+        undo(); i1 = (where(), prof("Day shoot")["hasSettings"])
+        redo(); i2 = t.wait(lambda: where().startswith("closed") and prof("Day shoot")["hasSettings"], 15)
+        check(t, "setup undo: ⌘Z after Finish setup opens the last step again with that part out of the profile; ⇧⌘Z finishes again", i1 == ("settings 1 Camera settings*", False) and i2, (i1, where()))
+        t.dismiss()
+        # (j) fora do roteiro: desfazer uma câmera movida com o Camera settings aberto faz a linha dela piscar
+        api("none"); time.sleep(0.5)
+        o0 = cams()
+        t.js("() => document.getElementById('camSettingsBtn').click()"); time.sleep(2.5)
+        rows0 = t.js("() => [...document.querySelectorAll('#csBody tr[data-cam]')].map(r => r.dataset.cam)")
+        # um movimento registrado: o botão de descer da primeira câmera da lista
+        t.js("() => document.getElementById('csDone').click()"); time.sleep(0.5)
+        mv = t.js("() => { const li = [...document.querySelectorAll('#cameraList li[data-name]')].filter(x => x.dataset.name)[1]; const b = [...li.querySelectorAll('button')].find(x => /Move up/i.test((x.getAttribute('aria-label') || '') + (x.title || '') + (x.dataset.itip || '') + (x.dataset.tip || ''))); if (b) b.click(); return !!b; }"); time.sleep(1.0)
+        o1 = cams()
+        t.js("() => document.getElementById('camSettingsBtn').click()"); time.sleep(2.5)
+        undo(); time.sleep(0.2)
+        fl = t.js("() => [[...document.querySelectorAll('#csBody tr.flash-move')].map(r => r.dataset.cam), [...document.querySelectorAll('#csBody tr[data-cam]')].map(r => r.dataset.cam)]")
+        check(t, "undo: with Camera settings open, undoing a camera move reorders the table and the row of the camera that moved blinks", mv and o1 != rows0 and len(fl[0]) == 1 and fl[1] == rows0, (mv, rows0, o1, fl))
+        t.js("() => document.getElementById('csDone').click()"); time.sleep(0.5)
+    finally:
+        t.dismiss()
+        if _photos_was is None: t.env.pop("STILLPOINT_FAKE_PHOTOS", None)
+        else: t.env["STILLPOINT_FAKE_PHOTOS"] = _photos_was
         for old in api("list")["profiles"]:
             api("delete", old["name"])
         api("none")
@@ -5908,7 +6062,7 @@ def main():
                 only = os.environ.get("STILLPOINT_TEST_ONLY", "")  # para depurar: só os cenários com este nome
                 for sc in [x for x in (scenario_cleared, scenario_delete_edit_undo, scenario_photo_delete_restore,
                            scenario_remove_from_collection, scenario_delete_session, scenario_cancel, scenario_rapid_in_lightroom, scenario_crop_before_lightroom,
-                           scenario_export_edit, scenario_export_trash, scenario_lightroom_crop, scenario_undo_own_item, scenario_orientation, scenario_selection_kept, scenario_align_undo, scenario_flip, scenario_photoshop, scenario_rig_state, scenario_align_marks, scenario_align_cameras, scenario_align_scene, scenario_camera_tags, scenario_guided_aim, scenario_live_many, scenario_custom_drag, scenario_align_gone, scenario_align_uneven, scenario_align_tools, scenario_align_drag, scenario_align_entry, scenario_resolution, scenario_rig_profile, scenario_rig_new_from, scenario_rig_setup, scenario_work_progress, scenario_rig_update, scenario_rig_ratio, scenario_nested_restore_undo) if any(o in x.__name__ for o in only.split(","))]:  # vários, separados por vírgula
+                           scenario_export_edit, scenario_export_trash, scenario_lightroom_crop, scenario_undo_own_item, scenario_orientation, scenario_selection_kept, scenario_align_undo, scenario_flip, scenario_photoshop, scenario_rig_state, scenario_align_marks, scenario_align_cameras, scenario_align_scene, scenario_camera_tags, scenario_guided_aim, scenario_live_many, scenario_custom_drag, scenario_align_gone, scenario_align_uneven, scenario_align_tools, scenario_align_drag, scenario_align_entry, scenario_resolution, scenario_rig_profile, scenario_rig_new_from, scenario_rig_setup, scenario_rig_setup_undo, scenario_work_progress, scenario_rig_update, scenario_rig_ratio, scenario_nested_restore_undo) if any(o in x.__name__ for o in only.split(","))]:  # vários, separados por vírgula
                     try:
                         sc(t, name, photos)
                     except Exception:  # noqa: BLE001

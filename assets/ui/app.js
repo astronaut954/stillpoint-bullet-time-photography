@@ -538,6 +538,7 @@
     const open = [...document.querySelectorAll(".overlay:not(.hidden)")].map((o) => o.id).join(",");
     let extra = "";
     try { if (rupd.open) extra += "|u" + rupd.step; } catch (e) {}
+    try { extra += gs.open ? "|g" + gs.at : ""; } catch (e) {}
     try { if (!$("exportOverlay").classList.contains("hidden")) extra += "|e" + exp.step; } catch (e) {}
     return open + extra;
   }
@@ -552,6 +553,7 @@
     if (!a) { toast("Nothing to undo", TOAST_MS, { silent: true }); return; }
     if (a.camera) ratioWarned = {};
     const sig = screenSig();
+    history.acting = Date.now();
     Promise.resolve(a.undo()).then((ok) => {
       if (ok === false) return;
       history.redo.push(a);
@@ -565,6 +567,7 @@
     if (!a) { toast("Nothing to redo", TOAST_MS, { silent: true }); return; }
     if (a.camera) ratioWarned = {};
     const sig = screenSig();
+    history.acting = Date.now();
     Promise.resolve(a.redo()).then((ok) => {
       if (ok === false) return;
       history.undo.push(a);
@@ -599,6 +602,8 @@
     const list = redo ? history.redo : history.undo, top = list[list.length - 1];
     if (order.open && top && !top.orderWindow && !top.orderFlow) { toast(redo ? "Nothing to redo" : "Nothing to undo", TOAST_MS, { silent: true }); return; }
     if (!redo && rupd.open && history.undo.length <= rupd.base) { toast("Nothing to undo", TOAST_MS, { silent: true }); return; }
+    // (configuração guiada aberta: também não volta além do começo dela)
+    if (!redo && gs.open && history.undo.length <= gs.base) { toast("Nothing to undo", TOAST_MS, { silent: true }); return; }
     if (redo) doRedo(); else doUndo();
   }, true);
 
@@ -1536,6 +1541,39 @@
 
   // Ordem das câmeras com Desfazer: a ordem anterior volta com setOrder
   function cameraOrderNames() { return placedCameras().slice().sort((a, b) => a.order - b.order).map((c) => c.name); }
+  // As câmeras que mudaram de lugar entre duas ordens: as que ficam fora da maior sequência que manteve a ordem
+  function orderMoved(a, b) {
+    const pos = {}; a.forEach((n, i) => { pos[n] = i; });
+    const seq = b.filter((n) => pos[n] !== undefined), n = seq.length, len = new Array(n).fill(1), prev = new Array(n).fill(-1);
+    let best = -1;
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < i; j++) if (pos[seq[j]] < pos[seq[i]] && len[j] + 1 > len[i]) { len[i] = len[j] + 1; prev[i] = j; }
+      if (best < 0 || len[i] > len[best]) best = i;
+    }
+    const keep = new Set();
+    for (let k = best; k >= 0; k = prev[k]) keep.add(seq[k]);
+    return seq.filter((x) => !keep.has(x));
+  }
+  function camerasFlash(names) {
+    if (!names.length) return;
+    const set = new Set(names), hit = (rows, key) => {
+      let first = null;
+      rows.forEach((r) => { if (!set.has(r.dataset[key])) return; r.classList.remove("flash-move"); void r.offsetWidth; r.classList.add("flash-move"); if (!first) first = r; });
+      return first;
+    };
+    hit([...ui.cameraList.querySelectorAll("li[data-name]")], "name");
+    // (a tabela do Camera settings é redesenhada quando a leitura das câmeras chega: o piscar vale por um instante e
+    // é reposto a cada desenho, em csFlashRows)
+    csFlash.names = set; csFlash.until = Date.now() + 1100; csFlash.scrolled = false;
+    csFlashRows();
+  }
+  const csFlash = { names: new Set(), until: 0, scrolled: false };
+  function csFlashRows() {
+    if (Date.now() > csFlash.until || $("camSettingsOverlay").classList.contains("hidden")) return;
+    let first = null;
+    document.querySelectorAll("#csBody tr[data-cam]").forEach((r) => { if (csFlash.names.has(r.dataset.cam)) { r.classList.add("flash-move"); if (!first) first = r; } });
+    if (first && !csFlash.scrolled && first.scrollIntoView) { csFlash.scrolled = true; first.scrollIntoView({ block: "nearest" }); }
+  }
   function applyCameraOrder(names, what) {
     const before = cameraOrderNames();
     if (names.join("|") === before.join("|")) return;
@@ -3362,7 +3400,7 @@
   const order = { open: false, capturing: false, session: null, one: "" };
   // Configuração guiada de um Rig profile novo (dono, 2026-12-27): as partes marcadas na pergunta, a etapa aberta, o
   // que já foi gravado e as fotos da etapa Camera order (servem ao alinhamento)
-  const gs = { open: false, name: "", parts: [], at: 0, done: {}, photos: null, deferAsk: null, asking: false, hold: 0, orderNames: null };
+  const gs = { open: false, name: "", parts: [], at: 0, done: {}, photos: null, deferAsk: null, asking: false, hold: 0, orderShow: null, base: 0, run: 0, moving: false };
   const orderGallery = Gallery(ui.orderGallery, {
     draggable: true,
     // Cada mudança de ordem (arrastar ou setas) é um passo no Desfazer, mesmo antes de "Save";
@@ -5670,7 +5708,7 @@
   }
 
   function closeOrder(save) {
-    const flow = !!order.keep;
+    const flow = !!order.keep || !!order.setup;  // (a configuração guiada também: o passo do ⌘Z é o do avanço dela)
     // Os passos de ordem da janela não valem fora dela (no Update profile valem: o ⌘Z reabre a janela e volta por eles)
     if (!flow) orderWindowForget();
     const prev = cameraOrderNames();
@@ -11639,7 +11677,12 @@
       });
       const orderWas = cameraOrderNames().join("|");
       cameras = e.cameras;
-      if (orderWas !== cameraOrderNames().join("|")) { if (!$("camSettingsOverlay").classList.contains("hidden")) csRender(); gsOrderMoved(); }
+      if (orderWas !== cameraOrderNames().join("|")) {
+        if (!$("camSettingsOverlay").classList.contains("hidden")) csRender();
+        // Ordem mudada por um desfazer ou refazer: as câmeras que mudaram de lugar piscam duas vezes, na lista e na
+        // tabela do Camera settings, que vai até a primeira delas (dono, 2026-12-28)
+        if (history.acting && Date.now() - history.acting < 4000) { const moved = orderMoved(orderWas.split("|"), cameraOrderNames()); requestAnimationFrame(() => requestAnimationFrame(() => camerasFlash(moved))); }
+      }
       // Câmera que só o USB mostra há mais de 1 minuto: o SDK não a encontrou. Não
       // bloqueia o disparo; deixa de aparecer como "conectando" e pede para religá-la.
       cameras.forEach((c) => {
@@ -12244,7 +12287,7 @@
           // (dono, 2026-12-27: "Current rig" sozinho parecia o nome de um perfil. O rig de agora aparece como o perfil em
           // uso, com "Current rig" menor e mais fraco ao lado; esse perfil não se repete na lista)
           const inUse = d0.current || "";
-          if (part && part.exists) opts.push(["@current", inUse || "No rig profile", false, "Current rig"]);
+          if (part && part.exists) opts.push(["@current", inUse || "Current rig", false, inUse ? "Current rig" : "No rig profile"]);
           d0.profiles.filter((x) => x[HAS[key]] && !(part && part.exists && x.name === inUse)).forEach((x) => opts.push([x.name, x.name]));
           const note = el("div", "rig-new-note", noteOf(key));
           const sel = csSelect(opts, "", (val) => { src[key] = val; note.textContent = noteOf(key); });
@@ -12374,7 +12417,9 @@
     if (!parts.length || gs.open) return;
     closeMenu();
     if (gs.photos) orderPhotosDrop();
-    Object.assign(gs, { open: true, name, parts, at: 0, done: {}, photos: null, orderNames: null });
+    orderWindowForget();
+    // (o ⌘Z não volta além do começo do roteiro, como no Update profile; cada passo dele é um passo do ⌘Z)
+    Object.assign(gs, { open: true, name, parts, at: 0, done: {}, photos: null, orderShow: null, base: history.undo.length, run: (gs.run || 0) + 1, moving: false });
     log('Rig profile "' + name + '": guided setup (' + parts.map((k) => RIG_PARTS[k].toLowerCase()).join(", ") + ")", "tech");
     gsShow();
   }
@@ -12388,15 +12433,89 @@
     if (k === "alignment") gsAlignOpen();
   }
   function gsAdvance() { gs.at += 1; if (gs.at >= gs.parts.length) gsFinish(); else gsShow(); }
-  function gsBack() { if (gs.at < 1) return; gs.at -= 1; gsShow(); }
+  // ---- Desfazer e refazer no roteiro (dono, 2026-12-28), no molde do Update profile: avançar, voltar, pular, sair e
+  // terminar são passos do ⌘Z. Desfazer um avanço volta para a etapa de antes e tira do perfil o que aquele avanço
+  // gravou (na ordem, as câmeras voltam à ordem de antes e a janela reabre com as fotos como estavam); refazer grava de
+  // novo e vai para onde estava. Os passos de dentro de cada tela (fotos arrastadas, ajustes das câmeras, marcas)
+  // continuam sendo os de sempre, entre um passo do roteiro e outro.
+  const gsSnap = (names) => ({ at: gs.at, done: Object.assign({}, gs.done), open: gs.open, names: names || null });
+  // Leva o roteiro para um estado (etapa, o que está gravado, aberto ou fechado), saindo de onde estiver
+  function gsGo(st) {
+    if (order.open && order.setup) { order.onDone = null; closeOrder(false); }
+    gsAlignDrop();
+    gs.done = Object.assign({}, st.done);
+    gs.at = st.at; gs.orderShow = st.names || null;
+    if (!st.open || st.at >= gs.parts.length) { if (gs.open) gsClose(true); return; }
+    gs.open = true;
+    gsShow();
+  }
+  // Registra um passo do roteiro. o: { blob0, blob1 } = o perfil antes e depois (quando o passo gravou alguma parte);
+  // order: { prev, names } = a ordem das câmeras antes e depois
+  function gsRecord(label, before, after, o) {
+    o = o || {};
+    const run = gs.run, name = gs.name;
+    const mine = () => gs.run === run && rigProf.data && (rigProf.data.current === name || !o.blob0);
+    const setOrder = (list) => { if (o.order && o.order.prev.join("|") !== o.order.names.join("|")) window.setOrder(...list); };
+    recordAction({ label, orderFlow: true, gsStep: o,
+      undo: () => {
+        if (!mine()) return false;
+        if (o.order) setOrder(o.order.prev);
+        return Promise.resolve(o.blob0 ? rigProfCall("import", name, o.blob0) : null).then(() => { gsGo(before); return true; });
+      },
+      redo: () => {
+        if (!mine()) return false;
+        if (o.order) setOrder(o.order.names);
+        return Promise.resolve(o.blob1 ? rigProfCall("import", name, o.blob1) : o.key ? gsSaveSoon(o.key, o.order && o.order.names, o) : null).then(() => { gsGo(after); return true; });
+      } });
+  }
+  // Avança gravando a parte da etapa: o perfil de antes fica guardado para o desfazer
+  function gsStepDone(key, order) {
+    if (gs.moving) return;
+    gs.moving = true;
+    const name = gs.name, label = "Set up \u201c" + name + "\u201d: " + RIG_PARTS[key].toLowerCase();
+    rigProfBlob("export", name).then((blob0) => {
+      gs.moving = false;
+      const before = gsSnap(order && order.names);
+      if (order) { order.onDone = null; closeOrder(true); }
+      const o = { key, blob0, blob1: null, order: order || null };
+      // (a etapa seguinte abre já; a parte é gravada assim que as câmeras estão na ordem escolhida, e o ✓ aparece)
+      const saved = gsSaveSoon(key, order && order.names, o);
+      if (key === "order") { gs.done.order = false; gsAdvance(); gsRecord(label, before, gsSnapDone(key), o); return; }
+      saved.then(() => { gsAdvance(); gsRecord(label, before, gsSnap(), o); });
+    });
+  }
+  const gsSnapDone = (key) => { const s = gsSnap(); s.done[key] = true; return s; };
+  // Grava a parte no perfil; na ordem, espera a lista das câmeras chegar na ordem escolhida (elas a recebem pela fila)
+  function gsSaveSoon(key, names, o) {
+    const name = gs.name, run = gs.run;
+    return new Promise((resolve) => {
+      const t0 = Date.now();
+      const wait = () => {
+        if (names && !(cameraOrderNames().join("|") === names.join("|") || Date.now() - t0 > 8000)) { setTimeout(wait, 100); return; }
+        if (gs.run !== run) { resolve(false); return; }
+        gsSavePart(key).then((ok) => {
+          if (!ok) { resolve(false); return; }
+          rigProfBlob("export", name).then((blob1) => { if (o) o.blob1 = blob1; if (gs.open && gs.run === run) gsStepsRepaint(); resolve(true); });
+        });
+      };
+      wait();
+    });
+  }
+  // Voltar e pular: passos do ⌘Z que só mudam de etapa
+  function gsBack() {
+    if (gs.at < 1) return;
+    const before = gsSnap();
+    gs.at -= 1; gsShow();
+    gsRecord("Set up \u201c" + gs.name + "\u201d: back to " + RIG_PARTS[gsKey()].toLowerCase(), before, gsSnap());
+  }
   function gsSkip() {
-    const k = gsKey();
-    if (k === "order") { order.onDone = () => gsAdvance(); closeOrder(false); return; }
+    const k = gsKey(), names = k === "order" && order.open ? orderGallery.items.map((i) => i.name) : null, before = gsSnap(names);
+    if (k === "order") { order.onDone = null; closeOrder(false); }
     if (k === "alignment") gsAlignDrop();
     gsAdvance();
+    gsRecord("Set up \u201c" + gs.name + "\u201d: skip " + RIG_PARTS[k].toLowerCase(), before, gsSnap());
   }
-  // Grava uma parte no perfil. Não vira um passo próprio do ⌘Z: desfazer continua agindo no que se vê (a ordem, os
-  // ajustes das câmeras), e a parte é gravada de novo ao avançar
+  // Grava uma parte no perfil (o passo do ⌘Z é o do avanço da etapa, que guarda o perfil de antes)
   function gsSavePart(key) {
     const d = rigProf.data, name = gs.name;
     if (!d || d.current !== name) return Promise.resolve(false);
@@ -12410,37 +12529,16 @@
   // ----- Etapa Camera order: a janela do Reorder cameras, sem disparar nada ao abrir (R1, R2) -----
   function gsOrderOpen() {
     order.setup = true;
-    order.onDone = (saved, names) => {
-      if (!saved) return;
-      // A etapa seguinte abre já (esperar a ordem chegar às câmeras deixava a janela sumir por um instante; dono,
-      // 2026-12-27); a parte é gravada assim que a lista das câmeras chega nessa ordem, e o ✓ aparece
-      gs.orderNames = names.slice();
-      gsAdvance();
-      const t0 = Date.now(), name = gs.name;
-      const wait = () => {
-        if (!(cameraOrderNames().join("|") === names.join("|") || Date.now() - t0 > 8000)) { setTimeout(wait, 100); return; }
-        if (gs.name !== name) return;
-        gsSavePart("order").then(() => { if (gs.open && gs.name === name) gsStepsRepaint(); });
-      };
-      wait();
-    };
-    orderWindowForget();
-    if (gs.photos) openOrderKept(gs.photos); else openOrderIdle();
+    order.onDone = null;
+    // (reaberta pelo ⌘Z: as fotos na ordem em que estavam quando a pessoa avançou)
+    const names = gs.orderShow; gs.orderShow = null;
+    if (gs.photos) openOrderKept(gs.photos, names || undefined); else openOrderIdle();
+  }
+  function gsOrderNext() {
+    gsStepDone("order", { prev: cameraOrderNames(), names: orderGallery.items.map((i) => i.name) });
   }
   function gsStepsRepaint() {
     if (!$("camSettingsOverlay").classList.contains("hidden") && !al.open) gsSteps($("csSetupSteps"));
-  }
-  // A ordem das câmeras mudou com o roteiro aberto, depois da etapa Camera order (o ⌘Z dela): volta para essa etapa
-  function gsOrderMoved() {
-    if (!gs.open || !gs.orderNames) return;
-    const at = gs.parts.indexOf("order");
-    if (at < 0 || gs.at <= at) return;
-    const now = cameraOrderNames(), want = gs.orderNames.filter((n) => now.includes(n));
-    if (now.filter((n) => want.includes(n)).join("|") === want.join("|")) return;
-    gs.orderNames = null; gs.done.order = false;
-    if (!$("dialogOverlay").classList.contains("hidden")) ui.dialogOverlay.classList.add("hidden");
-    gsAlignDrop();
-    gs.at = at; gsShow();
   }
   function gsOrderUi() {
     const on = !!order.setup, sheet = ui.orderOverlay.querySelector(".sheet");
@@ -12457,7 +12555,7 @@
       : "Camera order: one photo with every camera, for you to drag each one to where it stands in the rig.";
     const right = [["Skip this part", "btn-secondary", gsSkip]];
     if (!has && !order.capturing) right.push(["Take the photos", "btn-primary", takeOrderPhotos]);
-    else { right.push(["Take new photos", "btn-secondary", takeOrderPhotos, { disabled: cap }]); right.push([gsNextLabel(), "btn-primary", () => closeOrder(true), { disabled: cap || !has }]); }
+    else { right.push(["Take new photos", "btn-secondary", takeOrderPhotos, { disabled: cap }]); right.push([gsNextLabel(), "btn-primary", gsOrderNext, { disabled: cap || !has }]); }
     gsFootPut($("orderSetupFoot"), [["Cancel", "btn-secondary", gsCancel]], right);
   }
   // ----- Etapa Camera settings: a tabela de hoje; as ferramentas numa linha, os botões de andar embaixo (R3) -----
@@ -12483,7 +12581,8 @@
     if (gsKey() === "settings") right.push([gsNextLabel(), "btn-primary", gsSettingsNext]);
     gsFootPut($("csSetupFoot"), left, right);
   }
-  // As fotos tiradas na etapa Camera order aparecem aqui, recolhidas (Show photos); dono, 2026-12-27
+  // As fotos do rig são um conjunto só (dono, 2026-12-28): as da etapa Camera order aparecem aqui recolhidas (o
+  // primeiro Test shot só as mostra; o seguinte tira outras), e as de um Test shot daqui valem na etapa Camera order
   function gsCsPhotos() {
     const ph = gs.photos;
     if (!ph || !ph.session || csTest.capturing || csTest.has) return;
@@ -12492,13 +12591,11 @@
     csTest.mode = "test";
     $("csTestBox").classList.remove("hidden");
     showCsTest([{ name: ph.session, photos }]);
-    csTest.borrowed = true;
-    csGallery.setHead("Camera order photos", "From step " + (gs.parts.indexOf("order") + 1) + " · click a photo to enlarge · ← → to compare");
     csSetCollapsed(true);
   }
   function gsSettingsNext() {
     if (work.what === "read" && work.since) { toast("The cameras are still being read.", TOAST_MS, { warn: true }); return; }
-    const go = () => gsSavePart("settings").then(gsAdvance);
+    const go = () => gsStepDone("settings");
     const n = camSettings.filter((c) => c.notRead).length;
     if (n) {
       dialog("Not every camera was read", plural(n, "camera was", "cameras were") + " not read, so their settings are not shown and may not match the others.",
@@ -12552,29 +12649,34 @@
   // Finish setup: o alinhamento é gravado no projeto (como o Save alignment) e depois na parte Camera alignment do perfil
   function gsAlignFinish() {
     const w = alSavePrep();
-    if (!w) return;
-    Promise.resolve(window.alignSave(w.json)).then((info) => {
+    if (!w || gs.moving) return;
+    gs.moving = true;
+    const name = gs.name, before = gsSnap(), o = { key: "alignment", blob0: null, blob1: null };
+    rigProfBlob("export", name).then((blob0) => Promise.resolve(window.alignSave(w.json)).then((info) => {
+      gs.moving = false; o.blob0 = blob0;
       al.saved = info || null;
       try { const r = JSON.parse(w.json).ratio; if (RATIOS[r]) rigRatioSet(r, true); } catch (err) { /* sem proporção */ }
       alRenderEntry();
       alClose(); al.host = "";
       log(w.text, w.warn ? "warn" : undefined);
-      gsSavePart("alignment").then(gsAdvance);
-    });
+      gsSaveSoon("alignment", null, o).then(() => { gsAdvance(); gsRecord("Set up \u201c" + name + "\u201d: camera alignment", before, gsSnap(), o); });
+    }));
   }
   // ----- Sair -----
   function gsCancel() {
-    dialog("Leave the setup?", "The parts already set up stay saved in \u201c" + gs.name + "\u201d. The others stay as they are.",
+    dialog("Leave the setup?", "The parts already set up stay saved in \u201c" + gs.name + "\u201d. The others stay as they are. \u2318Z opens the setup again where you left it.",
       [{ label: "Keep setting up", cancel: true }, { label: "Leave", primary: true, onClick: gsLeave }]);
   }
   function gsLeave() {
+    const names = order.open && order.setup ? orderGallery.items.map((i) => i.name) : null, before = gsSnap(names);
     if (order.open && order.setup) { order.onDone = null; closeOrder(false); }
     gsAlignDrop();
     gsClose(false);
+    gsRecord("Close the setup of \u201c" + gs.name + "\u201d", before, gsSnap());
   }
   function gsClose(finished) {
     gsCsUi(false);
-    gs.open = false;
+    gs.open = false; gs.moving = false;
     if (!$("camSettingsOverlay").classList.contains("hidden")) closeCamSettingsNow();
     if (finished) { gs.deferAsk = null; gs.hold = 0; } else gsAskFlush();
   }
@@ -15351,7 +15453,8 @@
     more.addEventListener("keydown", (e) => { if (e.key === "Escape" && csTagPop) { e.stopPropagation(); pinned = false; csTagPopClose(); } });
     cell.appendChild(more);
   }
-  function renderCamSettings() {
+  function renderCamSettings() { renderCamSettingsNow(); csFlashRows(); }
+  function renderCamSettingsNow() {
     csTagPopClose();
     // (a tabela segue a ordem das câmeras de agora, sem precisar de Read again depois de reordenar; dono, 2026-12-27)
     { const pos = {}; placedCameras().forEach((c) => { pos[c.name] = c.order; }); camSettings.forEach((c) => { if (pos[c.camera]) c.order = pos[c.camera]; }); camSettings.sort((a, b) => a.order - b.order); }
@@ -15558,6 +15661,9 @@
     const connected = cameras.filter((c) => c.connected).length;
     if (busy || !connected) return;
     const match = $("csAuto").checked && connected >= 2;  // csAuto: ligado só pela janela Match automatically
+    // (configuração guiada, com as fotos da etapa Camera order recolhidas aqui: o primeiro Test shot só as mostra; o
+    // seguinte tira outras. Dono, 2026-12-28)
+    if (gs.open && !match && csTest.has && csCollapsed && gs.photos) { csSetCollapsed(false); return; }
     // ISO em Auto: o brilho não tem como ser igualado; avisa antes de começar
     const isoAuto = camSettings.filter((c) => c.adjustable && c.settings.iso && c.settings.iso.available && c.settings.iso.value === 0).map((c) => c.camera);
     if (match && isoAuto.length && skipIsoCheck !== true) {
@@ -15591,7 +15697,7 @@
     $("camSettingsOverlay").querySelector(".cs-sheet").classList.add("capturing");
     $("csTestBox").classList.remove("hidden", "has-photos", "ended");
     csTest.borrowed = false;
-    if (gs.open) gs.photos = null;  // (um Test shot novo fica no lugar das fotos da etapa Camera order)
+    if (gs.open) gs.photos = null;  // (as fotos novas ficam no lugar das de antes; ao chegarem, valem também na etapa Camera order)
     csSetZoom(false);
     csSetCollapsed(false);
     csGallery.setItems([]);
@@ -16551,7 +16657,7 @@
     $("camSettingsOverlay").querySelector(".cs-sheet").classList.add("capturing");
     $("csTestBox").classList.remove("hidden", "has-photos", "ended");
     csTest.borrowed = false;
-    if (gs.open) gs.photos = null;  // (um Test shot novo fica no lugar das fotos da etapa Camera order)
+    if (gs.open) gs.photos = null;  // (as fotos novas ficam no lugar das de antes; ao chegarem, valem também na etapa Camera order)
     csSetZoom(false);
     csSetCollapsed(false);
     csGallery.setItems([]);
@@ -16583,6 +16689,8 @@
                title: shortModel(cam.model), subtitle: cam.name };
     });
     csGallery.setItems(items, 0);
+    // (configuração guiada: as fotos do rig são um conjunto só, o mesmo da etapa Camera order; fechar a janela não as apaga)
+    if (gs.open && csTest.mode !== "chart" && session && items.some((i) => i.file)) { gs.photos = { session: session.name, items: items.slice() }; csTest.borrowed = true; }
     if (csTest.mode !== "chart" && csTest.mode !== "match") csMeasureRatios(items);
     $("csTestBox").classList.toggle("has-photos", items.length > 0);
     const missing = items.filter((i) => !i.file).length;

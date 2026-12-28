@@ -2436,8 +2436,12 @@ namespace
         // "stats". A % de CPU vem da diferença entre esta amostra e a anterior; a primeira só
         // guarda a base. Nada aqui percorre pastas.
         struct StatsSample { double wall = 0; double appCpu = 0; double sysBusy = 0; double sysTotal = 0; };
-        auto statsPrev = std::make_shared<StatsSample>();
-        window.bind("systemStats", [&, statsPrev](const std::string&) -> std::string
+        // (2026-12-28) A medição saiu da fila das câmeras: durante um trabalho longo delas (as fotos de 235 câmeras, por
+        // exemplo) a resposta só vinha no fim e o rodapé ficava em "—" (captura do dono). A fila das câmeras só renova a
+        // lista dos processos de câmera, quando está livre; a conta usa a última lista conhecida, numa thread própria.
+        struct StatsShared { std::mutex mutex; std::vector<long long> pids; bool refreshing = false; StatsSample prev; };
+        auto statsShared = std::make_shared<StatsShared>();
+        window.bind("systemStats", [&, statsShared](const std::string&) -> std::string
         {
             // Espaço livre no disco do projeto (ou da pasta do app): barato, pode ser aqui mesmo
             std::error_code ec;
@@ -2445,15 +2449,30 @@ namespace
             const auto space = std::filesystem::space(diskPath, ec);
             const long long diskFree = ec ? -1 : static_cast<long long>(space.available);
             const std::string diskLabel = project.Available() ? "Project disk" : "App disk";
-            cameras.Post([&, statsPrev, diskFree, diskLabel]
+            bool ask = false;
             {
+                std::lock_guard<std::mutex> lock(statsShared->mutex);
+                if (!statsShared->refreshing) { statsShared->refreshing = true; ask = true; }
+            }
+            if (ask)
+                cameras.Post([&, statsShared]
+                {
+                    const std::vector<long long> pids = controller.WorkerPids();
+                    std::lock_guard<std::mutex> lock(statsShared->mutex);
+                    statsShared->pids = pids;
+                    statsShared->refreshing = false;
+                });
+            std::thread([&listener, statsShared, diskFree, diskLabel]
+            {
+                std::lock_guard<std::mutex> lock(statsShared->mutex);
+                StatsSample* statsPrev = &statsShared->prev;
                 const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
                 Platform::ProcessUsage self = Platform::QueryProcessUsage(0);
                 double appCpu = self.cpuSeconds;
                 long long appMem = self.residentBytes;
                 int threads = self.threads;
                 int processes = 1;
-                for (const long long pid : controller.WorkerPids())
+                for (const long long pid : statsShared->pids)
                 {
                     const Platform::ProcessUsage w = Platform::QueryProcessUsage(pid);
                     if (!w.ok) continue;
@@ -2475,7 +2494,7 @@ namespace
                 }
                 *statsPrev = { now, appCpu, sys.cpuBusySeconds, sys.cpuTotalSeconds };
                 listener.Emit(out);
-            });
+            }).detach();
             return "null";
         });
         // projectsFolderInfo() / projectsFolderChange(): a pasta onde os projetos novos são criados
