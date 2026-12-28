@@ -3962,3 +3962,8 @@ td.cs-rigratio .cs-sel.diff { width: auto; max-width: 118px; }
 /* Desfazer ou refazer uma mudança de ordem: as câmeras que mudaram de lugar piscam duas vezes (lista e Camera settings) */
 @keyframes rowFlashMove { 0%, 100% { background-color: transparent; } 50% { background-color: color-mix(in srgb, var(--noct-primary) 30%, transparent); } }
 #cameraList li.flash-move, #csBody tr.flash-move > td { animation: rowFlashMove .45s ease-in-out 2; }
+
+/* Menu do Rig profile mais largo: "· in use" não fica embaixo dos ícones, e sobra espaço para nomes maiores (dono, 2026-12-28) */
+.app-menu.rig-profile-menu { grid-template-columns: 300px minmax(0, 1fr); width: 720px; }
+/* Opção que não se escolhe numa lista aberta: o mouse mostra */
+.select-menu button:disabled { cursor: not-allowed; }

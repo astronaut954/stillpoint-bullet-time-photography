@@ -553,7 +553,7 @@
     if (!a) { toast("Nothing to undo", TOAST_MS, { silent: true }); return; }
     if (a.camera) ratioWarned = {};
     const sig = screenSig();
-    history.acting = Date.now();
+    history.acting = Date.now(); history.flash = a.flash || null;
     Promise.resolve(a.undo()).then((ok) => {
       if (ok === false) return;
       history.redo.push(a);
@@ -567,7 +567,7 @@
     if (!a) { toast("Nothing to redo", TOAST_MS, { silent: true }); return; }
     if (a.camera) ratioWarned = {};
     const sig = screenSig();
-    history.acting = Date.now();
+    history.acting = Date.now(); history.flash = a.flash || null;
     Promise.resolve(a.redo()).then((ok) => {
       if (ok === false) return;
       history.undo.push(a);
@@ -1574,20 +1574,22 @@
     document.querySelectorAll("#csBody tr[data-cam]").forEach((r) => { if (csFlash.names.has(r.dataset.cam)) { r.classList.add("flash-move"); if (!first) first = r; } });
     if (first && !csFlash.scrolled && first.scrollIntoView) { csFlash.scrolled = true; first.scrollIntoView({ block: "nearest" }); }
   }
-  function applyCameraOrder(names, what) {
+  function applyCameraOrder(names, what, movedNames) {
     const before = cameraOrderNames();
     if (names.join("|") === before.join("|")) return;
     window.setOrder(...names);
     log(what || "Camera order changed", "ok");
     log("Camera order: " + names.map((n, i) => (i + 1) + " " + n).join(", "), "tech");
-    recordAction({ label: what || "Camera order", undo: () => window.setOrder(...before), redo: () => window.setOrder(...names) });
+    // (flash: as câmeras que a pessoa moveu; são elas que piscam no desfazer e no refazer. Numa troca de vizinhas a
+    // conta sozinha não sabe qual das duas foi movida e piscava sempre a mesma; dono, 2026-12-28)
+    recordAction({ label: what || "Camera order", flash: movedNames || null, undo: () => window.setOrder(...before), redo: () => window.setOrder(...names) });
   }
   function moveCamera(cam, delta) {
     const names = cameraOrderNames();
     const i = names.indexOf(cam.name), j = i + delta;
     if (i < 0 || j < 0 || j >= names.length) return;
     names.splice(i, 1); names.splice(j, 0, cam.name);
-    applyCameraOrder(names, "Move " + cameraLabel(cam.name, cam.model) + (delta < 0 ? " up" : " down"));
+    applyCameraOrder(names, "Move " + cameraLabel(cam.name, cam.model) + (delta < 0 ? " up" : " down"), [cam.name]);
   }
 
   function smallButton(b, locked, usesCamera) {
@@ -11681,7 +11683,7 @@
         if (!$("camSettingsOverlay").classList.contains("hidden")) csRender();
         // Ordem mudada por um desfazer ou refazer: as câmeras que mudaram de lugar piscam duas vezes, na lista e na
         // tabela do Camera settings, que vai até a primeira delas (dono, 2026-12-28)
-        if (history.acting && Date.now() - history.acting < 4000) { const moved = orderMoved(orderWas.split("|"), cameraOrderNames()); requestAnimationFrame(() => requestAnimationFrame(() => camerasFlash(moved))); }
+        if (history.acting && Date.now() - history.acting < 4000) { const moved = history.flash && history.flash.length ? history.flash : orderMoved(orderWas.split("|"), cameraOrderNames()); requestAnimationFrame(() => requestAnimationFrame(() => camerasFlash(moved))); }
       }
       // Câmera que só o USB mostra há mais de 1 minuto: o SDK não a encontrou. Não
       // bloqueia o disparo; deixa de aparecer como "conectando" e pede para religá-la.
@@ -12287,7 +12289,8 @@
           // (dono, 2026-12-27: "Current rig" sozinho parecia o nome de um perfil. O rig de agora aparece como o perfil em
           // uso, com "Current rig" menor e mais fraco ao lado; esse perfil não se repete na lista)
           const inUse = d0.current || "";
-          if (part && part.exists) opts.push(["@current", inUse || "Current rig", false, inUse ? "Current rig" : "No rig profile"]);
+          // (sem perfil em uso a linha aparece, mas não se escolhe; dono, 2026-12-28)
+          if (part && part.exists) opts.push(["@current", inUse || "Current rig", !inUse, inUse ? "Current rig" : "No rig profile"]);
           d0.profiles.filter((x) => x[HAS[key]] && !(part && part.exists && x.name === inUse)).forEach((x) => opts.push([x.name, x.name]));
           const note = el("div", "rig-new-note", noteOf(key));
           const sel = csSelect(opts, "", (val) => { src[key] = val; note.textContent = noteOf(key); });
@@ -12430,7 +12433,14 @@
     if (k === "settings" && cs.classList.contains("hidden")) openCamSettings(false);
     gsCsUi(true);
     if (k === "settings") gsCsPhotos();
-    if (k === "alignment") gsAlignOpen();
+    if (k === "alignment") { const back = gs.alBack; gs.alBack = null; if (back && back.photos && back.photos.some((p) => p.file)) gsAlignRestore(back); else gsAlignOpen(); }
+  }
+  // Reabre o alinhamento do roteiro no ponto em que estava (as fotos, as marcas, a tela)
+  function gsAlignRestore(back) {
+    if ($("csAlignMain").parentElement !== $("csAlign")) rigUpdAlignDetach();
+    alReset();
+    Object.assign(al, back, { open: true, host: "setup", fromMain: false, firing: false, measuring: false, busy: false });
+    alRender();
   }
   function gsAdvance() { gs.at += 1; if (gs.at >= gs.parts.length) gsFinish(); else gsShow(); }
   // ---- Desfazer e refazer no roteiro (dono, 2026-12-28), no molde do Update profile: avançar, voltar, pular, sair e
@@ -12444,7 +12454,7 @@
     if (order.open && order.setup) { order.onDone = null; closeOrder(false); }
     gsAlignDrop();
     gs.done = Object.assign({}, st.done);
-    gs.at = st.at; gs.orderShow = st.names || null;
+    gs.at = st.at; gs.orderShow = st.names || null; gs.alBack = st.al || null;
     if (!st.open || st.at >= gs.parts.length) { if (gs.open) gsClose(true); return; }
     gs.open = true;
     gsShow();
@@ -12652,6 +12662,8 @@
     if (!w || gs.moving) return;
     gs.moving = true;
     const name = gs.name, before = gsSnap(), o = { key: "alignment", blob0: null, blob1: null };
+    // (o ⌘Z do Finish setup reabre esta tela como estava, não a janela de escolha; dono, 2026-12-28)
+    before.al = Object.assign({}, al);
     rigProfBlob("export", name).then((blob0) => Promise.resolve(window.alignSave(w.json)).then((info) => {
       gs.moving = false; o.blob0 = blob0;
       al.saved = info || null;

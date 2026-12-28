@@ -4575,6 +4575,15 @@ def scenario_rig_setup(t, name, photos):
         after = t.js("() => [document.getElementById('csTitleText').textContent, document.getElementById('csMatchBtn').classList.contains('btn-primary'), document.querySelector('#camSettingsOverlay .cs-sheet').classList.contains('gset'), document.querySelector('#orderOverlay .sheet').classList.contains('gset')]")
         check(t, "setup: Finish setup saves the alignment in the profile and closes the window: the profile is in use with its three parts, and Camera settings is back to its own look",
               fin and d["current"] == "Night shoot" and m["hasOrder"] and m["hasSettings"] and m["hasAlignment"] and after == ["Camera settings", True, False, False], (m, after))
+        # (dono, 2026-12-28) ⌘Z do Finish setup: volta para a tela do alinhamento como estava (Review), não para a escolha
+        t.page.keyboard.press("Control+z")
+        u1 = t.wait(lambda: t.js("() => !!document.querySelector('#csAlignMain .align-stage') && !document.getElementById('camSettingsOverlay').classList.contains('hidden') && document.getElementById('alModeOverlay').classList.contains('hidden')"), 15); time.sleep(1.5)
+        a3 = alv()
+        u2 = prof(api("list"), "Night shoot")["hasAlignment"]
+        t.page.keyboard.press("Control+Shift+z")
+        u3 = t.wait(lambda: t.js("() => document.getElementById('camSettingsOverlay').classList.contains('hidden')") and prof(api("list"), "Night shoot")["hasAlignment"], 15)
+        check(t, "setup: ⌘Z after Finish setup opens the Review screen of the alignment again, as it was, with the alignment out of the profile; ⇧⌘Z finishes again",
+              u1 and a3["sub"] == "Review" and a3["foot"] == ["Cancel", "← Mark and aim", "Finish setup"] and u2 is False and u3, (u1, a3, u2))
         t.dismiss()
         # Só uma parte marcada: o roteiro tem uma etapa; Cancel sai e o que não foi gravado fica vazio
         asked = open_new("Day shoot")
@@ -4667,6 +4676,15 @@ def scenario_rig_setup_undo(t, name, photos):
             for part in untick:
                 t.js("(p) => document.querySelector('#dialogOverlay .gs-card[data-part=' + p + '] input').click()", part)
             t.dialog_click("Set up now"); time.sleep(1.0)
+        # (dono, 2026-12-28) sem perfil em uso, a linha "Current rig · No rig profile" aparece mas não se escolhe
+        t.js("() => document.getElementById('rigProfileBtn').click()"); time.sleep(0.6)
+        t.js("() => document.querySelector('.rig-profile-menu .rig-prof-new').click()"); time.sleep(0.5)
+        t.page.fill("#promptInput", "Probe"); time.sleep(0.2)
+        t.js("() => document.getElementById('promptOk').click()")
+        t.wait(lambda: (t.dialog_title() or "").startswith('Start "Probe"'), 5)
+        np = t.js("() => [...document.querySelector('#dialogOverlay .rig-new-card select').options].map(o => [o.value, o.textContent, o.disabled, o.dataset.tag || ''])")
+        check(t, "new-from: with no rig profile in use, 'Current rig · No rig profile' is listed but cannot be chosen", np == [["", "From scratch", False, ""], ["@current", "Current rig", True, "No rig profile"]], np)
+        t.dialog_click("Cancel"); time.sleep(0.4); t.page.keyboard.press("Escape"); time.sleep(0.4)
         start("Night shoot")
         # (a) no começo do roteiro o ⌘Z não desfaz o que veio antes (a criação do perfil)
         undo()
@@ -4762,8 +4780,15 @@ def scenario_rig_setup_undo(t, name, photos):
         o1 = cams()
         t.js("() => document.getElementById('camSettingsBtn').click()"); time.sleep(2.5)
         undo(); time.sleep(0.2)
-        fl = t.js("() => [[...document.querySelectorAll('#csBody tr.flash-move')].map(r => r.dataset.cam), [...document.querySelectorAll('#csBody tr[data-cam]')].map(r => r.dataset.cam)]")
-        check(t, "undo: with Camera settings open, undoing a camera move reorders the table and the row of the camera that moved blinks", mv and o1 != rows0 and len(fl[0]) == 1 and fl[1] == rows0, (mv, rows0, o1, fl))
+        flq = "() => [[...document.querySelectorAll('#csBody tr.flash-move')].map(r => r.dataset.cam), [...document.querySelectorAll('#csBody tr[data-cam]')].map(r => r.dataset.cam)]"
+        fl = t.js(flq)
+        time.sleep(1.5)
+        redo(); time.sleep(0.2)
+        fl2 = t.js(flq)
+        # (a que pisca é a câmera que a pessoa moveu, no desfazer e no refazer: antes piscava sempre a mesma linha)
+        check(t, "undo: with Camera settings open, undoing or redoing a camera move reorders the table and the row of the camera that was moved blinks",
+              mv and o1 != rows0 and fl == [[rows0[1]], rows0] and fl2 == [[rows0[1]], o1], (mv, rows0, o1, fl, fl2))
+        undo(); time.sleep(1.2)
         t.js("() => document.getElementById('csDone').click()"); time.sleep(0.5)
     finally:
         t.dismiss()
