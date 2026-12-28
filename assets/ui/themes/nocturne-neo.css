@@ -3967,3 +3967,11 @@ td.cs-rigratio .cs-sel.diff { width: auto; max-width: 118px; }
 .app-menu.rig-profile-menu { grid-template-columns: 300px minmax(0, 1fr); width: 720px; }
 /* Opção que não se escolhe numa lista aberta: o mouse mostra */
 .select-menu button:disabled { cursor: not-allowed; }
+
+/* "Close profile" ao lado de "Profiles", como o "Clear recent" do menu dos projetos (dono, 2026-12-28) */
+.rig-profile-menu .project-menu-label.project-menu-recent { display: flex; align-items: baseline; justify-content: space-between; }
+/* Configuração guiada, ferramentas da etapa Camera settings: forma SA com o texto T3 (dono, 2026-12-28). O alto do
+   roteiro continua; o bloco de título da ferramenta some e a instrução dela fica no rodapé, à esquerda dos botões */
+.cs-sheet.gset .cs-match { top: var(--gs-head, 0px); }
+.cs-sheet.gset .cs-match > .cs-match-head, .cs-sheet.gset .cs-card-pick > .cs-card-head { display: none; }
+.gs-tool-note { font: 12px/1.45 var(--noct-font-sans); color: var(--noct-text-muted); max-width: 620px; }

@@ -1562,17 +1562,6 @@
       return first;
     };
     hit([...ui.cameraList.querySelectorAll("li[data-name]")], "name");
-    // (a tabela do Camera settings é redesenhada quando a leitura das câmeras chega: o piscar vale por um instante e
-    // é reposto a cada desenho, em csFlashRows)
-    csFlash.names = set; csFlash.until = Date.now() + 1100; csFlash.scrolled = false;
-    csFlashRows();
-  }
-  const csFlash = { names: new Set(), until: 0, scrolled: false };
-  function csFlashRows() {
-    if (Date.now() > csFlash.until || $("camSettingsOverlay").classList.contains("hidden")) return;
-    let first = null;
-    document.querySelectorAll("#csBody tr[data-cam]").forEach((r) => { if (csFlash.names.has(r.dataset.cam)) { r.classList.add("flash-move"); if (!first) first = r; } });
-    if (first && !csFlash.scrolled && first.scrollIntoView) { csFlash.scrolled = true; first.scrollIntoView({ block: "nearest" }); }
   }
   function applyCameraOrder(names, what, movedNames) {
     const before = cameraOrderNames();
@@ -11681,8 +11670,8 @@
       cameras = e.cameras;
       if (orderWas !== cameraOrderNames().join("|")) {
         if (!$("camSettingsOverlay").classList.contains("hidden")) csRender();
-        // Ordem mudada por um desfazer ou refazer: as câmeras que mudaram de lugar piscam duas vezes, na lista e na
-        // tabela do Camera settings, que vai até a primeira delas (dono, 2026-12-28)
+        // Ordem mudada por um desfazer ou refazer: as câmeras que foram movidas piscam duas vezes na lista (na tabela do
+        // Camera settings não: o dono pediu para tirar, 2026-12-28)
         if (history.acting && Date.now() - history.acting < 4000) { const moved = history.flash && history.flash.length ? history.flash : orderMoved(orderWas.split("|"), cameraOrderNames()); requestAnimationFrame(() => requestAnimationFrame(() => camerasFlash(moved))); }
       }
       // Câmera que só o USB mostra há mais de 1 minuto: o SDK não a encontrou. Não
@@ -12235,6 +12224,26 @@
       "The " + list + " changed and " + (parts.length > 1 ? "are" : "is") + " not saved in the profile. If you go on without saving, " + what + " and these changes are lost.",
       [{ label: "Cancel", onClick: () => onCancel && onCancel() }, { label: "Don't save", onClick: go }, { label: "Save and go on", primary: true, onClick: () => rigProfSaveAll().then(go) }]);
   }
+  // Fecha o perfil em uso: o rig fica sem perfil. Nada muda nas câmeras nem no projeto; o perfil continua guardado
+  // como foi salvo. Com mudanças não salvas, pergunta antes: fechando sem salvar, elas continuam nas câmeras mas não
+  // entram no perfil.
+  function rigProfClose() {
+    const d = rigProf.data;
+    if (!d || !d.current) return;
+    const name = d.current;
+    const go = () => rigProfCall("none").then((r) => {
+      if (!r || r.error) return;
+      closeMenu();
+      log('Rig profile "' + name + '" closed', "ok"); toast('Rig profile "' + name + '" closed');
+      recordAction({ label: 'Close rig profile "' + name + '"', undo: () => rigProfCall("use", name), redo: () => rigProfCall("none") });
+    });
+    if (!d.unsaved) { go(); return; }
+    const parts = d.parts.filter((p) => p.status === "changed").map((p) => RIG_PARTS[p.key].toLowerCase());
+    const list = parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : parts[0] || "rig";
+    dialog('Save the changes to "' + name + '" before closing it?',
+      "The " + list + " changed and " + (parts.length > 1 ? "are" : "is") + " not saved in the profile. Closing changes nothing on the cameras: without saving, the profile stays as it was saved before.",
+      [{ label: "Cancel" }, { label: "Close without saving", onClick: go }, { label: "Save and close", primary: true, onClick: () => rigProfSaveAll().then(go) }]);
+  }
   function rigProfLoad(name) {
     // (com mudanças não salvas, a pergunta T2 já diz o que acontece: não pergunta duas vezes)
     if (rigProf.data && rigProf.data.unsaved) { rigProfGuard('"' + name + '" is loaded', () => rigProfDoLoad(name)); return; }
@@ -12290,7 +12299,8 @@
           // uso, com "Current rig" menor e mais fraco ao lado; esse perfil não se repete na lista)
           const inUse = d0.current || "";
           // (sem perfil em uso a linha aparece, mas não se escolhe; dono, 2026-12-28)
-          if (part && part.exists) opts.push(["@current", inUse || "Current rig", !inUse, inUse ? "Current rig" : "No rig profile"]);
+          // (sem perfil em uso a linha do rig de agora não aparece; dono, 2026-12-28)
+          if (part && part.exists && inUse) opts.push(["@current", inUse, false, "Current rig"]);
           d0.profiles.filter((x) => x[HAS[key]] && !(part && part.exists && x.name === inUse)).forEach((x) => opts.push([x.name, x.name]));
           const note = el("div", "rig-new-note", noteOf(key));
           const sel = csSelect(opts, "", (val) => { src[key] = val; note.textContent = noteOf(key); });
@@ -12316,7 +12326,8 @@
               undo: () => rigProfCall("delete", v).then(() => (fromProfile ? rigProfCall("restore", snap, before).then(rigProfApplied) : rigProfCall("use", before))),
               redo: () => rigProfCall("import", v, blob).then(() => (fromProfile ? rigProfCall("load", v).then(rigProfApplied) : rigProfCall("use", v))) }))
               // Alguma parte ficou do zero: a pergunta da configuração guiada (G1c, escolha do dono em 2026-12-27)
-              .then(() => { if (wantAsk) setTimeout(() => gsAsk(v, Object.assign({}, src), before), 0); });
+              .then(() => { if (wantAsk) setTimeout(() => gsAsk(v, Object.assign({}, src), before,
+                () => rigProfCall("delete", v).then(() => (fromProfile ? rigProfCall("restore", snap, before).then(rigProfApplied) : rigProfCall("use", before)))), 0); });
           }); });
           // Nada vem do rig de agora, e o perfil em uso tem mudanças não salvas: pergunta antes (pedido do dono, 2026-12-20)
           const dd = rigProf.data, keepsCurrent = Object.keys(src).some((k) => src[k] === "@current");
@@ -12354,7 +12365,7 @@
     const ask = gs.deferAsk; gs.deferAsk = null; gs.hold = 0;
     if (ask) setTimeout(() => { if (!gs.open && !gs.asking && !rupd.open) { if (ask.loaded) rigCamerasWindow(ask); else rigAsk(ask); } }, 300);
   }
-  function gsAsk(name, src, cur) {
+  function gsAsk(name, src, cur, dropNew) {
     gs.asking = true; gs.hold = 0;
     const ICON = { order: "orderBtn", settings: "camSettingsBtn", alignment: "alignBtn" };
     const box = el("div", "gs-ask"), on = {}, cards = {};
@@ -12378,7 +12389,7 @@
     });
     dialog('Set up "' + name + '" now?', "The checked parts are set up now, one after the other. The unchecked parts are skipped.",
       [{ label: "Later", cancel: true, onClick: () => { gs.asking = false; gsAskFlush(); } },
-        { label: "Set up now", primary: true, onClick: () => { gs.asking = false; gsStart(name, Object.keys(RIG_PARTS).filter((k) => on[k])); } }], box);
+        { label: "Set up now", primary: true, onClick: () => { gs.asking = false; gsStart(name, Object.keys(RIG_PARTS).filter((k) => on[k]), dropNew); } }], box);
     $("dialogOverlay").querySelector(".dialog").classList.add("gs-ask-dialog");
     go = ui.dialogActions.lastElementChild;
     paint();
@@ -12395,11 +12406,11 @@
       if (cur) b.setAttribute("aria-current", "step");
       if (cur && sub) {
         b.textContent = "";
-        b.append((i + 1) + " " + RIG_PARTS[k], el("span", "cs-sub-sep", "›"), sub.names[sub.at]);
+        b.append((i + 1) + " " + RIG_PARTS[k], el("span", "cs-sub-sep", "›"), sub.label || sub.names[sub.at]);
         const pr = el("span", "cs-sub-prog");
         sub.names.forEach((n, j) => pr.appendChild(el("i", j <= sub.at ? "on" : "")));
         b.appendChild(pr);
-        b.dataset.sub = sub.names[sub.at];
+        b.dataset.sub = sub.label || sub.names[sub.at];
         b.setAttribute("aria-label", (i + 1) + " " + RIG_PARTS[k] + ", " + sub.names[sub.at] + ", screen " + (sub.at + 1) + " of " + sub.names.length);
       }
       box.appendChild(b);
@@ -12416,13 +12427,13 @@
     };
     left.forEach(put); f.appendChild(el("span", "spacer")); right.forEach(put);
   }
-  function gsStart(name, parts) {
+  function gsStart(name, parts, dropNew) {
     if (!parts.length || gs.open) return;
     closeMenu();
     if (gs.photos) orderPhotosDrop();
     orderWindowForget();
     // (o ⌘Z não volta além do começo do roteiro, como no Update profile; cada passo dele é um passo do ⌘Z)
-    Object.assign(gs, { open: true, name, parts, at: 0, done: {}, photos: null, orderShow: null, base: history.undo.length, run: (gs.run || 0) + 1, moving: false });
+    Object.assign(gs, { open: true, name, parts, at: 0, done: {}, photos: null, orderShow: null, base: history.undo.length, run: (gs.run || 0) + 1, moving: false, dropNew: dropNew || null });
     log('Rig profile "' + name + '": guided setup (' + parts.map((k) => RIG_PARTS[k].toLowerCase()).join(", ") + ")", "tech");
     gsShow();
   }
@@ -12569,15 +12580,17 @@
     gsFootPut($("orderSetupFoot"), [["Cancel", "btn-secondary", gsCancel]], right);
   }
   // ----- Etapa Camera settings: a tabela de hoje; as ferramentas numa linha, os botões de andar embaixo (R3) -----
+  const GS_CS_HELP = "Camera settings: set every camera the way this rig shoots. A value in <b>All cameras</b> goes to every camera. <b>Test shot</b> shows how the photos look.";
   function gsCsUi(on) {
     const sheet = $("camSettingsOverlay").querySelector(".cs-sheet"), p = $("csHelpText"), mb = $("csMatchBtn");
     if (!gsCsUi.help) gsCsUi.help = p.innerHTML;
     sheet.classList.toggle("gset", on);
     $("csTitleText").textContent = on ? gsTitle() : "Camera settings";
-    p.innerHTML = on ? "Camera settings: set every camera the way this rig shoots. A value in <b>All cameras</b> goes to every camera. <b>Test shot</b> shows how the photos look." : gsCsUi.help;
+    p.innerHTML = on ? GS_CS_HELP : gsCsUi.help;
     // (um botão principal só na tela: o de avançar)
     mb.classList.toggle("btn-primary", !on); mb.classList.toggle("btn-secondary", on);
     $("csSetupFoot").innerHTML = ""; $("csSetupSteps").innerHTML = "";
+    gsToolPaint.sig = null; document.querySelectorAll(".gs-tool-note").forEach((e) => e.remove());
     if (!on) return;
     gsSteps($("csSetupSteps"));
     // (a altura do cabeçalho: a tela das marcas do Calibrate with chart começa embaixo dele)
@@ -12590,6 +12603,40 @@
     const right = [["Skip this part", "btn-secondary", gsSkip]];
     if (gsKey() === "settings") right.push([gsNextLabel(), "btn-primary", gsSettingsNext]);
     gsFootPut($("csSetupFoot"), left, right);
+    // Ferramentas da etapa (Match automatically, Calibrate with chart): forma SA com o texto T3 (escolhas do dono,
+    // 2026-12-28). Quem abre e troca de tela é a própria ferramenta; aqui só se acompanha.
+    if (!gsCsUi.tool && window.MutationObserver) {
+      gsCsUi.tool = new MutationObserver(() => gsToolPaint());
+      ["csMatch", "csCardPick", "csStep1", "csStep2", "csStep3"].forEach((id) => gsCsUi.tool.observe($(id), { attributes: true, attributeFilter: ["class"] }));
+      ["csMatchSub", "csCardText", "csCardTitle"].forEach((id) => gsCsUi.tool.observe($(id), { childList: true, characterData: true, subtree: true }));
+    }
+    gsToolPaint();
+  }
+  // Com uma ferramenta aberta na etapa Camera settings: o alto do roteiro continua; o botão da etapa diz
+  // "2 Camera settings › Match automatically" com os traços das telas dela; a linha embaixo do título diz onde a pessoa
+  // está; a instrução da ferramenta vai para o rodapé dela, à esquerda dos botões. O bloco de título dela some (CSS).
+  function gsToolPaint() {
+    const sheet = $("camSettingsOverlay").querySelector(".cs-sheet");
+    if (!gs.open || !sheet.classList.contains("gset") || gsKey() !== "settings") return;
+    const m = $("csMatch"), c = $("csCardPick");
+    let tool = null;
+    if (!c.classList.contains("hidden")) {
+      const chart = $("csCardTitle").textContent === "Chart";
+      tool = { name: chart ? "Calibrate with chart" : "Match automatically", names: [chart ? "Chart" : "Gray card"], at: 0, where: chart ? "" : "Gray card", text: $("csCardText").textContent, foot: c.querySelector(".cs-card-foot") };
+    } else if (!m.classList.contains("hidden")) {
+      const st = [$("csStep1"), $("csStep2"), $("csStep3")], at = Math.max(0, st.findIndex((x) => x.classList.contains("on")));
+      tool = { name: "Match automatically", names: st.map((x) => x.dataset.name || ""), at, where: (at + 1) + " of 3 · " + (st[at].dataset.name || ""), text: $("csMatchSub").textContent, foot: m.querySelector(".cs-match-foot") };
+    }
+    const sig = tool ? [tool.name, tool.where, tool.text].join("|") : "";
+    if (sig === gsToolPaint.sig) return;
+    gsToolPaint.sig = sig;
+    document.querySelectorAll(".gs-tool-note").forEach((e) => e.remove());
+    const help = $("csHelpText");
+    if (!tool) { help.innerHTML = GS_CS_HELP; gsSteps($("csSetupSteps")); return; }
+    help.textContent = "";
+    help.append(el("b", "", tool.name), (tool.where ? " · " + tool.where : "") + ".");
+    gsSteps($("csSetupSteps"), { names: tool.names, at: tool.at, label: tool.name });
+    if (tool.foot) tool.foot.prepend(el("span", "gs-tool-note", tool.text));
   }
   // As fotos do rig são um conjunto só (dono, 2026-12-28): as da etapa Camera order aparecem aqui recolhidas (o
   // primeiro Test shot só as mostra; o seguinte tira outras), e as de um Test shot daqui valem na etapa Camera order
@@ -12675,16 +12722,27 @@
     }));
   }
   // ----- Sair -----
+  // Sair no meio apaga o perfil que estava sendo criado (decisão do dono, 2026-12-28; antes ficava o que já tinha sido
+  // gravado). O que já foi para as câmeras fica nelas. O ⌘Z traz o perfil de volta e reabre o roteiro onde estava.
   function gsCancel() {
-    dialog("Leave the setup?", "The parts already set up stay saved in \u201c" + gs.name + "\u201d. The others stay as they are. \u2318Z opens the setup again where you left it.",
-      [{ label: "Keep setting up", cancel: true }, { label: "Leave", primary: true, onClick: gsLeave }]);
+    dialog("Leave the setup?", "The rig profile \u201c" + gs.name + "\u201d is deleted, with what was already set up in it. Nothing changes on the cameras. \u2318Z brings the profile back and opens the setup again where you left it.",
+      [{ label: "Keep setting up", cancel: true }, { label: "Leave and delete", primary: true, onClick: gsLeave }]);
   }
   function gsLeave() {
     const names = order.open && order.setup ? orderGallery.items.map((i) => i.name) : null, before = gsSnap(names);
+    const name = gs.name, run = gs.run, drop = gs.dropNew || (() => rigProfCall("delete", name));
     if (order.open && order.setup) { order.onDone = null; closeOrder(false); }
     gsAlignDrop();
+    gs.deferAsk = null;  // (o aviso das câmeras guardado era sobre o perfil que vai embora)
     gsClose(false);
-    gsRecord("Close the setup of \u201c" + gs.name + "\u201d", before, gsSnap());
+    const closed = gsSnap();
+    rigProfBlob("export", name).then((blob) => { rigProf.quietUntil = Date.now() + 10000; return Promise.resolve(drop()).then(() => {
+      const text = 'Rig profile "' + name + '" deleted: its setup was left';
+      toast(text); log(text, "ok");
+      recordAction({ label: "Leave the setup of \u201c" + name + "\u201d (profile deleted)", orderFlow: true,
+        undo: () => { if (gs.run !== run) return false; rigProf.quietUntil = Date.now() + 10000; return rigProfCall("import", name, blob).then(() => rigProfCall("use", name)).then(() => { gsGo(before); return true; }); },
+        redo: () => { if (gs.run !== run) return false; gsGo(closed); rigProf.quietUntil = Date.now() + 10000; return Promise.resolve(drop()).then(() => true); } });
+    }); });
   }
   function gsClose(finished) {
     gsCsUi(false);
@@ -13713,7 +13771,16 @@
     m.setAttribute("role", "menu");
     // À esquerda: os perfis (um clique carrega, depois da confirmação) e o perfil novo
     const left = el("div", "rig-prof-left");
-    left.appendChild(el("span", "project-menu-label", "Profiles"));
+    // "Profiles" e, na mesma linha à direita, "Close profile" discreto, como o "Clear recent" do menu dos projetos
+    // (dono, 2026-12-28): fica sem nenhum perfil em uso
+    const plab = el("div", "project-menu-label project-menu-recent", "Profiles");
+    if (d.current) {
+      const cl = el("button", "project-menu-clear rig-prof-close", "Close profile");
+      cl.type = "button"; cl.title = 'Stop using "' + d.current + '": no rig profile in use (Cmd/Ctrl+Z brings it back)';
+      cl.addEventListener("click", (e) => { e.stopPropagation(); rigProfClose(); });
+      plab.appendChild(cl);
+    }
+    left.appendChild(plab);
     if (!d.profiles.length) left.appendChild(el("p", "rig-prof-empty", "No profiles yet."));
     // (cada perfil: o nome, que carrega, e os ícones de renomear e apagar; pedido do dono, 2026-11-28)
     const icon = (cls, col, label, svg, onClick) => { const x = el("button", "rig-prof-icon " + cls); x.innerHTML = svg; x.dataset.col = col; x.dataset.key = label.replace(/^\S+ "|"$/g, ""); x.title = label; x.setAttribute("aria-label", label); x.addEventListener("click", onClick); return x; };
@@ -15465,8 +15532,7 @@
     more.addEventListener("keydown", (e) => { if (e.key === "Escape" && csTagPop) { e.stopPropagation(); pinned = false; csTagPopClose(); } });
     cell.appendChild(more);
   }
-  function renderCamSettings() { renderCamSettingsNow(); csFlashRows(); }
-  function renderCamSettingsNow() {
+  function renderCamSettings() {
     csTagPopClose();
     // (a tabela segue a ordem das câmeras de agora, sem precisar de Read again depois de reordenar; dono, 2026-12-27)
     { const pos = {}; placedCameras().forEach((c) => { pos[c.name] = c.order; }); camSettings.forEach((c) => { if (pos[c.camera]) c.order = pos[c.camera]; }); camSettings.sort((a, b) => a.order - b.order); }

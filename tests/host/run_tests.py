@@ -4501,6 +4501,15 @@ def scenario_rig_setup(t, name, photos):
         check(t, "setup: 'Camera settings →' saves the camera order in the profile and opens step 2 in a window of the same size: the Camera settings table, its tools in their own line, and below it Cancel, '← Camera order', Skip this part, 'Camera alignment →' (the only main button)",
               ok2 and c1["title"] == "Set up the rig profile \u201cNight shoot\u201d" and csteps() == ["1 ✓", "2 Camera settings*", "3"] and cfoot() == ["Cancel", "← Camera order", "Skip this part", "Camera alignment →"]
               and c1["done"] == "none" and c1["tip"] == "none" and not c1["match"] and c1["rect"] == o1["rect"] and c1["order"].endswith("cs-foot|csSetupFoot"), (c1, o1["rect"], csteps(), cfoot()))
+        # (formas SA e T3, escolhas do dono em 2026-12-28) Match automatically dentro da etapa
+        t.js("() => document.getElementById('csMatchBtn').click()"); time.sleep(1.5)
+        tq = "() => { const on = document.querySelector('#csSetupSteps .cs-step.on'), m = document.getElementById('csMatch'), n = m.querySelector('.cs-match-foot .gs-tool-note'), h = document.querySelector('#camSettingsOverlay .cs-head').getBoundingClientRect(); return { open: !m.classList.contains('hidden'), chip: on.textContent, sub: on.dataset.sub || '', prog: [...on.querySelectorAll('.cs-sub-prog i')].map(i => i.classList.contains('on') ? '1' : '0').join(''), line: document.getElementById('csHelpText').textContent, head: getComputedStyle(m.querySelector('.cs-match-head')).display, note: n ? n.textContent.slice(0, 31) : '', below: Math.abs(m.getBoundingClientRect().top - h.bottom) < 2 }; }"
+        m1 = t.js(tq)
+        hit("#csMatch", "Cancel"); time.sleep(0.8)
+        m2 = t.js(tq)
+        check(t, "setup: Match automatically opens inside the step: the top of the setup stays, the step button says '2 Camera settings › Match automatically' with three dashes, the line under the title says where the person is, the tool's own title is gone and its instruction is in its footer; Cancel brings the step back",
+              m1 == {"open": True, "chip": "2 Camera settings›Match automatically", "sub": "Match automatically", "prog": "100", "line": "Match automatically · 1 of 3 · Choose.", "head": "none", "note": "Choose what the app may change.", "below": True}
+              and not m2["open"] and m2["chip"] == "2 Camera settings" and m2["line"].startswith("Camera settings: set every camera"), (m1, m2))
         ph = t.js("() => { const b = document.getElementById('csTestBox'); return [!b.classList.contains('hidden'), b.classList.contains('collapsed'), b.querySelector('.gallery-title').textContent, b.querySelectorAll('.carousel li').length, [...b.querySelectorAll('.gallery-actions button')].filter(x => getComputedStyle(x).display !== 'none').map(x => x.textContent)]; }")
         check(t, "setup: the photos taken in the Camera order step are in Camera settings, folded (Show photos)", ph == [True, True, "Test shot", 4, ["Show photos"]], ph)
         t.shot("setup-settings")
@@ -4521,7 +4530,7 @@ def scenario_rig_setup(t, name, photos):
         t.page.keyboard.press("Escape"); time.sleep(0.5)
         ask = [t.dialog_title(), t.js("() => [...document.querySelectorAll('#dialogActions button')].map(b => b.textContent)")]
         t.dialog_click("Keep setting up"); time.sleep(0.4)
-        check(t, "setup: Esc asks before leaving (Keep setting up / Leave), and Keep setting up stays", ask == ["Leave the setup?", ["Keep setting up", "Leave"]] and cs_open() and cfoot()[-1] == "Camera alignment →", (ask, cfoot()))
+        check(t, "setup: Esc asks before leaving (Keep setting up / Leave and delete), and Keep setting up stays", ask == ["Leave the setup?", ["Keep setting up", "Leave and delete"]] and cs_open() and cfoot()[-1] == "Camera alignment →", (ask, cfoot()))
         hit("#csSetupFoot", "Camera alignment →")
         choice = lambda: t.js("() => { const o = document.getElementById('alModeOverlay'); return o.classList.contains('hidden') ? null : [...o.querySelectorAll('.al-mode-actions button')].map(b => b.textContent + (b.disabled ? '-' : '')); }")
         ok3 = t.wait(lambda: choice() is not None and prof(api("list"), "Night shoot")["hasSettings"], 20)
@@ -4593,9 +4602,12 @@ def scenario_rig_setup(t, name, photos):
         check(t, "setup: with only Camera settings ticked, the window opens on it as the only step: Cancel, Skip this part, Finish setup (no back button)", asked and one and cfoot() == ["Cancel", "Skip this part", "Finish setup"], (csteps(), cfoot()))
         t.shot("setup-one-step")
         hit("#csSetupFoot", "Cancel"); time.sleep(0.4)
-        t.dialog_click("Leave"); time.sleep(0.8)
-        e = prof(api("list"), "Day shoot")
-        check(t, "setup: Cancel, then Leave, closes the setup; what was not set up stays empty", t.js("() => document.getElementById('camSettingsOverlay').classList.contains('hidden')") and bool(e) and not e["hasOrder"] and not e["hasSettings"] and not e["hasAlignment"], e)
+        was = "Night shoot"
+        t.dialog_click("Leave and delete"); time.sleep(1.5)
+        e = api("list")
+        # (decisão do dono, 2026-12-28: sair no meio apaga o perfil que estava sendo criado; antes ele ficava)
+        check(t, "setup: Cancel, then Leave and delete, closes the setup and deletes the profile that was being created; the profile of before is in use again",
+              t.js("() => document.getElementById('camSettingsOverlay').classList.contains('hidden')") and prof(e, "Day shoot") is None and e["current"] == was, (e["current"], [p["name"] for p in e["profiles"]]))
         t.dismiss()
         asked = open_new("Dusk shoot")
         tick("order"); tick("alignment")
@@ -4683,7 +4695,7 @@ def scenario_rig_setup_undo(t, name, photos):
         t.js("() => document.getElementById('promptOk').click()")
         t.wait(lambda: (t.dialog_title() or "").startswith('Start "Probe"'), 5)
         np = t.js("() => [...document.querySelector('#dialogOverlay .rig-new-card select').options].map(o => [o.value, o.textContent, o.disabled, o.dataset.tag || ''])")
-        check(t, "new-from: with no rig profile in use, 'Current rig · No rig profile' is listed but cannot be chosen", np == [["", "From scratch", False, ""], ["@current", "Current rig", True, "No rig profile"]], np)
+        check(t, "new-from: with no rig profile in use, the list has no line for the current rig", np == [["", "From scratch", False, ""]], np)
         t.dialog_click("Cancel"); time.sleep(0.4); t.page.keyboard.press("Escape"); time.sleep(0.4)
         start("Night shoot")
         # (a) no começo do roteiro o ⌘Z não desfaz o que veio antes (a criação do perfil)
@@ -4754,12 +4766,13 @@ def scenario_rig_setup_undo(t, name, photos):
         undo(); time.sleep(0.5)
         hit("#csSetupFoot", "Cancel"); time.sleep(0.3)
         text = t.js("() => document.getElementById('dialogText').textContent")
-        t.dialog_click("Leave"); time.sleep(0.8)
-        h1 = where(); undo(); h2 = where(); redo(); h3 = where()
-        check(t, "setup undo: after Leave, ⌘Z opens the setup again where it was, and ⇧⌘Z closes it again (the question says so)", h1.startswith("closed") and h2 == "settings 1 ✓,2 Camera settings*,3" and h3.startswith("closed") and "\u2318Z opens the setup again" in text, (h1, h2, h3, text))
-        undo(); time.sleep(0.5)
+        t.dialog_click("Leave and delete"); time.sleep(1.5)
+        h1 = (where(), prof("Night shoot")); undo(); time.sleep(0.8); h2 = (where(), bool(prof("Night shoot")), (prof("Night shoot") or {}).get("hasOrder")); redo(); time.sleep(0.8); h3 = (where(), prof("Night shoot"))
+        check(t, "setup undo: Leave and delete deletes the profile; ⌘Z brings it back with what it had and opens the setup again where it was; ⇧⌘Z closes and deletes again (the question says so)",
+              h1 == ("closed ", None) and h2 == ("settings 1 ✓,2 Camera settings*,3", True, True) and h3 == ("closed ", None) and "\u2318Z brings the profile back" in text, (h1, h2, h3, text))
+        undo(); time.sleep(0.8)
         # (i) terminar numa etapa só e desfazer
-        hit("#csSetupFoot", "Cancel"); time.sleep(0.3); t.dialog_click("Leave"); time.sleep(0.8)
+        hit("#csSetupFoot", "Cancel"); time.sleep(0.3); t.dialog_click("Leave and delete"); time.sleep(1.5)
         t.dismiss()
         start("Day shoot", untick=("order", "alignment"))
         t.wait(lambda: where() == "settings 1 Camera settings*", 15); time.sleep(0.8)
@@ -4786,10 +4799,22 @@ def scenario_rig_setup_undo(t, name, photos):
         redo(); time.sleep(0.2)
         fl2 = t.js(flq)
         # (a que pisca é a câmera que a pessoa moveu, no desfazer e no refazer: antes piscava sempre a mesma linha)
-        check(t, "undo: with Camera settings open, undoing or redoing a camera move reorders the table and the row of the camera that was moved blinks",
-              mv and o1 != rows0 and fl == [[rows0[1]], rows0] and fl2 == [[rows0[1]], o1], (mv, rows0, o1, fl, fl2))
+        check(t, "undo: with Camera settings open, undoing or redoing a camera move reorders the table, with no blinking rows there (the owner asked to take them out)",
+              mv and o1 != rows0 and fl == [[], rows0] and fl2 == [[], o1], (mv, rows0, o1, fl, fl2))
         undo(); time.sleep(1.2)
         t.js("() => document.getElementById('csDone').click()"); time.sleep(0.5)
+        # (k) Close profile, ao lado de PROFILES (dono, 2026-12-28): fica sem perfil; ⌘Z traz de volta
+        api("use", "Day shoot"); t.js("() => window.onCoreEvent({ type: 'rigProfilesChanged' })"); time.sleep(1.0)
+        t.js("() => document.getElementById('rigProfileBtn').click()"); time.sleep(0.6)
+        cb = t.js("() => { const b = document.querySelector('.rig-profile-menu .rig-prof-close'), l = b && b.parentElement; return b ? [b.textContent, l.firstChild.textContent, Math.abs(b.getBoundingClientRect().top - l.getBoundingClientRect().top) < 12] : null; }")
+        t.js("() => document.querySelector('.rig-profile-menu .rig-prof-close').click()"); time.sleep(1.0)
+        k1 = (api("list")["current"], t.dialog_title(), t.js("() => !!document.querySelector('.rig-profile-menu')"))
+        undo(); k2 = api("list")["current"]; redo(); k3 = api("list")["current"]
+        t.js("() => document.getElementById('rigProfileBtn').click()"); time.sleep(0.6)
+        k4 = t.js("() => !!document.querySelector('.rig-profile-menu .rig-prof-close')")
+        t.page.keyboard.press("Escape"); time.sleep(0.3)
+        check(t, "rig profile: 'Close profile' beside PROFILES closes the profile in use (no profile in use, menu closed); ⌘Z brings it back, ⇧⌘Z closes again; with no profile in use the button is not there",
+              cb == ["Close profile", "Profiles", True] and k1 == ("", False, False) and k2 == "Day shoot" and k3 == "" and not k4, (cb, k1, k2, k3, k4))
     finally:
         t.dismiss()
         if _photos_was is None: t.env.pop("STILLPOINT_FAKE_PHOTOS", None)
