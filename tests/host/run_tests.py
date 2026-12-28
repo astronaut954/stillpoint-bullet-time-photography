@@ -3837,7 +3837,7 @@ def scenario_align_entry(t, name, photos):
         t.js("() => document.getElementById('camSettingsBtn').click()"); time.sleep(1.0)
         t.js("() => document.getElementById('csTest').click()")
         t.wait(lambda: t.js("() => document.getElementById('csTestBox').classList.contains('has-photos')"), 30)
-        check(t, "align entry: the Test shot has no 'Align cameras' button any more", t.js("() => !document.getElementById('csAlignBtn') && [...document.querySelectorAll('#csGallery .gallery-actions button')].map(b => b.textContent.trim()).join('|') === 'Hide photos'"))
+        check(t, "align entry: the Test shot has no 'Align cameras' button any more", t.js("() => !document.getElementById('csAlignBtn') && [...document.querySelectorAll('#csGallery .gallery-actions button')].filter(b => getComputedStyle(b).display !== 'none').map(b => b.textContent.trim()).join('|') === 'Hide photos'"))
         t.js("() => document.getElementById('csDone').click()"); time.sleep(0.6)
         # Manual (dono, 2026-12-17/18): escolhe-se Manual na janela de escolha, Fire, e a tela de ajuste abre direto,
         # sem marcas e sem etapas; o que a pessoa ajusta à mão é o que fica guardado
