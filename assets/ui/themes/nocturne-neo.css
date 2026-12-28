@@ -3975,3 +3975,14 @@ td.cs-rigratio .cs-sel.diff { width: auto; max-width: 118px; }
 .cs-sheet.gset .cs-match { top: var(--gs-head, 0px); }
 .cs-sheet.gset .cs-match > .cs-match-head, .cs-sheet.gset .cs-card-pick > .cs-card-head { display: none; }
 .gs-tool-note { font: 12px/1.45 var(--noct-font-sans); color: var(--noct-text-muted); max-width: 620px; }
+
+/* F1 (2026-12-28): no roteiro, a fileira de ferramentas do Camera settings fica logo abaixo do título */
+.cs-sheet.gset > .cs-foot { border-top: 0; border-bottom: 1px solid var(--noct-border); }
+/* E3 (2026-12-28): rodapé do menu Rig profile com quatro números */
+.rig-profile-menu .rig-prof-stats { display: flex; gap: 22px; }
+.rig-profile-menu .rig-prof-stat { display: grid; gap: 2px; }
+.rig-profile-menu .rig-prof-stat b { font: 700 16px var(--noct-font-mono); color: var(--noct-text); }
+.rig-profile-menu .rig-prof-stat span { font: 700 9px var(--noct-font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--noct-text-muted); }
+.rig-profile-menu .rig-prof-stat.miss b { color: var(--noct-danger); }
+.rig-profile-menu .rig-prof-stat.new b { color: var(--noct-primary); }
+.rig-profile-menu .rig-prof-stat.zero b { color: var(--noct-text-dim); }

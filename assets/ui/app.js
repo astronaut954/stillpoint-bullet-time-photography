@@ -12585,6 +12585,8 @@
     const sheet = $("camSettingsOverlay").querySelector(".cs-sheet"), p = $("csHelpText"), mb = $("csMatchBtn");
     if (!gsCsUi.help) gsCsUi.help = p.innerHTML;
     sheet.classList.toggle("gset", on);
+    // (F1, escolha do dono em 2026-12-28: no roteiro as ferramentas ficam acima da tabela; embaixo, só a navegação)
+    { const tools = sheet.querySelector(".cs-foot"); if (on) sheet.querySelector(".cs-head").after(tools); else $("csSetupFoot").before(tools); }
     $("csTitleText").textContent = on ? gsTitle() : "Camera settings";
     p.innerHTML = on ? GS_CS_HELP : gsCsUi.help;
     // (um botão principal só na tela: o de avançar)
@@ -12724,25 +12726,17 @@
   // ----- Sair -----
   // Sair no meio apaga o perfil que estava sendo criado (decisão do dono, 2026-12-28; antes ficava o que já tinha sido
   // gravado). O que já foi para as câmeras fica nelas. O ⌘Z traz o perfil de volta e reabre o roteiro onde estava.
+  // (dono, 2026-12-28 à noite: voltou atrás; sair do roteiro mantém o perfil, como era antes)
   function gsCancel() {
-    dialog("Leave the setup?", "The rig profile \u201c" + gs.name + "\u201d is deleted, with what was already set up in it. Nothing changes on the cameras. \u2318Z brings the profile back and opens the setup again where you left it.",
-      [{ label: "Keep setting up", cancel: true }, { label: "Leave and delete", primary: true, onClick: gsLeave }]);
+    dialog("Leave the setup?", "The parts already set up stay saved in \u201c" + gs.name + "\u201d. The others stay as they are. \u2318Z opens the setup again where you left it.",
+      [{ label: "Keep setting up", cancel: true }, { label: "Leave", primary: true, onClick: gsLeave }]);
   }
   function gsLeave() {
     const names = order.open && order.setup ? orderGallery.items.map((i) => i.name) : null, before = gsSnap(names);
-    const name = gs.name, run = gs.run, drop = gs.dropNew || (() => rigProfCall("delete", name));
     if (order.open && order.setup) { order.onDone = null; closeOrder(false); }
     gsAlignDrop();
-    gs.deferAsk = null;  // (o aviso das câmeras guardado era sobre o perfil que vai embora)
     gsClose(false);
-    const closed = gsSnap();
-    rigProfBlob("export", name).then((blob) => { rigProf.quietUntil = Date.now() + 10000; return Promise.resolve(drop()).then(() => {
-      const text = 'Rig profile "' + name + '" deleted: its setup was left';
-      toast(text); log(text, "ok");
-      recordAction({ label: "Leave the setup of \u201c" + name + "\u201d (profile deleted)", orderFlow: true,
-        undo: () => { if (gs.run !== run) return false; rigProf.quietUntil = Date.now() + 10000; return rigProfCall("import", name, blob).then(() => rigProfCall("use", name)).then(() => { gsGo(before); return true; }); },
-        redo: () => { if (gs.run !== run) return false; gsGo(closed); rigProf.quietUntil = Date.now() + 10000; return Promise.resolve(drop()).then(() => true); } });
-    }); });
+    gsRecord("Close the setup of \u201c" + gs.name + "\u201d", before, gsSnap());
   }
   function gsClose(finished) {
     gsCsUi(false);
@@ -13834,10 +13828,11 @@
       try { miss = rigMissingNow(); fresh = rigNewNow(); } catch (e) {}
       if (miss.length || fresh.length) {
         const foot = el("div", "rig-prof-upd");
-        const t = el("span", "", "The cameras connected are not this profile’s: ");
-        if (miss.length) t.appendChild(el("span", "eq-miss", "−" + miss.length));
-        if (miss.length && fresh.length) t.appendChild(document.createTextNode(" "));
-        if (fresh.length) t.appendChild(el("span", "eq-new", "+" + fresh.length));
+        // (E3, escolha do dono em 2026-12-28: quatro números com nome no lugar de "−N +M")
+        const t = el("div", "rig-prof-stats");
+        const inProf = (d.profiles.find((x) => x.inUse) || {}).cameras || 0;
+        [[inProf, "in the profile", ""], [cameras.filter((c) => c.connected).length, "connected", ""], [miss.length, "not connected", miss.length ? "miss" : "zero"], [fresh.length, "new", fresh.length ? "new" : "zero"]]
+          .forEach(([n, label, cls]) => { const b = el("div", "rig-prof-stat" + (cls ? " " + cls : "")); b.append(el("b", "", String(n)), el("span", "", label)); t.appendChild(b); });
         const go = el("button", "rig-prof-act primary", "Update profile…");
         go.setAttribute("role", "menuitem"); go.dataset.col = "5"; go.dataset.key = "update";
         go.disabled = !cameras.some((c) => c.connected);
