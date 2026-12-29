@@ -4026,3 +4026,9 @@ td.cs-rigratio .cs-sel.diff { width: auto; max-width: 118px; }
 .rig-tag.new { color: var(--noct-primary); border-color: var(--noct-primary); }
 .rig-new-note.other { display: flex; flex-wrap: wrap; gap: 6px; white-space: normal; overflow: visible; }
 .rig-new-note.other .rig-new-line { flex: 0 0 100%; }
+/* Padrão do app para a frase sob o título de uma janela (dono, 2026-12-29): a do Camera settings: letra sem serifa de
+   13px, cor apagada, 4px abaixo do título. Valem também: Export sessions, Reorder cameras e Gray card / chart. */
+.export-head h3 small#exportSub { margin-top: 4px; font: 500 13px/1.35 var(--noct-font-sans); letter-spacing: 0; color: var(--noct-text-muted); }
+#orderOverlay .sheet-head p#orderHelp { margin: 4px 0 0; font-size: 13px; color: var(--noct-text-muted); }
+#orderOverlay .sheet.upd .sheet-head p#orderHelp { margin: 0; }
+.cs-card-head p { margin: 4px 0 0; font-size: 13px; }
