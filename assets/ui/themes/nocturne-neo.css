@@ -4025,4 +4025,4 @@ td.cs-rigratio .cs-sel.diff { width: auto; max-width: 118px; }
 .rig-tag.miss { color: var(--noct-danger); border-color: var(--noct-danger); }
 .rig-tag.new { color: var(--noct-primary); border-color: var(--noct-primary); }
 .rig-new-note.other { display: flex; flex-wrap: wrap; gap: 6px; white-space: normal; overflow: visible; }
-.rig-tag.plain { color: var(--noct-text-muted); border-color: var(--noct-border); }
+.rig-new-note.other .rig-new-line { flex: 0 0 100%; }

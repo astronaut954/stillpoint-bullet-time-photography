@@ -12296,7 +12296,7 @@
         const noteOf = (key) => {
           const v = src[key];
           if (!v) return "Starts empty. You set it up later.";
-          if (v === "@current") return "The rig in use, as the cameras are now.";
+          if (v === "@current") return "The rig in use, as the cameras are now · " + plural((d0.rigCameras || []).length, "camera", "cameras");
           const p = d0.profiles.find((x) => x.name === v);
           return p ? "Saved " + p[AT[key]] + " · " + plural(p.cameras, "camera", "cameras") : "";
         };
@@ -12322,9 +12322,11 @@
             const o = rigOtherCameras(src[key]);
             note.classList.toggle("other", !!o);
             if (!o) return;
+            // (a linha de sempre, com quantas câmeras o perfil copiado tem, fica em texto normal acima das etiquetas; dono, 2026-12-29)
+            const line = el("span", "rig-new-line", note.textContent);
             note.textContent = "";
+            note.appendChild(line);
             note.appendChild(el("span", "rig-tag amber", "Other cameras"));
-            note.appendChild(el("span", "rig-tag plain", o.total + " in the profile"));  // (quantas o perfil copiado tem; dono, 2026-12-29)
             if (o.miss) note.appendChild(el("span", "rig-tag miss", o.miss + " not connected"));
             if (o.fresh) note.appendChild(el("span", "rig-tag new", o.fresh + " new"));
           };
