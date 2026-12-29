@@ -12268,6 +12268,19 @@
     : /[\\/:*?"<>|]/.test(v) ? 'The name cannot have / \\ : * ? " < > |' : / $|\.$/.test(v) ? "The name cannot end with a space or a dot."
     : rigProf.data && rigProf.data.profiles.some((p) => p.name.toLowerCase() === v.toLowerCase() && p.name !== except) ? "There is already a profile with that name." : "");
   // Perfil novo: o nome e, depois, de onde ele parte (decisão do dono, 2026-11-28): do que o Project tem agora, ou vazio
+  // Um perfil (ou o rig de agora, "@current") comparado com as câmeras ligadas: quantas dele não estão ligadas e
+  // quantas ligadas não estão nele. null quando bate, ou quando não há o que comparar.
+  function rigOtherCameras(source) {
+    const d = rigProf.data;
+    if (!source || !d) return null;
+    const p = source === "@current" ? null : d.profiles.find((x) => x.name === source);
+    const names = source === "@current" ? (d.rigCameras || []).map((c) => c.name) : p && p.names;
+    const live = cameras.filter((c) => c.connected).map((c) => c.name);
+    if (!names || !names.length || !live.length) return null;
+    const inProf = new Set(names), on = new Set(live);
+    const miss = names.filter((n) => !on.has(n)).length, fresh = live.filter((n) => !inProf.has(n)).length;
+    return miss || fresh ? { miss, fresh, total: names.length, live: live.length } : null;
+  }
   function rigProfNew() {
     $("promptInput").dataset.folderName = "profile";
     promptDialog("New rig profile", "A rig profile keeps the camera order, the camera settings and the alignment under a name, to use in any project.", "", "Next",
@@ -12303,7 +12316,18 @@
           if (part && part.exists && inUse) opts.push(["@current", inUse, false, "Current rig"]);
           d0.profiles.filter((x) => x[HAS[key]] && !(part && part.exists && x.name === inUse)).forEach((x) => opts.push([x.name, x.name]));
           const note = el("div", "rig-new-note", noteOf(key));
-          const sel = csSelect(opts, "", (val) => { src[key] = val; note.textContent = noteOf(key); sel.classList.toggle("from-prof", !!val); });
+          // (W2, escolha do dono em 2026-12-29: perfil salvo com outras câmeras: três etiquetas sob a lista)
+          const paint = () => {
+            note.textContent = noteOf(key);
+            const o = rigOtherCameras(src[key]);
+            note.classList.toggle("other", !!o);
+            if (!o) return;
+            note.textContent = "";
+            note.appendChild(el("span", "rig-tag amber", "Other cameras"));
+            if (o.miss) note.appendChild(el("span", "rig-tag miss", o.miss + " not connected"));
+            if (o.fresh) note.appendChild(el("span", "rig-tag new", o.fresh + " new"));
+          };
+          const sel = csSelect(opts, "", (val) => { src[key] = val; paint(); sel.classList.toggle("from-prof", !!val); });
           sel.classList.add("rig-new-sel");
           // (D1, escolha do dono em 2026-12-28: os perfis vêm sob o título "Copy from a profile", cada um com o ícone de
           // rig, que também aparece na caixa fechada; assim um perfil chamado "From scratch" não se confunde com a opção)

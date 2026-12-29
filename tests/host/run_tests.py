@@ -5022,7 +5022,19 @@ def scenario_rig_update(t, name, photos):
         t.js("() => document.querySelector('#dialogOverlay .al-ask-row.many .al-ask-chev').click()"); time.sleep(0.3)
         check(t, "align notice: the arrow closes it again", t.js("() => { const r = document.querySelector('#dialogOverlay .al-ask-row.many'); return !r.classList.contains('open') && r.querySelector('.al-ask-names').textContent.includes('more'); }"))
         t.dialog_click("Cancel"); time.sleep(0.4)
+        # (W2, 2026-12-29) janela Start … from…: origem salva com outras câmeras leva as etiquetas; "From scratch" não
         t.page.click("#rigProfileBtn"); time.sleep(0.6)
+        t.js("() => document.querySelector('.rig-profile-menu .rig-prof-new').click()"); time.sleep(0.5)
+        t.page.fill("#promptInput", "Tag probe"); time.sleep(0.2)
+        t.js("() => document.getElementById('promptOk').click()"); time.sleep(0.8)
+        w2 = t.js("""() => { const c = document.querySelector('#dialogOverlay .rig-new-card'), s = c.querySelector('select'), n = c.querySelector('.rig-new-note');
+          const read = () => [n.classList.contains('other'), [...n.querySelectorAll('.rig-tag')].map(x => x.textContent), n.textContent];
+          const a = read(); s.value = '@current'; s.dispatchEvent(new Event('change')); const b = read(); s.value = ''; s.dispatchEvent(new Event('change')); return [a, b, read()]; }""")
+        check(t, "new profile: a source saved with other cameras shows the tags 'Other cameras' and how many are not connected, under its list; From scratch shows the plain note",
+              w2[0] == [False, [], "Starts empty. You set it up later."] and w2[1][0] and w2[1][1] == ["Other cameras", "2 not connected"] and w2[2] == w2[0], w2)
+        t.dialog_click("Cancel"); time.sleep(0.8)
+        if not t.js("() => !!document.querySelector('.rig-profile-menu')"):
+            t.page.click("#rigProfileBtn"); time.sleep(0.6)
         bar = t.js("() => { const f = document.querySelector('.rig-prof-upd'); return f ? f.textContent : ''; }")
         check(t, "update profile: with other cameras connected, the Rig profile menu ends with the four numbers (in the profile, connected, not connected, new) and 'Update profile…' (N3, E3)",
               re.sub(r"^\d+in the profile\d+connected", "", bar) == "2not connected35newUpdate profile…", bar)

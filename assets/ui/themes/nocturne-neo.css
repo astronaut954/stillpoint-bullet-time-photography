@@ -4018,3 +4018,10 @@ td.cs-rigratio .cs-sel.diff { width: auto; max-width: 118px; }
 .cs-test.zoom { position: static; }
 /* (dono, 2026-12-29) a frase sob o título volta ao Camera settings normal, com a letra da tela do roteiro */
 .cs-sheet:not(.gset) #csHelpText { display: block; margin: 4px 0 0; font-size: 13px; }
+
+/* W2 (2026-12-29): perfil salvo com outras câmeras: etiquetas sob a lista da janela Start … from… (e na pergunta do roteiro) */
+.rig-tag { display: inline-block; font: 700 9px var(--noct-font-mono); letter-spacing: .12em; text-transform: uppercase; padding: 3px 7px; border: 1px solid; white-space: nowrap; }
+.rig-tag.amber { color: var(--noct-pending); border-color: var(--noct-pending); }
+.rig-tag.miss { color: var(--noct-danger); border-color: var(--noct-danger); }
+.rig-tag.new { color: var(--noct-primary); border-color: var(--noct-primary); }
+.rig-new-note.other { display: flex; flex-wrap: wrap; gap: 6px; white-space: normal; overflow: visible; }

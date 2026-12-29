@@ -4954,10 +4954,15 @@ namespace
             for (const std::string& name : RigProfile::Names(root))
             {
                 const RigProfile::Profile p = RigProfile::Load(root, name);
+                std::string names = "[";
+                for (const auto& [serial, cam] : p.state.cameras)
+                    names += (names.size() > 1 ? "," : "") + JsonString(cam.name);
                 profiles += (profiles.size() > 1 ? "," : "") + Json("profile").Add("name", name).Add("cameras", static_cast<int>(p.state.cameras.size()))
                     .Add("inUse", name == current)
                     .Add("hasOrder", p.hasOrder).Add("hasSettings", p.hasSettings).Add("hasAlignment", p.hasAlignment)
-                    .Add("orderAt", p.orderAt).Add("settingsAt", p.settingsAt).Add("alignmentAt", p.alignmentAt).Str();
+                    .Add("orderAt", p.orderAt).Add("settingsAt", p.settingsAt).Add("alignmentAt", p.alignmentAt)
+                    // (os nomes das câmeras do perfil: a janela do perfil novo avisa quando ele foi salvo com outras câmeras)
+                    .Raw("names", names + "]").Str();
             }
             std::string parts = "[";
             const RigProfile::Profile cur = current.empty() ? RigProfile::Profile() : RigProfile::Load(root, current);
