@@ -4001,3 +4001,4 @@ td.cs-rigratio .cs-sel.diff { width: auto; max-width: 118px; }
 #csBody td.cs-rec-conflict .cs-rec-q { border-color: var(--noct-danger); }
 /* (dono, 2026-12-29) lista de câmeras: mais respiro entre a última câmera de um grupo e o título do grupo seguinte */
 #cameraList li:not(.rig-miss-head) + li.rig-miss-head { margin-top: 14px; }
+#csBody td.cs-rec-conflict .cs-rec-box .cs-rec-caret::before, #csBody td.cs-rec-conflict .cs-rec-box.same .cs-rec-caret::before { border-top-color: var(--noct-danger); }

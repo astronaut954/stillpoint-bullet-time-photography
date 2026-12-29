@@ -15205,7 +15205,7 @@
       const frame = (node) => { const f = el("span", "cs-rec-box same" + (crop ? " crop" : "")); f.append(node, shoot()); if (crop) f.appendChild(caret()); return f; };
       if (!rec) { td.append(frame(csText("—", "na", "Not known yet: it shows after a photo from this camera, or when the camera reports its ratio."))); return td; }
       const conflict = csRatioConflict(c);
-      const conflictText = conflict ? "Photo: " + rec + " · camera reports " + conflict + ". They differ: check the camera, then take the photo again." : "";
+      const conflictText = conflict ? "Photo: " + rec + " · camera reports " + conflict + ". They differ: check the camera." : "";
       if (conflict) td.classList.add("cs-rec-conflict");
       if (!rig || rec === rig) {
         td.append(frame(crop ? pick(rec, "cs-rec") : el("span", "cs-rec", rec)));
