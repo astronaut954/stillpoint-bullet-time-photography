@@ -12324,6 +12324,7 @@
             if (!o) return;
             note.textContent = "";
             note.appendChild(el("span", "rig-tag amber", "Other cameras"));
+            note.appendChild(el("span", "rig-tag plain", o.total + " in the profile"));  // (quantas o perfil copiado tem; dono, 2026-12-29)
             if (o.miss) note.appendChild(el("span", "rig-tag miss", o.miss + " not connected"));
             if (o.fresh) note.appendChild(el("span", "rig-tag new", o.fresh + " new"));
           };

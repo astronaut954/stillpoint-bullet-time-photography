@@ -5031,7 +5031,7 @@ def scenario_rig_update(t, name, photos):
           const read = () => [n.classList.contains('other'), [...n.querySelectorAll('.rig-tag')].map(x => x.textContent), n.textContent];
           const a = read(); s.value = '@current'; s.dispatchEvent(new Event('change')); const b = read(); s.value = ''; s.dispatchEvent(new Event('change')); return [a, b, read()]; }""")
         check(t, "new profile: a source saved with other cameras shows the tags 'Other cameras' and how many are not connected, under its list; From scratch shows the plain note",
-              w2[0] == [False, [], "Starts empty. You set it up later."] and w2[1][0] and w2[1][1] == ["Other cameras", "2 not connected"] and w2[2] == w2[0], w2)
+              w2[0] == [False, [], "Starts empty. You set it up later."] and w2[1][0] and w2[1][1][0] == "Other cameras" and re.fullmatch(r"\d+ in the profile", w2[1][1][1]) and w2[1][1][2:] == ["2 not connected"] and w2[2] == w2[0], w2)
         t.dialog_click("Cancel"); time.sleep(0.8)
         if not t.js("() => !!document.querySelector('.rig-profile-menu')"):
             t.page.click("#rigProfileBtn"); time.sleep(0.6)
