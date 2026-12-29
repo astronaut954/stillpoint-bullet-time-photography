@@ -492,9 +492,9 @@ def scenario_rig_ratio(t, name, photos):
     check(t, "Camera settings: the Rig ratio column has the rig's ratio in All cameras, and each camera shows what it records and how much of each photo is used (the ones that differ in amber)",
           cs[0] > 0 and cs[1] == "16:9" and [x.replace(" ", "") for x in cs[2]].count("3:2?") == 7 and cs[2].count("16:9") == 1 and "keeps" not in " ".join(cs[2]) and "100%" not in " ".join(cs[2]), cs)
     t.js("() => document.querySelector('#csBody .cs-rec-diff').click()"); time.sleep(0.5)
-    menu = t.js("() => { const m = document.querySelector('.app-menu, .popup-menu, [class*=menu]:not(.hidden) .cs-rec-why'); const why = document.querySelector('.cs-rec-why'); const root = why ? why.closest('[class*=menu]') : null; return root ? [why.textContent, [...root.querySelectorAll('button')].map(b => b.textContent + (b.disabled ? ' [off]' : ''))] : null; }")
-    check(t, "Camera settings: clicking a camera that differs explains it and offers to set the rig's ratio on this camera or on all that differ",
-          bool(menu) and menu[0].startswith("This camera records 3:2. In the 16:9 of the rig, 84% of each photo is used.") and len(menu[1]) == 2 and menu[1][0].startswith("Set 16:9 on this camera") and menu[1][1].startswith("Set 16:9 on the 7 cameras that differ"), menu)
+    menu = t.js("() => { const ms = [...document.querySelectorAll('body > .app-menu:not(#appMenu)')]; const root = ms.find(m => [...m.querySelectorAll('button')].some(b => b.textContent.startsWith('Set 16:9'))); const q = document.querySelector('#csBody .cs-rec-diff').closest('td').querySelector('.cs-rec-q'); return root ? [root.querySelector('.cs-rec-why') ? 'text' : '', [...root.querySelectorAll('button')].map(b => b.textContent + (b.disabled ? ' [off]' : '')), q.dataset.itip] : null; }")
+    check(t, "Camera settings: clicking a camera that differs offers to set the rig's ratio on this camera or on all that differ, with no text in the menu (the explanation is in the ?, including that the app cannot change this camera)",
+          bool(menu) and menu[0] == "" and menu[2].startswith("3:2 · keeps 84% of each photo in the 16:9 of the rig.") and menu[2].endswith("The app cannot change the ratio of this camera: change it in the camera menu.") and len(menu[1]) == 2 and menu[1][0].startswith("Set 16:9 on this camera") and menu[1][1].startswith("Set 16:9 on the 7 cameras that differ"), menu)
     t.page.keyboard.press("Escape"); time.sleep(0.3)
     if t.js("() => document.getElementById('camSettingsOverlay').classList.contains('hidden')"):
         t.js("() => document.getElementById('camSettingsBtn').click()"); time.sleep(5)
@@ -507,7 +507,7 @@ def scenario_rig_ratio(t, name, photos):
     r1 = t.js("() => { const q = [...document.querySelectorAll('#csBody td.cs-rigratio .cs-rec-q')].find(q => /Photo: 3:2/.test(q.dataset.itip)); const td = q && q.closest('td'); return td ? [td.querySelector('.cs-rec-diff').textContent, q.dataset.itip, document.querySelectorAll('#csBody td.cs-rec-cannot, #csBody td.cs-rec-conflict').length] : null; }")
     # (dono, 2026-12-29: a foto só confere; não muda a câmera nem diz que não conseguiu mudar)
     check(t, "Camera settings: the small button next to a camera's ratio takes a photo of it and only shows what it records: the row stays amber, the ? says the ratio, how much is kept and 'Photo: 3:2', and the camera is not changed",
-          nb == 8 and bool(r1) and r1[0] == "3:2" and r1[1] == "3:2 · keeps 84% of each photo in the 16:9 of the rig. Photo: 3:2." and r1[2] == 0, (nb, r1))
+          nb == 8 and bool(r1) and r1[0] == "3:2" and r1[1] == "3:2 · keeps 84% of each photo in the 16:9 of the rig. Photo: 3:2. The app cannot change the ratio of this camera: change it in the camera menu." and r1[2] == 0, (nb, r1))
     t.wait(lambda: t.js("() => !document.querySelector('#csBody .cs-rec-shot:disabled')"), 15)
     t.js("() => %s.querySelector('.cs-rec-shot').click()" % cell(False))
     t.wait(lambda: t.js("() => !!document.querySelector('#csBody td.cs-rigratio .cs-rec-q.calm')"), 25)

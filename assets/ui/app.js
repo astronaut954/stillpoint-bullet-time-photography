@@ -15013,7 +15013,7 @@
     // (a lista abre sempre da caixa inteira: clicar na proporção ou na seta dá a mesma lista, no mesmo lugar)
     anchor = (anchor.closest && anchor.closest(".cs-rec-box")) || anchor;
     const now = recordedRatio(c), r = anchor.getBoundingClientRect(), items = [];
-    if (why) items.push({ html: el("div", "cs-rec-why", why) }, "-");
+    // (dono, 2026-12-29: a lista não leva texto; a explicação fica no "?" ao lado da caixa)
     if (!choices.length) items.push({ html: el("div", "cs-rec-why", "The app cannot change the ratio of this camera: change it in the camera menu, then check it with the photo icon.") });
     choices.forEach(([code, label]) => items.push({ label, current: label === now, onClick: () => {
       csSet(c.camera, "aspect", +code);
@@ -15101,6 +15101,8 @@
     else log(camera + " records " + shot + (shot === rig ? ", the ratio of the rig" : "") + " (checked with a photo)", "ok");
     csRender();
   }
+  // A câmera aceita, pelo cabo, a proporção pedida?
+  function csRatioCanSet(c, ratio) { const a = c.settings && c.settings.aspect; return !!(a && a.available && a.choices.some(([, l]) => l === ratio)); }
   // O que a câmera informa pelo cabo (vazio quando ela não informa)
   function csRatioSays(c) { const a = c.settings && c.settings.aspect; return a && a.available && RATIOS[a.label] ? a.label : ""; }
   // A foto de conferência saiu numa proporção e a câmera informa outra: caso raro, em vermelho
@@ -15218,7 +15220,8 @@
       // (o "keeps N%" fica dentro de um "?", para a coluna ocupar menos; dono, 2026-12-23)
       const q = el("span", "cs-rec-q", "?");
       q.dataset.itip = conflict ? conflictText + " In the " + rig + " of the rig, " + rec + " keeps " + keep + "%."
-        : rec + " · keeps " + keep + "% of each photo in the " + rig + " of the rig." + (got && got.note ? " " + got.note : "");
+        : rec + " · keeps " + keep + "% of each photo in the " + rig + " of the rig." + (got && got.note ? " " + got.note : "")
+          + (!crop && !csRatioCanSet(c, rig) ? " The app cannot change the ratio of this camera: change it in the camera menu." : "");
       if (got && got.status === "cannot") td.classList.add("cs-rec-cannot");
       // (o botão da foto, bem pequeno, fica dentro do quadro da proporção; dono, 2026-12-23)
       const box = el("span", "cs-rec-box" + (crop ? " crop" : "")); box.append(b, shoot());
@@ -15232,9 +15235,6 @@
         const can = differ.filter((x) => choice(x) !== null);
         const mine = choice(c);
         const items = [
-          { html: el("div", "cs-rec-why", "This camera records " + rec + ". In the " + rig + " of the rig, " + keep + "% of each photo is used."
-            + (mine === null ? " It does not allow changing the ratio over USB: change it in the camera menu." : "")) },
-          "-",
           { label: "Set " + rig + " on this camera", disabled: mine === null, dim: mine === null, onClick: () => csSet(c.camera, "aspect", +mine) },
           { label: "Set " + rig + " on the " + plural(differ.length, "camera that differs", "cameras that differ"), disabled: !can.length, dim: !can.length,
             onClick: () => {
