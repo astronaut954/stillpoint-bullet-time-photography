@@ -15106,7 +15106,9 @@
   // O que a câmera informa pelo cabo (vazio quando ela não informa)
   function csRatioSays(c) { const a = c.settings && c.settings.aspect; return a && a.available && RATIOS[a.label] ? a.label : ""; }
   // A foto de conferência saiu numa proporção e a câmera informa outra: caso raro, em vermelho
-  function csRatioConflict(c) { const got = csCheck.got[c.camera], says = csRatioSays(c); return got && got.photo && says && says !== got.ratio ? says : ""; }
+  // (vale a foto do botão da câmera e também a do último Test shot, que já mede a proporção de cada foto)
+  function csRatioPhoto(c) { const got = csCheck.got[c.camera], t = csTest.ratios[c.camera]; return got ? (got.photo ? got.ratio : "") : (t && RATIOS[t.shot] ? t.shot : ""); }
+  function csRatioConflict(c) { const ph = csRatioPhoto(c), says = csRatioSays(c); return ph && says && says !== ph ? says : ""; }
   function recordedRatio(c) {
     const got = csCheck.got[c.camera];
     if (got && RATIOS[got.ratio]) return got.ratio;
@@ -15230,7 +15232,8 @@
       const choice = (cam) => { const a = cam.settings.aspect; const o = a && a.available && a.choices.find(([, l]) => l === rig); return o ? o[0] : null; };
       b.addEventListener("click", () => {
         if (crop) { csRatioMenu(c, b, "This camera records " + rec + ". In the " + rig + " of the rig, " + keep + "% of each photo is used."); return; }
-        const r = b.getBoundingClientRect();
+        // (o menu abre alinhado com a caixa inteira da proporção, não com o texto dentro dela; dono, 2026-12-29)
+        const r = (b.closest(".cs-rec-box") || b).getBoundingClientRect();
         const differ = camSettings.filter((x) => { const q = recordedRatio(x); return q && q !== rig; });
         const can = differ.filter((x) => choice(x) !== null);
         const mine = choice(c);
@@ -15249,7 +15252,7 @@
         // (dono, 2026-12-29: com uma câmera só fora da proporção do rig, os dois botões faziam a mesma coisa; o
         // segundo só aparece com duas ou mais)
         if (differ.length < 2) items.pop();
-        popupMenuAt(r.left, r.bottom + 2, items);
+        popupMenuAt(r.left - 2, r.bottom + 2, items);
       });
       return td;
     }
