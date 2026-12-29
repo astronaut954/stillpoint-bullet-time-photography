@@ -12407,15 +12407,17 @@
     const box = el("div", "gs-ask"), on = {}, cards = {};
     const from = (k) => (src[k] === "@current" ? cur : src[k]);
     const noteOf = (k) => (!src[k] ? "Empty" : src[k] === "@current" ? (cur ? 'Copied from "' + cur + '"' : "From the current rig") : 'Copied from "' + src[k] + '"');
-    // As etapas que as partes marcadas dão: uma parte copiada de um perfil com outras câmeras vira a etapa Cameras (uma
-    // só, no lugar da primeira delas); o alinhamento, copiado ou não, é sempre a etapa Camera alignment
+    // As etapas que as partes marcadas dão. Uma parte copiada de um perfil com outras câmeras põe antes dela a etapa
+    // Cameras (uma só). Na ordem, a etapa Cameras é a própria etapa (a tela Positions é a da ordem); os ajustes e o
+    // alinhamento continuam com a etapa deles depois. (Antes os ajustes copiados sumiam dentro da etapa Cameras e o
+    // roteiro pulava o Camera settings; gravação do dono, 2026-12-29)
     const stepsOf = () => {
       const list = [], num = {};
       Object.keys(RIG_PARTS).forEach((k) => {
         if (!on[k]) return;
-        const key = other[k] && k !== "alignment" ? "cameras" : k;
-        if (!list.includes(key)) list.push(key);
-        num[k] = list.indexOf(key) + 1;
+        if (other[k] && k !== "alignment" && !list.includes("cameras")) list.push("cameras");
+        if (k === "order" && other[k]) { num[k] = list.indexOf("cameras") + 1; return; }
+        list.push(k); num[k] = list.length;
       });
       return { list, num };
     };
@@ -13836,6 +13838,9 @@
         if (setup) {
           rupd.setup = false; gs.moving = false;
           if (gs.run !== setup.run) return;
+          // (o aviso "The cameras changed since … was saved" guardado desde a criação do perfil já não vale: o perfil
+          // agora é o das câmeras ligadas. Ele aparecia ao sair do roteiro; gravação do dono, 2026-12-29)
+          gs.deferAsk = null;
           gs.done.cameras = true;
           gsAdvance();
           const afterGs = gsSnap();

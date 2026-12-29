@@ -4980,7 +4980,8 @@ def scenario_rig_setup_cameras(t, name, photos):
         t.js("() => document.querySelector('.rig-profile-menu .rig-prof-new').click()"); time.sleep(0.5)
         t.page.fill("#promptInput", "Dusk shoot"); time.sleep(0.2)
         t.js("() => document.getElementById('promptOk').click()"); time.sleep(0.8)
-        t.js("() => { const s = document.querySelector('#dialogOverlay .rig-new-card select'); s.value = '@current'; s.dispatchEvent(new Event('change')); }"); time.sleep(0.4)
+        # (ordem e ajustes copiados do perfil com outras câmeras: a etapa Cameras vem uma vez só e o Camera settings continua no roteiro)
+        t.js("() => { [...document.querySelectorAll('#dialogOverlay .rig-new-card select')].slice(0, 2).forEach((s) => { s.value = '@current'; s.dispatchEvent(new Event('change')); }); }"); time.sleep(0.4)
         t.button("Create profile")
         t.wait(lambda: (t.dialog_title() or "").startswith("Set up"), 20); time.sleep(0.5)
         q = t.js("""() => { const d = document.querySelector('#dialogOverlay .dialog');
@@ -4988,7 +4989,7 @@ def scenario_rig_setup_cameras(t, name, photos):
             cards: [...d.querySelectorAll('.gs-card')].map(c => [c.dataset.part, c.querySelector('input').checked, c.classList.contains('other'), [...c.querySelectorAll('.rig-tag')].map(x => x.textContent).join(), c.querySelector('.gs-num').textContent]) }; }""")
         check(t, "setup cameras: the question shows the tags of the profile with other cameras, and the copied part comes checked, in amber, with 'Other cameras', as step 1",
               q["tags"] == ["\u201cTest Rig\u201d has other cameras", "2 not connected"]
-              and q["cards"] == [["order", True, True, "Other cameras", "Step 1"], ["settings", True, False, "", "Step 2"], ["alignment", True, False, "", "Step 3"]], q)
+              and q["cards"] == [["order", True, True, "Other cameras", "Step 1"], ["settings", True, True, "Other cameras", "Step 2"], ["alignment", True, False, "", "Step 3"]], q)
         before = prof_count = lambda: next((p["cameras"] for p in api("list")["profiles"] if p["name"] == "Dusk shoot"), None)
         n0 = prof_count()
         t.dialog_click("Set up now"); time.sleep(2.0)
@@ -5017,8 +5018,9 @@ def scenario_rig_setup_cameras(t, name, photos):
         check(t, "setup cameras: \u2318Z undoes the update (the profile is the one of before) and reopens the Changes screen inside the setup; \u21e7\u2318Z updates again and returns to the next step",
               u1 == s2 and n2 == 62 and u2 == s3 and n3 == 60, (u1, n2, u2, n3))
         t.js("() => [...document.querySelectorAll('#csSetupFoot button')].find(b => b.textContent === 'Cancel').click()"); time.sleep(0.4)
-        t.dialog_click("Leave"); time.sleep(1.0)
-        check(t, "setup cameras: Cancel, Leave closes the setup", t.js("() => document.getElementById('camSettingsOverlay').classList.contains('hidden') && document.getElementById('rigUpdOverlay').classList.contains('hidden')"))
+        t.dialog_click("Leave"); time.sleep(2.5)
+        check(t, "setup cameras: Cancel, Leave closes the setup, and the old warning about other cameras does not come up (the profile was updated)",
+              t.js("() => document.getElementById('camSettingsOverlay').classList.contains('hidden') && document.getElementById('rigUpdOverlay').classList.contains('hidden')") and not t.dialog_title(), t.dialog_title())
     finally:
         t.dismiss()
         for k, v in _was.items():
