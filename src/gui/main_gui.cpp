@@ -692,6 +692,12 @@ namespace
                     order = cam.orderPrefix;
                     if (cam.fake && order == 2)
                         quirk = "Simulated camera: always shoots 16:9, whatever Ratio says (to test the aspect ratio warning).";
+                    if (const char* demo = std::getenv("STILLPOINT_FAKE_RATIO_DEMO"); cam.fake && demo && *demo && std::string(demo) != "0")
+                    {
+                        if (order == 6) quirk = "Simulated camera: its ratio cannot be changed from the app.";
+                        if (order == 8) quirk = "Simulated camera: reports 16:9 but always shoots 3:2.";
+                        if (order == 10) quirk = "Simulated camera: does not report its ratio; only a photo shows it.";
+                    }
                 }
             // STILLPOINT_FAKE_TAGS=1 (só câmeras simuladas): etiquetas de mentira ao lado do nome, cada vez mais por
             // câmera (a 1ª sem nenhuma, a 2ª com uma, a 3ª com duas...), para ver como a tela fica com muitos avisos
@@ -1399,6 +1405,8 @@ namespace
         // STILLPOINT_FAKE_WRONG_RATIO=<n>: a câmera simulada n também entrega sempre 16:9 (como a 02), para ver o aviso
         // de proporção em mais de uma câmera
         int fakeWrongRatio = 0;
+        // STILLPOINT_FAKE_RATIO_DEMO=1: todos os casos da coluna Rig ratio do Camera settings (ver camera_settings_canon.cpp)
+        const bool fakeRatioDemo = [] { const char* v = std::getenv("STILLPOINT_FAKE_RATIO_DEMO"); return v && *v && std::string(v) != "0"; }();
         if (const char* wrongEnv = std::getenv("STILLPOINT_FAKE_WRONG_RATIO")) fakeWrongRatio = std::atoi(wrongEnv);
         std::vector<double> fakeFocal;
         if (const char* text = std::getenv("STILLPOINT_FAKE_FOCAL"); text && *text)
@@ -2142,6 +2150,9 @@ namespace
                                     ratio = st.value == 1 ? 4.0 / 3.0 : st.value == 2 ? 16.0 / 9.0 : st.value == 7 ? 1.0 : 1.5;
                             if (cam.orderPrefix == 2 || (fakeWrongRatio > 0 && cam.orderPrefix == fakeWrongRatio))
                                 ratio = 16.0 / 9.0;
+                            // (STILLPOINT_FAKE_RATIO_DEMO: a câmera 8 fotografa sempre em 3:2, o que for que ela informe)
+                            if (fakeRatioDemo && cam.orderPrefix == 8)
+                                ratio = 1.5;
                             if (fakeLook)
                             {
                                 // "Antes" = os ajustes com que a câmera simulada fez a primeira foto desta execução;

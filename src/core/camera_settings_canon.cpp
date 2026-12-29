@@ -3,6 +3,7 @@
 // Reference, cap. 5.2). Cada câmera informa, por EdsGetPropertyDesc, os valores que
 // aceita naquele momento; só esses aparecem como opção.
 
+#include <cstdlib>
 #include "camera_settings.h"
 
 #include <cstdio>
@@ -228,6 +229,7 @@ namespace
     {
         long long iso = 0x58, tv = 0x70, av = 0x30, expcomp = 0, wb = 1, style = 0x81, drive = 0, metering = 3, aspect = 0;
         bool aspectFixed = false;  // câmera que não aceita mudar a proporção pelo USB
+        bool aspectHidden = false; // câmera que não informa a proporção (STILLPOINT_FAKE_RATIO_DEMO)
         int kelvin = 5200, shiftAB = 0, shiftGM = 0, contrast = 0, saturation = 0, colorTone = 0;
     };
     std::map<std::string, FakeState>& FakeStates()
@@ -256,6 +258,13 @@ namespace
             // Proporção: as câmeras 2 e 4 em 16:9; a 6 não aceita mudar pelo USB (para testar o Match)
             s.aspect = (n == 2 || n == 4) ? 2 : 0;
             s.aspectFixed = n == 6;
+            // STILLPOINT_FAKE_RATIO_DEMO=1 (só simulação; pedido do dono, 2026-12-29): todos os casos da coluna Rig ratio.
+            // A câmera 8 informa 16:9 mas fotografa em 3:2 (a foto contradiz a câmera); a 10 não informa a proporção.
+            if (const char* demo = std::getenv("STILLPOINT_FAKE_RATIO_DEMO"); demo && *demo && std::string(demo) != "0")
+            {
+                if (n == 8) s.aspect = 2;
+                if (n == 10) s.aspectHidden = true;
+            }
             it = states.emplace(cam.shortName, s).first;
         }
         return it->second;
@@ -290,7 +299,11 @@ namespace
         out.settings.push_back(FakeSetting("wb", f.wb, &kWhiteBalance, { 0, 1, 2, 3, 4, 5, 8, 9 }));
         out.settings.push_back(FakeSetting("style", f.style, &kPictureStyle, { 0x81, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87 }));
         out.settings.push_back(FakeSetting("quality", 0x00130000 | 0x0000FF00 | 0x000000F0 | 0x0000000F, nullptr, { }, true));
-        out.settings.push_back(FakeSetting("aspect", f.aspect, &kAspect, { 0, 1, 2, 7 }, f.aspectFixed));
+        {
+            CameraSetting a = FakeSetting("aspect", f.aspect, &kAspect, { 0, 1, 2, 7 }, f.aspectFixed);
+            if (f.aspectHidden) { a.available = false; a.label.clear(); a.choices.clear(); }
+            out.settings.push_back(a);
+        }
         out.settings.push_back(FakeSetting("drive", f.drive, &kDrive, { 0x00, 0x01, 0x10, 0x11 }));
         out.settings.push_back(FakeSetting("focus", 3, &kFocus, { }, true));
         out.focusManual = true;
