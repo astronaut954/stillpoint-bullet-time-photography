@@ -15231,7 +15231,7 @@
         const differ = camSettings.filter((x) => { const q = recordedRatio(x); return q && q !== rig; });
         const can = differ.filter((x) => choice(x) !== null);
         const mine = choice(c);
-        popupMenuAt(r.left, r.bottom + 2, [
+        const items = [
           { html: el("div", "cs-rec-why", "This camera records " + rec + ". In the " + rig + " of the rig, " + keep + "% of each photo is used."
             + (mine === null ? " It does not allow changing the ratio over USB: change it in the camera menu." : "")) },
           "-",
@@ -15245,7 +15245,11 @@
               log("Aspect ratio → " + rig + " on " + plural(pairs.length, "camera", "cameras"), "ok");
               recordAction({ label: "Aspect ratio → " + rig + " (" + plural(pairs.length, "camera", "cameras") + ")", camera: true, undo: back, redo: () => csSetMany("aspect", pairs) });
             } },
-        ]);
+        ];
+        // (dono, 2026-12-29: com uma câmera só fora da proporção do rig, os dois botões faziam a mesma coisa; o
+        // segundo só aparece com duas ou mais)
+        if (differ.length < 2) items.pop();
+        popupMenuAt(r.left, r.bottom + 2, items);
       });
       return td;
     }
