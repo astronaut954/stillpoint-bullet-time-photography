@@ -4360,9 +4360,14 @@ def scenario_rig_new_from(t, name, photos):
     btns = t.js("() => [...document.querySelectorAll('#dialogActions button')].map(b => b.textContent)")
     check(t, "new-from: after the name, the window has three boxes (Camera order, Camera settings, Camera alignment), each with its icon and a list that starts on 'From scratch'",
           [x["lab"] for x in c] == ["Camera order", "Camera settings", "Camera alignment"] and all(x["icon"] and x["val"] == "" and x["opts"][0] == "From scratch" for x in c) and btns == ["Cancel", "Create profile"], (c, btns))
+    # (D1, 2026-12-28) lista aberta: título antes dos perfis, ícone de rig neles; caixa fechada com o ícone só com perfil escolhido
+    t.page.click("#dialogOverlay .rig-new-card select"); time.sleep(0.4)
+    d1 = t.js("() => [...document.querySelector('.select-menu').children].map(e => e.tagName === 'BUTTON' ? [e.textContent, !!e.querySelector('.opt-icon')] : e.textContent)")
+    t.page.keyboard.press("Escape"); time.sleep(0.3)
+    d1 += t.js("() => { const s = document.querySelector('#dialogOverlay .rig-new-card select'), had = s.classList.contains('from-prof'); s.value = 'Base rig'; s.dispatchEvent(new Event('change')); const on = s.classList.contains('from-prof') && getComputedStyle(s).backgroundImage.split('url(').length === 3; s.value = ''; s.dispatchEvent(new Event('change')); return [had || s.classList.contains('from-prof'), on]; }")
     check(t, "new-from: each list offers the current rig and the profiles that have that part (nothing has an alignment here, so that list only has From scratch)",
           c[0]["opts"] == ["From scratch", "Work rig", "Base rig"] and c[1]["opts"] == ["From scratch", "Work rig", "Base rig"]
-          and t.js("() => [...document.querySelector('#dialogOverlay .rig-new-card select').options].map(o => [o.value, o.dataset.tag || ''])") == [["", ""], ["@current", "Current rig"], ["Base rig", ""]] and c[2]["opts"] == ["From scratch"], [x["opts"] for x in c])
+          and t.js("() => [...document.querySelector('#dialogOverlay .rig-new-card select').options].map(o => [o.value, o.dataset.tag || ''])") == [["", ""], ["@current", "Current rig"], ["Base rig", ""]] and c[2]["opts"] == ["From scratch"] and d1 == [["From scratch", False], "Copy from a profile", ["Work rigCurrent rig", True], ["Base rig", True], False, True], [x["opts"] for x in c])
     pick("order", "Base rig"); pick("settings", "@current"); time.sleep(0.8)
     t.shot("rig-new-from")
     geo = t.js("""() => { const d = document.querySelector('#dialogOverlay .dialog').getBoundingClientRect(), tx = document.getElementById('dialogTitle'), r = [...document.querySelectorAll('#dialogOverlay .rig-new-card')];

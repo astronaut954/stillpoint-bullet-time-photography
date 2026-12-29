@@ -12303,8 +12303,11 @@
           if (part && part.exists && inUse) opts.push(["@current", inUse, false, "Current rig"]);
           d0.profiles.filter((x) => x[HAS[key]] && !(part && part.exists && x.name === inUse)).forEach((x) => opts.push([x.name, x.name]));
           const note = el("div", "rig-new-note", noteOf(key));
-          const sel = csSelect(opts, "", (val) => { src[key] = val; note.textContent = noteOf(key); });
+          const sel = csSelect(opts, "", (val) => { src[key] = val; note.textContent = noteOf(key); sel.classList.toggle("from-prof", !!val); });
           sel.classList.add("rig-new-sel");
+          // (D1, escolha do dono em 2026-12-28: os perfis vêm sob o título "Copy from a profile", cada um com o ícone de
+          // rig, que também aparece na caixa fechada; assim um perfil chamado "From scratch" não se confunde com a opção)
+          [...sel.options].forEach((o, i) => { if (!o.value) return; o.dataset.icon = "rig"; if (i === 1) o.dataset.head = "Copy from a profile"; });
           // (L1, escolha do dono em 2026-12-26: uma linha por parte: ícone, nome, a lista e, embaixo dela, o que ela traz)
           const pickBox = el("div", "rig-new-pick"); pickBox.append(sel, note);
           card.append(lab, pickBox);
@@ -14667,6 +14670,8 @@
       const buttons = opts.map((o) => {
         const b = el("button", o.value === sel.value ? "current" : "", o.textContent);
         if (o.dataset.tag) b.appendChild(el("span", "opt-tag", o.dataset.tag));
+        if (o.dataset.icon === "rig") { const i = $("rigProfileBtn").querySelector("svg").cloneNode(true); i.classList.add("opt-icon"); b.prepend(i); }
+        if (o.dataset.head) b.head = el("div", "select-menu-head", o.dataset.head);
         b.type = "button";
         b.setAttribute("role", "option");
         if (o.disabled) b.disabled = true;
@@ -14683,6 +14688,7 @@
           const refocus = () => { if (!sel.isConnected && at >= 0) { const list = listNow(); const t = list[Math.min(at, list.length - 1)]; if (t) t.focus({ preventScroll: true }); } };
           refocus(); setTimeout(refocus, 0); setTimeout(refocus, 120);
         });
+        if (b.head) m.appendChild(b.head);
         m.appendChild(b);
         return b;
       });
