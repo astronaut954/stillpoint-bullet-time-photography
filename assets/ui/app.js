@@ -3819,8 +3819,8 @@
         foot.appendChild(note);
         btn("Cancel", "btn-secondary", alChooseCancel);
         btn("Skip this part", "btn-secondary", gsSkip);
-        const n1 = gs.parts.indexOf("order") + 1;
-        if (!had && gsAlignPhotos()) btn("Use the photos of step " + n1, "btn-secondary", gsAlignUse, { disabled: busy, title: "The photos taken in " + n1 + " Camera order, with no new shot" });
+        const ph1 = gsAlignPhotos(), from1 = ph1 ? ph1.from || "order" : "", n1 = gs.parts.indexOf(from1) + 1;
+        if (!had && ph1) btn("Use the photos of step " + n1, "btn-secondary", gsAlignUse, { disabled: busy, title: "The photos taken in " + n1 + " " + gsName(from1) + ", with no new shot" });
       } else {
         foot.appendChild(note);
         btn("Cancel", "btn-secondary", alChooseCancel);
@@ -5717,10 +5717,13 @@
     const keep = order.keep && !order.capturing && orderGallery.items.some((i) => i.file);
     order.keep = false;
     if (keep) rupd.photos = { session: order.session, items: orderGallery.items.slice() };
+    // (etapa Cameras do roteiro do perfil novo: as fotos da tela Positions valem como as do rig nas etapas seguintes,
+    // Camera settings e Camera alignment, sem tirar de novo; dono, 2026-12-29)
+    if (keep && rupd.setup) gs.photos = { session: order.session, items: orderGallery.items.slice(), from: "cameras" };
     // (configuração guiada: as fotos ficam para voltar a esta etapa e para o "Use the photos of step N" do alinhamento)
     const keepS = !!order.setup && !order.capturing && orderGallery.items.some((i) => i.file);
     order.setup = false;
-    if (keepS) gs.photos = { session: order.session, items: orderGallery.items.slice() };
+    if (keepS) gs.photos = { session: order.session, items: orderGallery.items.slice(), from: "order" };
     // (fotos novas na etapa 1 apagam as que o alinhamento da etapa 3 estava usando: ele recomeça)
     if (keep && rupd.alOn && al.session && al.session !== order.session) { rupd.alOn = false; rupd.alignPayload = null; }
     order.open = false;
@@ -12389,7 +12392,8 @@
   // como a etapa "Cameras", que são as telas Camera positions e Changes do Update profile dentro desta janela)
   const gsName = (k) => (k === "cameras" ? "Cameras" : RIG_PARTS[k]);
   const gsNextLabel = () => (gs.at + 1 < gs.parts.length ? gsName(gs.parts[gs.at + 1]) + " →" : "Finish setup");
-  const gsAlignPhotos = () => (gs.parts.includes("order") && gs.photos && gs.photos.session && gs.photos.items.some((i) => i.file) ? gs.photos : null);
+  // (as fotos do rig tiradas numa etapa anterior, qualquer uma: Camera order, Cameras ou o Test shot do Camera settings)
+  const gsAlignPhotos = () => (gs.photos && gs.photos.session && gs.photos.items.some((i) => i.file) && gs.parts.indexOf(gs.photos.from || "order") >= 0 && gs.parts.indexOf(gs.photos.from || "order") < gs.at ? gs.photos : null);
   // O aviso das câmeras que chegar enquanto o perfil novo é criado (ou com a pergunta aberta) espera: volta no Later,
   // ou ao sair do roteiro sem terminar. Se a pergunta não chegar a abrir, o aviso volta sozinho.
   function gsAskHold() {
@@ -12507,6 +12511,9 @@
   // Abre a etapa de agora. Camera settings e o alinhamento moram na mesma janela: indo de um para o outro ela fica.
   function gsShow() {
     const k = gsKey(), cs = $("camSettingsOverlay");
+    // (na etapa do alinhamento o Camera settings fica só de fundo: a faixa do Test shot não aparece nele enquanto o
+    // alinhamento dispara as câmeras; dono, 2026-12-29)
+    cs.querySelector(".cs-sheet").classList.toggle("gs-al", k === "alignment");
     if (k === "cameras") { gsCsUi(false); if (!cs.classList.contains("hidden")) closeCamSettingsNow(); gsCamerasOpen(); return; }
     if (k === "order") { gsCsUi(false); if (!cs.classList.contains("hidden")) closeCamSettingsNow(); gsOrderOpen(); return; }
     if (k === "settings" && cs.classList.contains("hidden")) openCamSettings(false);
@@ -12825,6 +12832,7 @@
     gsRecord("Close the setup of \u201c" + gs.name + "\u201d", before, gsSnap());
   }
   function gsClose(finished) {
+    $("camSettingsOverlay").querySelector(".cs-sheet").classList.remove("gs-al");
     gsCsUi(false);
     gs.open = false; gs.moving = false;
     if (!$("camSettingsOverlay").classList.contains("hidden")) closeCamSettingsNow();
@@ -16889,7 +16897,7 @@
     });
     csGallery.setItems(items, 0);
     // (configuração guiada: as fotos do rig são um conjunto só, o mesmo da etapa Camera order; fechar a janela não as apaga)
-    if (gs.open && csTest.mode !== "chart" && session && items.some((i) => i.file)) { gs.photos = { session: session.name, items: items.slice() }; csTest.borrowed = true; }
+    if (gs.open && csTest.mode !== "chart" && session && items.some((i) => i.file)) { gs.photos = { session: session.name, items: items.slice(), from: gs.photos && gs.photos.session === session.name && gs.photos.from ? gs.photos.from : "settings" }; csTest.borrowed = true; }
     if (csTest.mode !== "chart" && csTest.mode !== "match") csMeasureRatios(items);
     $("csTestBox").classList.toggle("has-photos", items.length > 0);
     const missing = items.filter((i) => !i.file).length;

@@ -4997,8 +4997,10 @@ def scenario_rig_setup_cameras(t, name, photos):
           return [!o.classList.contains('hidden'), o.querySelector('h3').textContent, on ? on.textContent : '', [...o.querySelectorAll('#orderSteps .cs-step')].map(b => b.textContent).join('|'), document.getElementById('orderSave').textContent]; }""")
         check(t, "setup cameras: step 1 opens on the Camera positions screen of Update profile, with the title and the steps of the setup ('1 Cameras › Positions')",
               s1 == [True, "Set up the rig profile \u201cDusk shoot\u201d", "1 Cameras\u203aPositions", "1 Cameras\u203aPositions|2|3", "Changes \u2192"], s1)
+        # (com as fotos: elas valem depois no Camera settings e no alinhamento; dono, 2026-12-29)
+        t.js("() => document.getElementById('orderRetake').click()")
+        t.wait(lambda: t.js("() => { const b = document.getElementById('orderRetake'); return b.textContent === 'Take new photos' && !b.disabled; }"), 120); time.sleep(1.0)
         t.js("() => document.getElementById('orderSave').click()"); time.sleep(1.0)
-        t.js("() => { const b = [...document.querySelectorAll('#dialogActions button')].find(b => b.textContent === 'Go on without photos'); if (b) b.click(); }")
         t.wait(lambda: t.js("() => !!document.querySelector('#rigUpdBody .zw-change')") and t.js("() => document.getElementById('orderOverlay').classList.contains('hidden')"), 20); time.sleep(0.5)
         s2q = """() => { const u = document.getElementById('rigUpdOverlay'); const on = u.querySelector('#rigUpdSteps .cs-step.on');
           return [!u.classList.contains('hidden'), document.getElementById('rigUpdTitle').textContent, on ? on.textContent : '', [...u.querySelectorAll('#rigUpdFoot button')].map(b => b.textContent)]; }"""
@@ -5011,12 +5013,22 @@ def scenario_rig_setup_cameras(t, name, photos):
         s3 = t.js(s3q); n1 = prof_count()
         check(t, "setup cameras: going on updates the profile to the cameras connected (the cameras not connected leave it) and opens the next step; step 1 shows as done and there is no button back to it",
               s3 == [True, True, "1 \u2713|2 Camera settings|3", ["Cancel", "Skip this part", "Camera alignment \u2192"]] and n0 == 62 and n1 == 60, (s3, n0, n1))
+        ph = t.js("() => { const b = document.getElementById('csTestBox'); return [!b.classList.contains('hidden'), b.classList.contains('has-photos'), b.classList.contains('collapsed'), b.querySelectorAll('.frame-img, .film img, img').length > 0]; }")
+        check(t, "setup cameras: the photos taken in the Positions screen come to Camera settings as the Test shot photos, folded, with no new shot",
+              ph[0] and ph[1] and ph[2], ph)
         undo(); time.sleep(1.5)
         u1 = t.js(s2q); n2 = prof_count()
         redo(); time.sleep(1.5)
         u2 = t.js(s3q); n3 = prof_count()
         check(t, "setup cameras: \u2318Z undoes the update (the profile is the one of before) and reopens the Changes screen inside the setup; \u21e7\u2318Z updates again and returns to the next step",
               u1 == s2 and n2 == 62 and u2 == s3 and n3 == 60, (u1, n2, u2, n3))
+        # etapa do alinhamento: as fotos da etapa 1 servem, e a faixa do Test shot não aparece no Camera settings de fundo
+        t.js("() => [...document.querySelectorAll('#csSetupFoot button')].find(b => b.textContent === 'Camera alignment →').click()")
+        t.wait(lambda: t.js("() => !!document.querySelector('#alModeOverlay:not(.hidden) .al-mode-actions')"), 25); time.sleep(0.6)
+        al3 = t.js("() => [[...document.querySelectorAll('#alModeOverlay .al-mode-actions button')].map(b => b.textContent), getComputedStyle(document.getElementById('csTestBox')).display]")
+        check(t, "setup cameras: the alignment step offers 'Use the photos of step 1' (the ones of the Cameras step), and the Test shot strip is not shown in the Camera settings behind it",
+              al3 == [["Cancel", "Skip this part", "Use the photos of step 1", "Fire"], "none"], al3)
+        t.js("() => [...document.querySelectorAll('#alModeOverlay .al-mode-actions button')].find(b => b.textContent === 'Cancel').click()"); time.sleep(1.5)
         t.js("() => [...document.querySelectorAll('#csSetupFoot button')].find(b => b.textContent === 'Cancel').click()"); time.sleep(0.4)
         t.dialog_click("Leave"); time.sleep(2.5)
         check(t, "setup cameras: Cancel, Leave closes the setup, and the old warning about other cameras does not come up (the profile was updated)",

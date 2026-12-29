@@ -4040,3 +4040,6 @@ td.cs-rigratio .cs-sel.diff { width: auto; max-width: 118px; }
 .gs-card .gs-note .rig-tag { display: block; width: max-content; margin-top: 8px; }
 .dialog .dialog-extra.gs-ask-wrap { margin: 0; padding: 4px 18px 16px; border-top: 0; }
 .gs-ask-wrap .gs-ask { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+
+/* (dono, 2026-12-29) roteiro, etapa do alinhamento: o Camera settings de fundo não mostra a faixa do Test shot */
+.cs-sheet.gs-al #csTestBox { display: none !important; }
