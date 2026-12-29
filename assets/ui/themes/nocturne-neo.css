@@ -4013,4 +4013,8 @@ td.cs-rigratio .cs-sel.diff { width: auto; max-width: 118px; }
 .cs-rec-box .cs-rec-shot.unchecked:hover svg, .cs-rec-box .cs-rec-shot.unchecked.on svg { opacity: 1; }
 
 /* (dono, 2026-12-29) o "?" da legenda aparece também no Camera settings do roteiro; fora do roteiro, a frase de ajuda sob o título saiu */
-.cs-sheet:not(.gset) #csHelpText { display: none; }
+/* (dono, 2026-12-29) Test shot: a foto ampliada ocupa a janela inteira do Camera settings. Ela ficava presa na faixa
+   das miniaturas (a faixa ganhou position: relative para o aviso de espera) e saía menor que a miniatura. */
+.cs-test.zoom { position: static; }
+/* (dono, 2026-12-29) a frase sob o título volta ao Camera settings normal, com a letra da tela do roteiro */
+.cs-sheet:not(.gset) #csHelpText { display: block; margin: 4px 0 0; font-size: 13px; }
