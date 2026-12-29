@@ -12638,10 +12638,10 @@
     document.querySelectorAll(".gs-tool-note").forEach((e) => e.remove());
     const help = $("csHelpText");
     if (!tool) { help.innerHTML = GS_CS_HELP; gsSteps($("csSetupSteps")); return; }
-    help.textContent = "";
-    help.append(el("b", "", tool.name), (tool.where ? " · " + tool.where : "") + ".");
+    // (L1, escolha do dono em 2026-12-29: a linha sob o título diz o que fazer nesta tela da ferramenta; antes repetia
+    // o botão da etapa e a instrução ficava no rodapé da ferramenta)
+    help.textContent = tool.text;
     gsSteps($("csSetupSteps"), { names: tool.names, at: tool.at, label: tool.name });
-    if (tool.foot) tool.foot.prepend(el("span", "gs-tool-note", tool.text));
   }
   // As fotos do rig são um conjunto só (dono, 2026-12-28): as da etapa Camera order aparecem aqui recolhidas (o
   // primeiro Test shot só as mostra; o seguinte tira outras), e as de um Test shot daqui valem na etapa Camera order

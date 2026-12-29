@@ -237,6 +237,9 @@ namespace
     // ---------------------------------------------------------------------
     // Thread das câmeras: executa um pedido por vez, na ordem em que chegam
     // ---------------------------------------------------------------------
+    // A janela já fechou: os pedidos da interface que ainda chegarem são ignorados (ver Bind)
+    std::atomic<bool> g_windowGone{ false };
+
     class CameraThread
     {
     public:
@@ -1199,6 +1202,28 @@ namespace
         Platform::WaitForPreviousInstance();   // aberto pelo "Restart app": espera a cópia anterior fechar
 
         webview::webview window(false, nullptr);
+        // Depois que a janela fecha, o destrutor dela ainda esvazia a fila de eventos e pode entregar um pedido da
+        // interface que estava pendente. A essa altura o que foi declarado depois da janela (a fila das câmeras etc.)
+        // já foi destruído; por isso todo pedido passa por aqui e é ignorado com a janela fechada.
+        // (queda no Command+Q, 2026-12-29: CameraThread::Post num mutex destruído)
+        auto BindAsync = [&window](const std::string& name, std::function<void(std::string, std::string, void*)> fn, void* arg)
+        {
+            window.bind(name, [fn = std::move(fn)](const std::string& id, const std::string& request, void* a)
+            {
+                if (g_windowGone)
+                    return;
+                fn(id, request, a);
+            }, arg);
+        };
+        auto Bind = [&window](const std::string& name, std::function<std::string(std::string)> fn)
+        {
+            window.bind(name, [fn = std::move(fn)](const std::string& request) -> std::string
+            {
+                if (g_windowGone)
+                    return "null";
+                return fn(request);
+            });
+        };
         window.set_title("Stillpoint");
         // Largura de abertura em que os modos do Timing (At once … Custom) cabem numa linha
         // só (496 px no painel Bullet time); não é um mínimo, a janela pode ficar menor.
@@ -1817,7 +1842,7 @@ namespace
             lastDebugFolder = folder;
         };
 
-        window.bind("uiReady", [&](const std::string&) -> std::string
+        Bind("uiReady", [&](const std::string&) -> std::string
         {
             // Só liga o SDK: a procura e a conexão das câmeras são automáticas
             cameras.Post([&]
@@ -1871,7 +1896,7 @@ namespace
 
         // setDebugMode(true/false): liga ou desliga o modo debug (Settings). Não é gravado:
         // ao abrir o app, começa desligado.
-        window.bind("setDebugMode", [&](const std::string& request) -> std::string
+        Bind("setDebugMode", [&](const std::string& request) -> std::string
         {
             debugMode = request.find("true") != std::string::npos;
             return Json("settings").Add("ok", true).Add("debug", debugMode.load())
@@ -1879,13 +1904,13 @@ namespace
         });
 
         // debugInfo(): espaço ocupado pelos dados de debug (Settings)
-        window.bind("debugInfo", [&](const std::string&) -> std::string
+        Bind("debugInfo", [&](const std::string&) -> std::string
         {
             return Json("debugInfo").Add("bytes", static_cast<double>(MatchDebug::FolderSize(DebugRoot()))).Str();
         });
 
         // deleteDebugData(): apaga todas as pastas de debug
-        window.bind("deleteDebugData", [&](const std::string&) -> std::string
+        Bind("deleteDebugData", [&](const std::string&) -> std::string
         {
             std::error_code ec;
             for (const auto& entry : std::filesystem::directory_iterator(DebugRoot(), ec))
@@ -1898,7 +1923,7 @@ namespace
         });
 
         // openDebugFolder(): abre a pasta do último Test shot com debug (ou a pasta Debug)
-        window.bind("openDebugFolder", [&](const std::string&) -> std::string
+        Bind("openDebugFolder", [&](const std::string&) -> std::string
         {
             std::filesystem::path folder;
             {
@@ -1919,7 +1944,7 @@ namespace
         // foi escolhido é diferente do que está em uso (vale ao abrir de novo).
         // saveTiming(texto): como as câmeras disparam (Timing do painel Bullet time), guardado
         // como a página mandou (JSON numa linha)
-        window.bind("saveTiming", [&](const std::string& request) -> std::string
+        Bind("saveTiming", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (args.empty() || args[0].find('\n') != std::string::npos)
@@ -1931,7 +1956,7 @@ namespace
 
         // savePref(nome, valor): preferência da página (ex.: últimas configurações de export),
         // guardada em settings.txt como "pref.<nome>=" e devolvida no uiReady (prefs)
-        window.bind("savePref", [&](const std::string& request) -> std::string
+        Bind("savePref", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (args.size() < 2 || args[0].empty() || args[0].find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") != std::string::npos
@@ -1942,7 +1967,7 @@ namespace
             return Json("settings").Add("ok", SaveSettings(current)).Str();
         });
 
-        window.bind("saveSettings", [&](const std::string& request) -> std::string
+        Bind("saveSettings", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (args.size() < 2)
@@ -1963,7 +1988,7 @@ namespace
         // Solução de problemas: fecha a conexão com todas as câmeras e deixa a
         // procura automática conectar de novo (o SDK continua ligado: desligar e
         // religar o SDK no Mac fazia as câmeras não voltarem)
-        window.bind("restartConnections", [&](const std::string&) -> std::string
+        Bind("restartConnections", [&](const std::string&) -> std::string
         {
             run("restart", [&]
             {
@@ -2200,7 +2225,7 @@ namespace
         };
 
         // shoot(contagem, sessões, espera, plano): plano vazio = todas ao mesmo tempo
-        window.bind("shoot", [&](const std::string& request) -> std::string
+        Bind("shoot", [&](const std::string& request) -> std::string
         {
             // A página manda os quatro como texto: "3", "1", "10", "SL3_1:0,T7_1:500"
             const auto args = ParseStringArgs(request);
@@ -2374,7 +2399,7 @@ namespace
         };
         // projectNew(nome): cria <pasta padrão>/<nome> direto (2.12.2). Sem nome (ou nome vazio):
         // pergunta a pasta no seletor do sistema, começando na pasta padrão ("Choose another folder…")
-        window.bind("projectNew", [&](const std::string& request) -> std::string
+        Bind("projectNew", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             const std::string name = !args.empty() ? args[0] : std::string();
@@ -2410,7 +2435,7 @@ namespace
             return Json("project").Add("error", error).Raw("project", projectJson()).Str();
         });
         // projectNameFree(nome): o nome ainda não existe na pasta padrão? (aviso na caixa New project)
-        window.bind("projectNameFree", [&](const std::string& request) -> std::string
+        Bind("projectNameFree", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             const std::string name = !args.empty() ? args[0] : std::string();
@@ -2423,7 +2448,7 @@ namespace
         });
         // projectChooseParent(começo): a caixa New project continua aberta; escolhe onde criar
         // ("" = cancelou) e a pessoa dá o nome depois
-        window.bind("projectChooseParent", [&](const std::string& request) -> std::string
+        Bind("projectChooseParent", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             const std::string start = !args.empty() && !args[0].empty() ? args[0] : projectsFolder().string();
@@ -2441,7 +2466,7 @@ namespace
         // lista dos processos de câmera, quando está livre; a conta usa a última lista conhecida, numa thread própria.
         struct StatsShared { std::mutex mutex; std::vector<long long> pids; bool refreshing = false; StatsSample prev; };
         auto statsShared = std::make_shared<StatsShared>();
-        window.bind("systemStats", [&, statsShared](const std::string&) -> std::string
+        Bind("systemStats", [&, statsShared](const std::string&) -> std::string
         {
             // Espaço livre no disco do projeto (ou da pasta do app): barato, pode ser aqui mesmo
             std::error_code ec;
@@ -2505,12 +2530,12 @@ namespace
             const auto settings = LoadSettings();
             return settings.count("projectsFolder") && !settings.at("projectsFolder").empty();
         };
-        window.bind("projectsFolderInfo", [&](const std::string&) -> std::string
+        Bind("projectsFolderInfo", [&](const std::string&) -> std::string
         {
             return Json("projectsFolder").Add("folder", projectsFolder().string()).Add("custom", projectsFolderCustom()).Str();
         });
         // projectsFolderChange("reset"): volta para a padrão; sem argumento abre o seletor
-        window.bind("projectsFolderChange", [&](const std::string& request) -> std::string
+        Bind("projectsFolderChange", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (!args.empty() && args[0] == "reset")
@@ -2532,7 +2557,7 @@ namespace
             return Json("projectsFolder").Add("folder", projectsFolder().string()).Add("custom", projectsFolderCustom()).Add("cancelled", folder.empty()).Str();
         });
         // projectOpen(pasta opcional): abre um Project (pergunta a pasta se não vier)
-        window.bind("projectOpen", [&](const std::string& request) -> std::string
+        Bind("projectOpen", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             std::string folder = !args.empty() ? args[0] : std::string();
@@ -2546,7 +2571,7 @@ namespace
             return Json("project").Add("error", error).Raw("project", projectJson()).Str();
         });
         // projectCreateAt(pasta): cria o Project numa pasta que a pessoa já escolheu
-        window.bind("projectCreateAt", [&](const std::string& request) -> std::string
+        Bind("projectCreateAt", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             const std::string error = args.empty() ? std::string("No folder.") : createOrOpenProject(args[0]);
@@ -2556,7 +2581,7 @@ namespace
         // só se ela ainda estiver como foi criada (o índice e Originals/, Edited/, Exports/ vazias;
         // arquivos do sistema como .DS_Store não contam) e não for o projeto aberto. Sai dos recentes.
         // Devolve {ok:true} ou {ok:false, reason:"notEmpty"|"open"|"missing"}.
-        window.bind("projectDiscardNew", [&](const std::string& request) -> std::string
+        Bind("projectDiscardNew", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (args.empty() || args[0].empty())
@@ -2623,7 +2648,7 @@ namespace
         };
         // projectDelete(): fecha o projeto aberto e manda a pasta inteira para a lixeira (fica no mesmo
         // disco, 15 dias). Devolve {ok, id, folder, name} ou {ok:false, error}.
-        window.bind("projectDelete", [&](const std::string& request) -> std::string
+        Bind("projectDelete", [&](const std::string& request) -> std::string
         {
             // projectDelete("pasta"): um projeto fechado (o Desfazer do Restore pela lixeira)
             // projectDelete("pasta", "segundos"): vai para a lixeira com a hora em que tinha sido apagado antes
@@ -2671,7 +2696,7 @@ namespace
                 .Raw("project", projectJson()).Str();
         });
         // projectClose(): fecha o Project (as sessões dele saem da lista; nada é apagado)
-        window.bind("projectClose", [&](const std::string&) -> std::string
+        Bind("projectClose", [&](const std::string&) -> std::string
         {
             project.Close();
             rememberProject("");
@@ -2679,7 +2704,7 @@ namespace
             return Json("project").Raw("project", projectJson()).Str();
         });
         // projectRecent(): pastas recentes com nome e se estão acessíveis
-        window.bind("projectRecent", [&](const std::string&) -> std::string
+        Bind("projectRecent", [&](const std::string&) -> std::string
         {
             std::string list = "[";
             for (const auto& folder : recentProjects())
@@ -2692,7 +2717,7 @@ namespace
             return Json("recent").Raw("projects", list + "]").Str();
         });
         // projectRecentSet(pastas…): substitui a lista de recentes ("Clear recent" e o seu Desfazer)
-        window.bind("projectRecentSet", [&](const std::string& request) -> std::string
+        Bind("projectRecentSet", [&](const std::string& request) -> std::string
         {
             const auto folders = ParseStringArgs(request);
             auto settings = LoadSettings();
@@ -2705,7 +2730,7 @@ namespace
             return Json("recent").Add("count", static_cast<int>(folders.size())).Str();
         });
         // projectInfo(): estado atual (para abrir a janela Project)
-        window.bind("projectInfo", [&](const std::string& request) -> std::string
+        Bind("projectInfo", [&](const std::string& request) -> std::string
         {
             reloadProjectIfBack();  // a página chama ao voltar ao primeiro plano, ao abrir o menu e no ↻
             const auto args = ParseStringArgs(request);
@@ -2713,7 +2738,7 @@ namespace
             return Json("project").Raw("project", projectJson(withSize)).Str();
         });
         // projectRename(nome): renomeia a pasta do Project (o nome do projeto é o da pasta)
-        window.bind("projectRename", [&](const std::string& request) -> std::string
+        Bind("projectRename", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             std::string error;
@@ -2768,14 +2793,14 @@ namespace
             Adobe::QueuePhotos("readd", session, paths);
         };
         // trashOrder(): a ordem do item mais recente da lixeira (0 = vazia), lida antes de apagar algo que se desfaz
-        window.bind("trashOrder", [&](const std::string&) -> std::string
+        Bind("trashOrder", [&](const std::string&) -> std::string
         {
             long long top = 0;
             for (const auto& item : store.ListTrash())
                 top = std::max(top, item.order);
             return "\"" + std::to_string(top) + "\"";  // (como texto: é um número grande demais para a página)
         });
-        window.bind("restoreSession", [&](const std::string& request) -> std::string
+        Bind("restoreSession", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             std::string error;
@@ -2811,7 +2836,7 @@ namespace
             return Json("restore").Add("ok", ok).Add("error", error).Str();
         });
         // openEditedFolder(sessão): mostra <Project>/Edited/<sessão> no Finder/Explorer (cria se não existir)
-        window.bind("openEditedFolder", [&](const std::string& request) -> std::string
+        Bind("openEditedFolder", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (args.empty() || !project.Available() || args[0].find_first_of("/\\") != std::string::npos)
@@ -2823,7 +2848,7 @@ namespace
             return Json("folder").Add("ok", !ec).Str();
         });
         // openSessionFolder(sessão): mostra a pasta da sessão (no app ou no Project) no Finder/Explorer
-        window.bind("openSessionFolder", [&](const std::string& request) -> std::string
+        Bind("openSessionFolder", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (!args.empty())
@@ -2835,12 +2860,12 @@ namespace
             return "null";
         });
         // exportDestination(): a pasta padrão da janela de salvar (para mostrar)
-        window.bind("exportDestination", [&](const std::string&) -> std::string
+        Bind("exportDestination", [&](const std::string&) -> std::string
         {
             return Json("exportDestination").Add("folder", defaultExportFolder().string()).Add("project", project.Available()).Str();
         });
         // chooseExportFolder(começo): outra pasta, só para este salvamento ("" = cancelou)
-        window.bind("chooseExportFolder", [&](const std::string& request) -> std::string
+        Bind("chooseExportFolder", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             const std::string start = args.empty() ? std::string() : args[0];
@@ -2849,7 +2874,7 @@ namespace
         });
         // lenticularPitchTest(dpi, largura pol, altura pol, "flip"|"3d", centro, passo, pasta):
         // grava a folha de teste de pitch (na pasta dada ou na padrão de salvar) e mostra no Finder
-        window.bind("lenticularPitchTest", [&](const std::string& request) -> std::string
+        Bind("lenticularPitchTest", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (args.size() < 6)
@@ -2935,11 +2960,11 @@ namespace
         auto emitEditing = [&] { listener.Emit(Json("adobeEditing").Raw("sessions", EditingJson(LoadEditing()))); };
 
         // adobeInfo(): os dois programas (achados? versão?) e o plugin (Settings › Lightroom & Photoshop)
-        window.bind("adobeInfo", [&](const std::string&) -> std::string { return adobeInfoJson(); });
+        Bind("adobeInfo", [&](const std::string&) -> std::string { return adobeInfoJson(); });
         // adobeLive(): as sessões "In Lightroom" cuja coleção está no catálogo aberto agora no Lightroom (com o plugin
         // respondendo). A bolinha da etiqueta só pulsa nelas (decisão do dono, 2026-11-06).
         // Etiqueta "Edited n / m": liga e desliga as editadas da sessão (prévias e Export)
-        window.bind("setShowEdited", [&](const std::string& request) -> std::string
+        Bind("setShowEdited", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (args.size() < 2 || !store.SetShowEdited(args[0], args[1] == "1"))
@@ -2949,7 +2974,7 @@ namespace
         });
         // Delete edits: as editadas das fotos (sessão inteira: sem arquivos) vão para a lixeira do Stillpoint, num item
         // só delas (Restore e o Desfazer trazem de volta)
-        window.bind("deleteEdits", [&](const std::string& request) -> std::string
+        Bind("deleteEdits", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (args.empty())
@@ -2984,7 +3009,7 @@ namespace
         });
         // ⌘Z do Delete edits: tira o pedido de voltar ao original no Lightroom, se ele ainda não foi feito; se já foi,
         // pede ao plugin para pôr de volta a edição que ele guardou antes do Reset (args: sessão, arquivos)
-        window.bind("adobeCancelReset", [&](const std::string& request) -> std::string
+        Bind("adobeCancelReset", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (args.empty())
@@ -3005,12 +3030,12 @@ namespace
         if (const char* e2eReport = std::getenv("STILLPOINT_E2E"); e2eReport && *e2eReport)
         {
             const std::filesystem::path reportFile = Utf8ToPath(e2eReport);
-            window.bind("e2eInfo", [&](const std::string&) -> std::string
+            Bind("e2eInfo", [&](const std::string&) -> std::string
             {
                 return Json("e2e").Add("originals", PathToUtf8(store.ProjectOriginals())).Add("edited", PathToUtf8(store.ProjectEdited()))
                     .Add("project", project.IsOpen() ? project.Name() : std::string()).Add("bridge", PathToUtf8(Adobe::BridgeFolder())).Str();
             });
-            window.bind("e2eReport", [reportFile](const std::string& request) -> std::string
+            Bind("e2eReport", [reportFile](const std::string& request) -> std::string
             {
                 const auto args = ParseStringArgs(request);
                 std::ofstream out(reportFile, std::ios::binary | std::ios::app);
@@ -3018,7 +3043,7 @@ namespace
                 return "true";
             });
             // e2eLrSend(texto): um comando para o plugin; devolve o número dele. e2eLrResult(número): a resposta ("" = ainda não)
-            window.bind("e2eLrSend", [&](const std::string& request) -> std::string
+            Bind("e2eLrSend", [&](const std::string& request) -> std::string
             {
                 static int counter = 0;
                 const auto args = ParseStringArgs(request);
@@ -3034,7 +3059,7 @@ namespace
                 std::filesystem::rename(temp, file, ec);
                 return "\"" + id + "\"";
             });
-            window.bind("e2eLrResult", [&](const std::string& request) -> std::string
+            Bind("e2eLrResult", [&](const std::string& request) -> std::string
             {
                 const auto args = ParseStringArgs(request);
                 if (args.empty()) return "\"\"";
@@ -3048,7 +3073,7 @@ namespace
                 return Json("e2eLr").Add("text", text).Str();
             });
             // e2eImage(sessão, arquivo original, proporção): uma "editada" salva por fora, com essa proporção; proporção 0 apaga
-            window.bind("e2eImage", [&](const std::string& request) -> std::string
+            Bind("e2eImage", [&](const std::string& request) -> std::string
             {
                 const auto args = ParseStringArgs(request);
                 if (args.size() < 3 || store.ProjectEdited().empty()) return "false";
@@ -3064,7 +3089,7 @@ namespace
 
         // adobeOpenCatalog(sessão): abre no Lightroom Classic o catálogo onde está a coleção da sessão (o link "open the
         // catalog … to see them" do Export › Edit; pedido do dono, 2026-11-10). O Lightroom pergunta se troca (Relaunch).
-        window.bind("adobeOpenCatalog", [&](const std::string& request) -> std::string
+        Bind("adobeOpenCatalog", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             const auto catalogs = Adobe::CollectionCatalogs();
@@ -3088,7 +3113,7 @@ namespace
         std::string editedStamp;         // pastas de Edited/ da última olhada
         bool editedStampKnown = false;
         std::chrono::steady_clock::time_point editedChecked{};
-        window.bind("adobeLive", [&](const std::string&) -> std::string
+        Bind("adobeLive", [&](const std::string&) -> std::string
         {
             const auto alive = Adobe::ReadAlive();
             // Cancel editing no painel do Lightroom (pedido do dono, 2026-11-06): a sessão sai do "In Lightroom" aqui
@@ -3633,12 +3658,12 @@ namespace
                 .Raw("restoredBack", restoredBackList + "]").Raw("cancelled", cancelledList + "]").Str();
         });
         // adobeEditing(): as fotos que estão no Lightroom/Photoshop, por sessão
-        window.bind("adobeEditing", [&](const std::string&) -> std::string
+        Bind("adobeEditing", [&](const std::string&) -> std::string
         {
             return Json("adobeEditing").Raw("sessions", EditingJson(LoadEditing())).Str();
         });
         // adobeLocate("lightroom" | "photoshop"): a pessoa escolhe o programa (Locate…)
-        window.bind("adobeLocate", [&](const std::string& request) -> std::string
+        Bind("adobeLocate", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             const bool lightroom = args.empty() || args[0] != "photoshop";
@@ -3662,7 +3687,7 @@ namespace
             return Json("adobeLocate").Add("ok", true).Raw("info", adobeInfoJson()).Str();
         });
         // adobeForget("lightroom" | "photoshop"): volta a procurar no lugar de sempre
-        window.bind("adobeForget", [&](const std::string& request) -> std::string
+        Bind("adobeForget", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             auto settings = LoadSettings();
@@ -3671,7 +3696,7 @@ namespace
             return adobeInfoJson();
         });
         // adobeInstallPlugin(): instala (ou reinstala) o plugin na pasta de plugins do Lightroom Classic
-        window.bind("adobeInstallPlugin", [&](const std::string&) -> std::string
+        Bind("adobeInstallPlugin", [&](const std::string&) -> std::string
         {
             std::string error;
             const auto source = Platform::ResourcesDirectory() / "assets" / "lightroom" / "Stillpoint.lrplugin";
@@ -3681,7 +3706,7 @@ namespace
                 .Raw("info", adobeInfoJson()).Str();
         });
         // adobeSetCatalog("open" | "project")
-        window.bind("adobeSetCatalog", [&](const std::string& request) -> std::string
+        Bind("adobeSetCatalog", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             auto settings = LoadSettings();
@@ -3690,7 +3715,7 @@ namespace
             return adobeInfoJson();
         });
         // adobeGetApp("lightroom" | "photoshop"): a página da Adobe para baixar o programa
-        window.bind("adobeGetApp", [&](const std::string& request) -> std::string
+        Bind("adobeGetApp", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             Platform::OpenUrl(!args.empty() && args[0] == "photoshop" ? "https://www.adobe.com/products/photoshop.html"
@@ -3725,7 +3750,7 @@ namespace
         std::filesystem::path adobeTrashLater;
         // adobeTemplateWatch(): procura o catálogo vazio na Mesa (a janela dos slides pergunta a cada segundo).
         // Achou: guarda uma cópia, cria o catálogo do projeto aberto e marca a pasta da Mesa para o Lixo.
-        window.bind("adobeTemplateWatch", [&](const std::string&) -> std::string
+        Bind("adobeTemplateWatch", [&](const std::string&) -> std::string
         {
             const std::string desktop = NativeWindow::DesktopFolder();
             if (desktop.empty())
@@ -3753,7 +3778,7 @@ namespace
             return Json("adobeTemplate").Add("found", true).Add("made", made).Str();
         });
         // adobeShowCatalogFolder(): cria <Projeto>/Lightroom e mostra no Finder/Explorer
-        window.bind("adobeShowCatalogFolder", [&](const std::string&) -> std::string
+        Bind("adobeShowCatalogFolder", [&](const std::string&) -> std::string
         {
             const auto catalog = projectCatalog();
             if (!catalog.empty())
@@ -3767,7 +3792,7 @@ namespace
         // adobeEditInLightroom(sessão, título, grupo da foto ativa, "session" | "photo"): manda a sessão para o
         // Lightroom Classic. Devolve problem = missing | old | install | catalog quando não dá; senão o id do
         // pedido (a página pergunta por adobeStatus até o plugin responder).
-        window.bind("adobeEditInLightroom", [&](const std::string& request) -> std::string
+        Bind("adobeEditInLightroom", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (args.size() < 4)
@@ -4032,7 +4057,7 @@ namespace
         // sem editada: não abre (o Stillpoint não revela RAW); a página explica e oferece o Lightroom.
         // adobeEditInPhotoshop(sessão, grupo, "force" para abrir mesmo com a foto no Lightroom):
         //   ok, opened (nome do arquivo aberto), again (já era editada), number; ou problem = missing | raw | inlr | error
-        window.bind("adobeEditInPhotoshop", [&](const std::string& request) -> std::string
+        Bind("adobeEditInPhotoshop", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             auto fail = [](const std::string& problem, const std::string& error = std::string())
@@ -4174,7 +4199,7 @@ namespace
         });
         // adobePhotoshopCancel(sessão, grupo): a foto aberta no Photoshop e ainda não salva deixa de estar marcada e a
         // cópia de trabalho é apagada (só se continua como o Stillpoint a criou)
-        window.bind("adobePhotoshopCancel", [&](const std::string& request) -> std::string
+        Bind("adobePhotoshopCancel", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (args.size() < 2) return Json("adobePhotoshop").Add("ok", false).Str();
@@ -4203,7 +4228,7 @@ namespace
             return Json("adobePhotoshop").Add("ok", true).Add("removed", removed).Str();
         });
 
-        window.bind("adobeStatus", [&](const std::string& request) -> std::string
+        Bind("adobeStatus", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             const std::string id = args.empty() ? std::string() : args[0];
@@ -4250,7 +4275,7 @@ namespace
                 .Add("added", status.added).Add("alive", alive.fresh).Add("running", running).Str();
         });
         // adobeCancel(id): desiste do pedido (o plugin não pega mais)
-        window.bind("adobeCancel", [&](const std::string& request) -> std::string
+        Bind("adobeCancel", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (!args.empty())
@@ -4261,7 +4286,7 @@ namespace
             return "null";
         });
         // adobeDoneEditing(sessão, grupo, ...): as fotos saem do "In Lightroom" (nenhum grupo = a sessão inteira)
-        window.bind("adobeDoneEditing", [&](const std::string& request) -> std::string
+        Bind("adobeDoneEditing", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (args.empty())
@@ -4284,7 +4309,7 @@ namespace
         });
         // adobeDoneSession(sessão, nome da coleção): Done editing da sessão inteira. Tira a etiqueta e pede ao plugin
         // para tirar a coleção do Lightroom (as fotos e as edições ficam no catálogo).
-        window.bind("adobeDoneSession", [&](const std::string& request) -> std::string
+        Bind("adobeDoneSession", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (args.empty())
@@ -4310,7 +4335,7 @@ namespace
         });
         // photoFile(sessão, arquivo, "reveal" | "open"): mostra a foto selecionada no Finder/Explorer
         // ou abre no programa padrão (botão direito numa foto)
-        window.bind("photoFile", [&](const std::string& request) -> std::string
+        Bind("photoFile", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (args.size() < 3 || args[1].empty() || args[1].find_first_of("/\\") != std::string::npos || args[1].find("..") != std::string::npos)
@@ -4327,7 +4352,7 @@ namespace
             return Json("photoFile").Add("ok", true).Str();
         });
         // projectOpenFolder(): mostra a pasta do Project no Finder/Explorer
-        window.bind("projectOpenFolder", [&](const std::string&) -> std::string
+        Bind("projectOpenFolder", [&](const std::string&) -> std::string
         {
             if (project.Available())
                 Platform::OpenInFileManager(project.Root());
@@ -4349,10 +4374,10 @@ namespace
             emitSessions();
             return Json("moved").Add("count", moved).Add("error", error).Str();
         };
-        window.bind("addToProject", [&](const std::string& request) -> std::string { return moveSessions(request, true); });
-        window.bind("removeFromProject", [&](const std::string& request) -> std::string { return moveSessions(request, false); });
+        Bind("addToProject", [&](const std::string& request) -> std::string { return moveSessions(request, true); });
+        Bind("removeFromProject", [&](const std::string& request) -> std::string { return moveSessions(request, false); });
         // setSessionLabel(sessão, rótulo)
-        window.bind("setSessionLabel", [&](const std::string& request) -> std::string
+        Bind("setSessionLabel", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             const bool ok = args.size() >= 2 && store.SetLabel(args[0], args[1]);
@@ -4360,7 +4385,7 @@ namespace
             return Json("label").Add("ok", ok).Str();
         });
         // setSessionCrop(sessão, "3:2|0.5|0.5"): o recorte escolhido para o Export fica na sessão (Project)
-        window.bind("setSessionCrop", [&](const std::string& request) -> std::string
+        Bind("setSessionCrop", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             const bool ok = args.size() >= 2 && store.SetCrop(args[0], args[1]);
@@ -4368,14 +4393,14 @@ namespace
         });
         // setSessionAlign(sessão, "arquivo:dx,dy,scale,rot;..."): o alinhamento das fotos (tela "Align photos" do
         // Export) fica na sessão; os originais não mudam (pedaço 2 do Framing)
-        window.bind("setSessionAlign", [&](const std::string& request) -> std::string
+        Bind("setSessionAlign", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             const bool ok = args.size() >= 2 && store.SetAlign(args[0], args[1]);
             return Json("align").Add("ok", ok).Str();
         });
         // setSessionAlignMode(sessão, "rig" | "none"): o alinhamento automático que o Export usa nesta sessão (etapa 21)
-        window.bind("setSessionAlignMode", [&](const std::string& request) -> std::string
+        Bind("setSessionAlignMode", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             const bool ok = args.size() >= 2 && store.SetAlignMode(args[0], args[1]);
@@ -4386,7 +4411,7 @@ namespace
         {
             static std::map<std::string, std::pair<int, int>> sizeCache;
             static std::mutex sizeMutex;
-            window.bind("photoSize", [&](const std::string& id, const std::string& request, void*)
+            BindAsync("photoSize", [&](const std::string& id, const std::string& request, void*)
             {
                 const auto args = ParseStringArgs(request);
                 const std::string session = args.size() > 0 ? args[0] : "";
@@ -4414,7 +4439,7 @@ namespace
             }, nullptr);
             // orderPhotoSize(sessão, arquivo): largura e altura de uma foto do Test shot / Reorder cameras (a pasta
             // "Order photos"). O Align cameras manual não procura marcas, então mede as fotos por aqui (2026-12-18).
-            window.bind("orderPhotoSize", [&](const std::string& id, const std::string& request, void*)
+            BindAsync("orderPhotoSize", [&](const std::string& id, const std::string& request, void*)
             {
                 const auto args = ParseStringArgs(request);
                 const std::string session = args.size() > 0 ? args[0] : "";
@@ -4430,7 +4455,7 @@ namespace
             // sessionSizes(sessão): largura e altura de TODAS as fotos da sessão num pedido só (desempenho, 2026-12-08).
             // Fica guardado em disco, em .previews/sizes.txt da sessão ("arquivo bytes largura altura" por linha): depois
             // de fotografada a foto não muda, então cada sessão é medida uma vez só, e as aberturas seguintes leem a lista.
-            window.bind("sessionSizes", [&](const std::string& id, const std::string& request, void*)
+            BindAsync("sessionSizes", [&](const std::string& id, const std::string& request, void*)
             {
                 const auto args = ParseStringArgs(request);
                 const std::string session = args.size() > 0 ? args[0] : "";
@@ -4490,7 +4515,7 @@ namespace
             }, nullptr);
         }
         // projectExportDefaults(json): guarda as últimas configurações de export do Project
-        window.bind("projectExportDefaults", [&](const std::string& request) -> std::string
+        Bind("projectExportDefaults", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (!args.empty() && project.Available())
@@ -4500,7 +4525,7 @@ namespace
 
         // cancelShoot(): para o bullet time em andamento (contagem, entre sessões ou
         // esperando as fotos). Só avisa o núcleo; ele para no próximo décimo de segundo.
-        window.bind("cancelShoot", [&](const std::string&) -> std::string
+        Bind("cancelShoot", [&](const std::string&) -> std::string
         {
             fakeCancel = true;
             controller.RequestCancel();
@@ -4512,12 +4537,12 @@ namespace
         // settings, e os pedidos se acumulavam na fila (lia sem parar; pedido do dono, 2026-12-02)
         static std::atomic<bool> settingsReadQueued{false};
         // cancelSettingsRead(): o Cancel ao lado do indicador do Camera settings (X1) e o da tela principal (M1)
-        window.bind("cancelSettingsRead", [&](const std::string&) -> std::string
+        Bind("cancelSettingsRead", [&](const std::string&) -> std::string
         {
             g_readCancel = true;
             return "null";
         });
-        window.bind("readCameraSettings", [&](const std::string&) -> std::string
+        Bind("readCameraSettings", [&](const std::string&) -> std::string
         {
             if (settingsReadQueued.exchange(true)) return "null";
             cameras.Post([&]
@@ -4532,7 +4557,7 @@ namespace
 
         // ---- O estado do rig do Project ----
         // rigPanelSave(json): o painel Bullet time (Countdown, Sessions, Download wait, Timing) vai para o Project aberto
-        window.bind("rigPanelSave", [&](const std::string& request) -> std::string
+        Bind("rigPanelSave", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (args.empty()) return "null";
@@ -4548,7 +4573,7 @@ namespace
         // perfil). Devolve sempre a lista: { hasProject, current, profiles: [{name, cameras, inUse}], parts: [{key,
         // status: saved | changed | none, savedAt, exists}], error }. Depois de "load" a página chama rigCheck(), que
         // põe a ordem, aplica as configurações nas câmeras que coincidem e avisa das outras ("rigProfileLoaded").
-        window.bind("rigProfile", [&](const std::string& request) -> std::string
+        Bind("rigProfile", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             const std::string op = !args.empty() ? args[0] : std::string("list");
@@ -4963,7 +4988,7 @@ namespace
         // rigCheck(): a página chama quando o Project muda e quando as câmeras ficam prontas. Põe a ordem guardada,
         // lê as câmeras e compara com o Project. Com diferença, manda "rigAsk" (a página pergunta); só com o rig
         // diferente (câmera faltando ou nova), "rigNotice"; ocupado, "rigBusy" (a página tenta de novo).
-        window.bind("rigCheck", [&](const std::string&) -> std::string
+        Bind("rigCheck", [&](const std::string&) -> std::string
         {
             cameras.Post([&]
             {
@@ -5161,7 +5186,7 @@ namespace
         //  apply: as câmeras recebem o que o Project guardou; keep: nada muda nas câmeras e o Project continua com o que
         //  tinha; revert (⌘Z do apply): as câmeras voltam ao que tinham, o Project não muda; reapply (⇧⌘Z): aplica de
         //  novo; reask (⌘Z do keep): a pergunta volta a valer (a página mostra o aviso de novo).
-        window.bind("rigAnswer", [&](const std::string& request) -> std::string
+        Bind("rigAnswer", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             const std::string mode = !args.empty() ? args[0] : std::string("keep");
@@ -5236,7 +5261,7 @@ namespace
 
         // setCameraSetting(câmera ou "*", chave, valor): muda na hora; "*" = todas as
         // câmeras que dá para ajustar. Responde com cameraSettingResult e a leitura nova.
-        window.bind("setCameraSetting", [&](const std::string& request) -> std::string
+        Bind("setCameraSetting", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (args.size() < 3)
@@ -5298,7 +5323,7 @@ namespace
         // (2026-12-27) Vários ajustes diferentes em várias câmeras num pedido só ("câmera|ajuste|valor;..."), com o
         // andamento e uma leitura só no fim: é o resultado do Match automatically. Um pedido por ajuste relia todas as
         // câmeras a cada um e travava o app com centenas delas.
-        window.bind("setCameraSettingsBatch", [&](const std::string& request) -> std::string
+        Bind("setCameraSettingsBatch", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (args.empty())
@@ -5356,7 +5381,7 @@ namespace
             return "null";
         });
 
-        window.bind("identify", [&](const std::string& request) -> std::string
+        Bind("identify", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (args.empty())
@@ -5375,7 +5400,7 @@ namespace
             return "null";
         });
 
-        window.bind("setPrefix", [&](const std::string& request) -> std::string
+        Bind("setPrefix", [&](const std::string& request) -> std::string
         {
             const auto names = ParseStringArgs(request);
             const auto numbers = ParseIntArgs(request);
@@ -5389,7 +5414,7 @@ namespace
 
         // --- Sessões e fotos ---
 
-        window.bind("listSessions", [&](const std::string&) -> std::string
+        Bind("listSessions", [&](const std::string&) -> std::string
         {
             return SessionsJson(store);
         });
@@ -5421,7 +5446,7 @@ namespace
         bindPhotos(window, "getPhoto", store);
         bindPhotos(window, "getOrderPhoto", orderStore);
         // photoHurry(sessão): as fotos e medidas dessa sessão passam na frente das outras na fila das prévias
-        window.bind("photoHurry", [&](const std::string& request) -> std::string
+        Bind("photoHurry", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             previews.Hurry(args.empty() ? std::string() : args[0]);
@@ -5521,12 +5546,12 @@ namespace
         };
         bindCycle(window);
         // Align photos, espaço segurado: no Mac as repetições da tecla não chegam à página (o cursor piscava)
-        window.bind("cursorShow", [](const std::string&) -> std::string
+        Bind("cursorShow", [](const std::string&) -> std::string
         {
             NativeWindow::ShowCursor();
             return "null";
         });
-        window.bind("spaceHold", [](const std::string& request) -> std::string
+        Bind("spaceHold", [](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             NativeWindow::QuietSpaceRepeat(!args.empty() && args[0] == "1");
@@ -5702,7 +5727,7 @@ namespace
             emitLives();
         };
         // openLive(índice): abre (ou traz de volta) a janela Live 1 ou 2
-        window.bind("openLive", [&](const std::string& request) -> std::string
+        Bind("openLive", [&](const std::string& request) -> std::string
         {
             const auto numbers = ParseIntArgs(request);
             const auto args = ParseStringArgs(request);
@@ -5722,14 +5747,14 @@ namespace
         // cancelOrderPhotos(): o Cancel do Reorder by photo enquanto tira e recebe as fotos para também as câmeras
         // (antes só fechava a janela; retorno do dono, 2026-12-02)
         static std::atomic<bool> orderCancel{false};
-        window.bind("cancelOrderPhotos", [&](const std::string&) -> std::string
+        Bind("cancelOrderPhotos", [&](const std::string&) -> std::string
         {
             orderCancel = true;
             fakeCancel = true;
             controller.RequestCancel();
             return "null";
         });
-        window.bind("takeOrderPhotos", [&](const std::string& request) -> std::string
+        Bind("takeOrderPhotos", [&](const std::string& request) -> std::string
         {
             const auto values = ParseIntArgs(request);
             SequenceSettings settings;
@@ -5783,7 +5808,7 @@ namespace
         // takeOrderPhotoOf(espera, câmera, sessão): uma foto só da câmera pedida (Fire again da janela Guided aim,
         // pedido do dono em 2026-11-24). As fotos das outras câmeras ficam: a foto nova entra na sessão do Test
         // shot no lugar da antiga daquela câmera. Avisa com "orderPhotoOne".
-        window.bind("takeOrderPhotoOf", [&](const std::string& request) -> std::string
+        Bind("takeOrderPhotoOf", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (args.size() < 3 || args[1].empty() || args[2].empty())
@@ -5848,7 +5873,7 @@ namespace
         // ratioPhotoOf(espera, câmera): uma foto só da câmera pedida, para conferir a proporção que ela grava
         // (botão ao lado da proporção de cada câmera no Camera settings; pedido do dono em 2026-12-23). A foto é
         // medida e jogada fora; nada entra em sessão nenhuma. Avisa com "ratioPhotoOne" (largura e altura).
-        window.bind("ratioPhotoOf", [&](const std::string& request) -> std::string
+        Bind("ratioPhotoOf", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (args.size() < 2 || args[1].empty())
@@ -5933,7 +5958,7 @@ namespace
             return Json("region").Add("camera", camera).Add("found", r.found)
                 .Add("x0", r.x0).Add("y0", r.y0).Add("x1", r.x1).Add("y1", r.y1).Str();
         };
-        window.bind("cancelTest", [&](const std::string&) -> std::string
+        Bind("cancelTest", [&](const std::string&) -> std::string
         {
             testCancel = true;
             fakeCancel = true;  // câmeras simuladas: para o fakeRun também
@@ -5948,7 +5973,7 @@ namespace
         // (autoMatchProgress), mostra as últimas fotos (orderPhotos) e o resumo do que
         // mudou (autoMatchResult).
         // grayCardFind("câmera", "x", "y"): a pessoa clicou no cartão (x, y de 0 a 1000)
-        window.bind("grayCardFind", [&](const std::string& request) -> std::string
+        Bind("grayCardFind", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (args.size() < 3)
@@ -5971,7 +5996,7 @@ namespace
 
         // grayCardSet("câmera", "x0", "y0", "x1", "y1"): a pessoa desenhou a área do cartão
         // (de 0 a 1000)
-        window.bind("grayCardSet", [&](const std::string& request) -> std::string
+        Bind("grayCardSet", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (args.size() < 5)
@@ -5991,7 +6016,7 @@ namespace
 
         // grayCardConfirm(skip): o cartão está certo em todas; o Match continua. Com skip = 1, a pessoa
         // desistiu do cartão: o Match segue medindo a foto inteira (como sem o cartão)
-        window.bind("grayCardConfirm", [&](const std::string& request) -> std::string
+        Bind("grayCardConfirm", [&](const std::string& request) -> std::string
         {
             const auto values = ParseIntArgs(request);
             {
@@ -6004,7 +6029,7 @@ namespace
             return "null";
         });
 
-        window.bind("autoMatch", [&](const std::string& request) -> std::string
+        Bind("autoMatch", [&](const std::string& request) -> std::string
         {
             const auto values = ParseIntArgs(request);
             const bool grayCard = values.size() > 1 && values[1] != 0;
@@ -6264,7 +6289,7 @@ namespace
         });
 
         // openChart(): abre a cartela (PDF) no programa padrão, para imprimir
-        window.bind("openChart", [&](const std::string&) -> std::string
+        Bind("openChart", [&](const std::string&) -> std::string
         {
             const auto file = Platform::ResourcesDirectory() / "assets" / "chart" / "stillpoint-chart.pdf";
             std::error_code ec;
@@ -6276,7 +6301,7 @@ namespace
 
         // chartSetQuad("câmera", x0, y0, x1, y1, x2, y2, x3, y3): a pessoa arrastou os cantos
         // (centros das marcas, de 0 a 1000, na ordem da cartela)
-        window.bind("chartSetQuad", [&](const std::string& request) -> std::string
+        Bind("chartSetQuad", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (args.size() < 9)
@@ -6302,7 +6327,7 @@ namespace
         // chartCalibrate(espera): calibra os modelos com a cartela (auto_match.h,
         // CalibrateChart). Depois da 1ª foto, a pessoa confere os cantos (chartPick).
         // Avisa o andamento (chartProgress) e o resultado (chartResult).
-        window.bind("chartCalibrate", [&](const std::string& request) -> std::string
+        Bind("chartCalibrate", [&](const std::string& request) -> std::string
         {
             const auto values = ParseIntArgs(request);
             SequenceSettings settings;
@@ -6423,14 +6448,14 @@ namespace
         });
 
         // setOrder(["SL3_1", "T7_1", ...]): nova ordem completa
-        window.bind("setOrder", [&](const std::string& request) -> std::string
+        Bind("setOrder", [&](const std::string& request) -> std::string
         {
             const auto names = ParseStringArgs(request);
             run("reorder", [&, names] { controller.SetCameraOrder(names); });
             return "null";
         });
 
-        window.bind("discardOrderPhotos", [&](const std::string&) -> std::string
+        Bind("discardOrderPhotos", [&](const std::string&) -> std::string
         {
             previews.Post([&] { orderStore.DeleteAll(); });
             return "null";
@@ -6465,12 +6490,12 @@ namespace
         // das marcas. Com reference, esta foto passa a ser a de referência para achar as marcas nas outras.
         // alignStop(): a pessoa desistiu da procura das marcas (estava demorando): as fotos que faltam são puladas
         auto alignStop = std::make_shared<std::atomic<bool>>(false);
-        window.bind("alignStop", [alignStop](const std::string&) -> std::string
+        Bind("alignStop", [alignStop](const std::string&) -> std::string
         {
             alignStop->store(true);
             return "null";
         });
-        window.bind("alignMark", [&, alignRef](const std::string& id, const std::string& request, void*)
+        BindAsync("alignMark", [&, alignRef](const std::string& id, const std::string& request, void*)
         {
             const auto args = ParseStringArgs(request);
             const std::string text = args.empty() ? std::string() : args[0];
@@ -6521,7 +6546,7 @@ namespace
             });
         }, nullptr);
         // alignFind({session, photos: [{camera, file}]}): as marcas da foto de referência, achadas em cada foto
-        window.bind("alignFind", [&, alignRef, alignNum](const std::string& id, const std::string& request, void*)
+        BindAsync("alignFind", [&, alignRef, alignNum](const std::string& id, const std::string& request, void*)
         {
             const auto args = ParseStringArgs(request);
             const std::string text = args.empty() ? std::string() : args[0];
@@ -6627,7 +6652,7 @@ namespace
             });
         }, nullptr);
         // alignSolve({cameras: [{camera, width, height, marks}]}): a receita e as instruções de cada câmera
-        window.bind("alignSolve", [&](const std::string& request) -> std::string
+        Bind("alignSolve", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             bool ok = false;
@@ -6666,7 +6691,7 @@ namespace
         });
         // alignSave({cameras: [{camera, width, height, marks, dx, dy, rot, scale}]}): guarda o alinhamento com o
         // Project (stillpoint-rig.json), pelo número de série de cada câmera. Sem Project, só até fechar o app.
-        window.bind("alignSave", [&](const std::string& request) -> std::string
+        Bind("alignSave", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             bool ok = false;
@@ -6716,7 +6741,7 @@ namespace
         });
         // alignBands(): grava a folha das faixas ("Stillpoint bands.pdf") na pasta que a pessoa escolher e mostra no
         // Finder/Explorer. { ok, file } ou { ok: false, cancelled } (protótipo aprovado em 2026-11-17)
-        window.bind("alignBands", [&](const std::string&) -> std::string
+        Bind("alignBands", [&](const std::string&) -> std::string
         {
             const std::string folder = NativeWindow::ChooseFolder("Choose where to save the alignment bands", defaultExportFolder().string());
             if (folder.empty())
@@ -6887,7 +6912,7 @@ namespace
             if (was) listener.Emit(Json("aimWindow").Add("open", false));
         };
         // aimOpen(): abre (ou traz de volta) a janela Guided aim
-        window.bind("aimOpen", [&](const std::string&) -> std::string
+        Bind("aimOpen", [&](const std::string&) -> std::string
         {
             if (aimView)
             {
@@ -6976,7 +7001,7 @@ namespace
         // fakeUnplug(nome, "1" desliga / "0" liga): só com câmeras simuladas, para os testes. Imita uma câmera
         // desligada ou sem cabo: ela continua na lista, como desconectada, e as configurações são relidas.
         if (fakeCount)
-            window.bind("fakeUnplug", [&](const std::string& request) -> std::string
+            Bind("fakeUnplug", [&](const std::string& request) -> std::string
             {
                 const auto args = ParseStringArgs(request);
                 if (args.size() < 2)
@@ -6992,13 +7017,13 @@ namespace
                 return "null";
             });
         // aimHide(): a página principal fecha a janela (saiu do Align cameras)
-        window.bind("aimHide", [&](const std::string&) -> std::string
+        Bind("aimHide", [&](const std::string&) -> std::string
         {
             aimHide();
             return "null";
         });
         // aimPush(JSON): o que a janela mostra agora (câmera da vez, instruções, marcas, progresso)
-        window.bind("aimPush", [&, aimLastState](const std::string& request) -> std::string
+        Bind("aimPush", [&, aimLastState](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (args.empty() || !aimView)
@@ -7010,7 +7035,7 @@ namespace
             return "null";
         });
         // aimLive(câmera): liga a imagem ao vivo dessa câmera ("" desliga). { ok } diz se a câmera tem imagem ao vivo
-        window.bind("aimLive", [&, aimLive](const std::string& request) -> std::string
+        Bind("aimLive", [&, aimLive](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             const std::string name = args.empty() ? std::string() : args[0];
@@ -7077,7 +7102,7 @@ namespace
         });
         // alignMarks("" | "even" | "uneven"): lê (sem argumento) ou guarda com o projeto o que a pessoa disse das
         // marcas do suporte (Your marks, passo 1 do Align cameras). Devolve o valor que está valendo ("" = não disse).
-        window.bind("alignMarks", [&](const std::string& request) -> std::string
+        Bind("alignMarks", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             std::lock_guard<std::mutex> lock(rigMutex);
@@ -7091,7 +7116,7 @@ namespace
         // rigRatio() / rigRatio("3:2"): a proporção do rig (ver Rig::State::ratio). Lê, ou guarda com o projeto. "ask":
         // falta escolher e o app deve perguntar antes do primeiro disparo (com projeto aberto; STILLPOINT_NO_RATIO_ASK=1
         // desliga a pergunta, para o teste automático, que tem cenários do tempo em que as sessões nasciam "As shot").
-        window.bind("rigRatio", [&](const std::string& request) -> std::string
+        Bind("rigRatio", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             std::lock_guard<std::mutex> lock(rigMutex);
@@ -7106,14 +7131,14 @@ namespace
                 .Add("ask", rigState.ratio.empty() && !rigFolder.empty() && !(off && std::string(off) == "1")).Str();
         });
         // alignInfo(): o alinhamento guardado (null se não houver), com o que mudou desde então ("changes", "added")
-        window.bind("alignInfo", [&](const std::string&) -> std::string
+        Bind("alignInfo", [&](const std::string&) -> std::string
         {
             const std::string text = alignCurrent(false);
             return text.empty() ? "null" : text;
         });
         // alignCheck({session, photos: [{camera, file}]}): depois de um Test shot, lê o zoom das fotos novas e devolve
         // o mesmo que alignInfo (para o aviso de alinhar de novo)
-        window.bind("alignCheck", [&](const std::string& request) -> std::string
+        Bind("alignCheck", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             bool ok = false;
@@ -7134,7 +7159,7 @@ namespace
         // saveSessions("exit" ou "", "delete" ou "", sessão, sessão...): salva as sessões
         // escolhidas (nenhuma = todas). "exit" fecha o app depois; "delete" apaga as
         // sessões que não foram escolhidas, só se o salvamento deu certo.
-        window.bind("saveSessions", [&](const std::string& request) -> std::string
+        Bind("saveSessions", [&](const std::string& request) -> std::string
         {
             auto args = ParseStringArgs(request);
             const bool exitAfter = !args.empty() && args[0] == "exit";
@@ -7171,7 +7196,7 @@ namespace
 
         // --- Exportação: fotos convertidas ou sequência ---
         // exportFormats() -> formatos de foto que este computador não grava, com o motivo
-        window.bind("exportFormats", [&](const std::string&) -> std::string
+        Bind("exportFormats", [&](const std::string&) -> std::string
         {
             std::string reason;
             const bool heic = Export::FormatAvailable("heic", reason);
@@ -7179,7 +7204,7 @@ namespace
         });
 
         std::atomic<bool> exportCancel{ false };
-        window.bind("cancelExport", [&](const std::string&) -> std::string
+        Bind("cancelExport", [&](const std::string&) -> std::string
         {
             exportCancel = true;
             return "null";
@@ -7565,7 +7590,7 @@ namespace
         };
 
         // resolveExportConflict("both" | "replace" | "cancel")
-        window.bind("resolveExportConflict", [&](const std::string& request) -> std::string
+        Bind("resolveExportConflict", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             auto run = pendingExport;
@@ -7581,7 +7606,7 @@ namespace
         //   "sessão|nome|texto|data 0/1|before ou after|photos|formato"
         //   "sessão|nome|texto|data 0/1|before ou after|sequence|mp4,gif|fps|loops|reverse 0/1|altura|fotos 0/1"
         // nome: "date" (data e hora), "number" (01, 02... continuando os da pasta) ou "custom"
-        window.bind("exportSessions", [&](const std::string& request) -> std::string
+        Bind("exportSessions", [&](const std::string& request) -> std::string
         {
             namespace fs = std::filesystem;
             auto args = ParseStringArgs(request);
@@ -7813,7 +7838,7 @@ namespace
 
         // reorderSession(sessão, "02_T7_1", "01_SL3_1", ...): muda a ordem das fotos
         // de uma sessão já feita (renomeia os arquivos)
-        window.bind("reorderSession", [&](const std::string& request) -> std::string
+        Bind("reorderSession", [&](const std::string& request) -> std::string
         {
             auto args = ParseStringArgs(request);
             if (args.size() < 2)
@@ -7831,7 +7856,7 @@ namespace
         });
 
         // deletePhotos(sessão, "02_T7_1", ...): apaga fotos de uma sessão
-        window.bind("deletePhotos", [&](const std::string& request) -> std::string
+        Bind("deletePhotos", [&](const std::string& request) -> std::string
         {
             auto args = ParseStringArgs(request);
             if (args.size() < 2)
@@ -7863,7 +7888,7 @@ namespace
             return "null";
         });
 
-        window.bind("deleteSession", [&](const std::string& request) -> std::string
+        Bind("deleteSession", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (!args.empty())
@@ -7882,7 +7907,7 @@ namespace
 
         // ---- Lixeira (etapa 20) ----
         // trashList(): os itens (sessões inteiras ou fotos), do mais recente ao mais antigo
-        window.bind("trashList", [&](const std::string&) -> std::string
+        Bind("trashList", [&](const std::string&) -> std::string
         {
             store.PurgeTrash(kTrashDays);
             std::string list = "[";
@@ -7932,7 +7957,7 @@ namespace
         });
         // trashThumb(id, nome-base, "edited" ou "") -> "data:image/jpeg;base64,..." (ou null): as miniaturas da lixeira.
         // Ficam guardadas enquanto o app está aberto (um RAW leva um tempo para abrir)
-        window.bind("trashThumb", [&](const std::string& id, const std::string& request, void*)
+        BindAsync("trashThumb", [&](const std::string& id, const std::string& request, void*)
         {
             const auto args = ParseStringArgs(request);
             const std::string item = args.size() > 0 ? args[0] : "", base = args.size() > 1 ? args[1] : "";
@@ -7957,7 +7982,7 @@ namespace
             });
         }, nullptr);
         // trashRestore(id): volta para onde estava (ou para o app, se a pasta de lá sumiu)
-        window.bind("trashRestore", [&](const std::string& request) -> std::string
+        Bind("trashRestore", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             std::string error;
@@ -8065,7 +8090,7 @@ namespace
         // voltou da lixeira vai para lá de novo, pelos mesmos caminhos de apagar (o Lightroom acompanha), com a hora em
         // que tinha sido apagado. tipo: "photos" (arquivos = as fotos que voltaram), "session", "edits" (arquivos = as
         // fotos originais cujas editadas voltaram)
-        window.bind("trashAgain", [&](const std::string& request) -> std::string
+        Bind("trashAgain", [&](const std::string& request) -> std::string
         {
             auto args = ParseStringArgs(request);
             if (args.size() < 4)
@@ -8128,7 +8153,7 @@ namespace
             return Json("again").Add("ok", ok).Add("error", error).Str();
         });
         // trashDelete(id) / trashEmpty(): apaga de vez
-        window.bind("trashDelete", [&](const std::string& request) -> std::string
+        Bind("trashDelete", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             const bool ok = !args.empty() && (args[0].rfind("rig/", 0) == 0
@@ -8136,7 +8161,7 @@ namespace
             emitTrash();
             return Json("delete").Add("ok", ok).Str();
         });
-        window.bind("trashEmpty", [&](const std::string&) -> std::string
+        Bind("trashEmpty", [&](const std::string&) -> std::string
         {
             store.EmptyTrash();
             RigProfile::EmptyTrashed(RigProfile::Root(Platform::AppDataFolder()));
@@ -8144,7 +8169,7 @@ namespace
             return Json("empty").Add("ok", true).Str();
         });
 
-        window.bind("deleteAllSessions", [&](const std::string&) -> std::string
+        Bind("deleteAllSessions", [&](const std::string&) -> std::string
         {
             store.DeleteAll();
             emitSessions();
@@ -8155,7 +8180,7 @@ namespace
 
         // checkForUpdate() -> texto JSON da última versão publicada no GitHub, ou null.
         // A página compara as versões e escolhe o arquivo do sistema.
-        window.bind("checkForUpdate", [&](const std::string& id, const std::string&, void*)
+        BindAsync("checkForUpdate", [&](const std::string& id, const std::string&, void*)
         {
             std::thread([&, id]
             {
@@ -8178,7 +8203,7 @@ namespace
 
         // downloadUpdate(endereço, "sha256:...", nome, "tamanho"): baixa o instalador para
         // a pasta temporária, com avisos de andamento, e confere tamanho e SHA-256
-        window.bind("downloadUpdate", [&](const std::string& request) -> std::string
+        Bind("downloadUpdate", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             const std::string url = args.size() > 0 ? args[0] : "";
@@ -8247,7 +8272,7 @@ namespace
             return Json("download").Add("ok", true).Str();
         });
 
-        window.bind("cancelUpdate", [&](const std::string&) -> std::string
+        Bind("cancelUpdate", [&](const std::string&) -> std::string
         {
             update.cancel = true;
             return "null";
@@ -8255,7 +8280,7 @@ namespace
 
         // installUpdate(): começa a instalação da versão baixada e fecha o app (as
         // sessões não salvas ficam no disco e aparecem ao abrir de novo)
-        window.bind("installUpdate", [&](const std::string&) -> std::string
+        Bind("installUpdate", [&](const std::string&) -> std::string
         {
             std::filesystem::path installer;
             {
@@ -8271,7 +8296,7 @@ namespace
         });
 
         // openUrl(endereço): só páginas deste projeto no GitHub
-        window.bind("openUrl", [&](const std::string& request) -> std::string
+        Bind("openUrl", [&](const std::string& request) -> std::string
         {
             const auto args = ParseStringArgs(request);
             if (!args.empty() && args[0].rfind(kRepoPages, 0) == 0)
@@ -8284,7 +8309,7 @@ namespace
         // restartApp(): abre o app de novo e fecha este. Para quando uma câmera fica
         // presa conectando (o SDK não deixa cancelar). As fotos não salvas ficam no
         // disco e aparecem ao abrir de novo.
-        window.bind("restartApp", [&](const std::string&) -> std::string
+        Bind("restartApp", [&](const std::string&) -> std::string
         {
             if (!Platform::RelaunchAfterExit())
                 return Json("restart").Add("ok", false).Str();
@@ -8292,7 +8317,7 @@ namespace
             return Json("restart").Add("ok", true).Str();
         });
 
-        window.bind("exitApp", [&](const std::string& request) -> std::string
+        Bind("exitApp", [&](const std::string& request) -> std::string
         {
             // exitApp(true) apaga as fotos não salvas antes de fechar (as salvas e
             // mantidas no app ficam)
@@ -8405,6 +8430,7 @@ namespace
             }
         });
         window.run();
+        g_windowGone = true;
         watchingScreens = false;
         screenWatcher.detach();
 
