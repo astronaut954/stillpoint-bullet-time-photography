@@ -3936,7 +3936,6 @@ td.cs-rigratio .cs-sel.diff { width: auto; max-width: 118px; }
 .cs-sheet.gset .cs-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; padding: 18px 22px 12px; border-bottom: 1px solid var(--noct-border); }
 .cs-sheet.gset .cs-head:has(+ .cs-test.hidden) { border-bottom: 1px solid var(--noct-border); }
 .cs-sheet.gset .cs-head h3 { grid-column: 1; margin: 0 0 4px; }
-.cs-sheet.gset .cs-head h3 > .info-tip { display: none; }
 .cs-sheet.gset .cs-head p { grid-column: 1; margin: 0; font-size: 13px; }
 .cs-sheet.gset .cs-head #csSetupSteps { display: flex; grid-column: 2; grid-row: 1 / span 2; align-self: start; }
 .cs-sheet.gset #csBody { flex: 1; min-height: 0; overflow: auto; }
@@ -4012,3 +4011,6 @@ td.cs-rigratio .cs-sel.diff { width: auto; max-width: 118px; }
 .itip .rt-extra { margin-top: 9px; }
 .cs-rec-box .cs-rec-shot.unchecked svg { opacity: .35; }
 .cs-rec-box .cs-rec-shot.unchecked:hover svg, .cs-rec-box .cs-rec-shot.unchecked.on svg { opacity: 1; }
+
+/* (dono, 2026-12-29) o "?" da legenda aparece também no Camera settings do roteiro; fora do roteiro, a frase de ajuda sob o título saiu */
+.cs-sheet:not(.gset) #csHelpText { display: none; }
