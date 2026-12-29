@@ -4955,6 +4955,86 @@ def scenario_work_progress(t, name, photos):
         t.restart_app()
         t.dismiss()
 
+def scenario_rig_setup_cameras(t, name, photos):
+    """Perfil novo com parte copiada de um perfil salvo com outras câmeras (alternativa A + W2, dono 2026-12-29): a
+    pergunta traz a parte marcada, com as etiquetas; a etapa Cameras são as telas do Update profile dentro do roteiro."""
+    line("\n== 33b. New profile from a profile with other cameras: the Cameras step in the setup")
+    t.dismiss()
+    api = lambda *args: t.js("(args) => window.rigProfile(...args)", list(args))
+    undo = lambda: (t.page.keyboard.press("Control+z"), time.sleep(2.0))
+    redo = lambda: (t.page.keyboard.press("Control+Shift+z"), time.sleep(2.0))
+    for f in ("stillpoint-rig.json", "stillpoint-rig-hidden.txt", "stillpoint-rig-profile.txt"):
+        try:
+            os.remove(os.path.join(t.project, f))
+        except OSError:
+            pass
+    for old in api("list")["profiles"]:
+        api("delete", old["name"])
+    _was = {k: t.env.get(k) for k in ("STILLPOINT_FAKE_CAMERAS", "STILLPOINT_FAKE_RIG_DEMO", "STILLPOINT_FAKE_PHOTOS")}
+    t.env["STILLPOINT_FAKE_CAMERAS"] = "60"; t.env["STILLPOINT_FAKE_RIG_DEMO"] = "2"; t.env["STILLPOINT_FAKE_PHOTOS"] = "pole"
+    try:
+        t.restart_app()
+        t.wait(lambda: (t.dialog_title() or "").startswith("The cameras changed"), 60)
+        t.dialog_click("Apply"); time.sleep(3); t.dismiss()
+        t.page.click("#rigProfileBtn"); time.sleep(0.6)
+        t.js("() => document.querySelector('.rig-profile-menu .rig-prof-new').click()"); time.sleep(0.5)
+        t.page.fill("#promptInput", "Dusk shoot"); time.sleep(0.2)
+        t.js("() => document.getElementById('promptOk').click()"); time.sleep(0.8)
+        t.js("() => { const s = document.querySelector('#dialogOverlay .rig-new-card select'); s.value = '@current'; s.dispatchEvent(new Event('change')); }"); time.sleep(0.4)
+        t.button("Create profile")
+        t.wait(lambda: (t.dialog_title() or "").startswith("Set up"), 20); time.sleep(0.5)
+        q = t.js("""() => { const d = document.querySelector('#dialogOverlay .dialog');
+          return { tags: [...d.querySelectorAll('.gs-tags .rig-tag')].map(x => x.textContent),
+            cards: [...d.querySelectorAll('.gs-card')].map(c => [c.dataset.part, c.querySelector('input').checked, c.classList.contains('other'), [...c.querySelectorAll('.rig-tag')].map(x => x.textContent).join(), c.querySelector('.gs-num').textContent]) }; }""")
+        check(t, "setup cameras: the question shows the tags of the profile with other cameras, and the copied part comes checked, in amber, with 'Other cameras', as step 1",
+              q["tags"] == ["\u201cTest Rig\u201d has other cameras", "2 not connected"]
+              and q["cards"] == [["order", True, True, "Other cameras", "Step 1"], ["settings", True, False, "", "Step 2"], ["alignment", True, False, "", "Step 3"]], q)
+        before = prof_count = lambda: next((p["cameras"] for p in api("list")["profiles"] if p["name"] == "Dusk shoot"), None)
+        n0 = prof_count()
+        t.dialog_click("Set up now"); time.sleep(2.0)
+        s1 = t.js("""() => { const o = document.getElementById('orderOverlay'); const on = o.querySelector('#orderSteps .cs-step.on');
+          return [!o.classList.contains('hidden'), o.querySelector('h3').textContent, on ? on.textContent : '', [...o.querySelectorAll('#orderSteps .cs-step')].map(b => b.textContent).join('|'), document.getElementById('orderSave').textContent]; }""")
+        check(t, "setup cameras: step 1 opens on the Camera positions screen of Update profile, with the title and the steps of the setup ('1 Cameras › Positions')",
+              s1 == [True, "Set up the rig profile \u201cDusk shoot\u201d", "1 Cameras\u203aPositions", "1 Cameras\u203aPositions|2|3", "Changes \u2192"], s1)
+        t.js("() => document.getElementById('orderSave').click()"); time.sleep(1.0)
+        t.js("() => { const b = [...document.querySelectorAll('#dialogActions button')].find(b => b.textContent === 'Go on without photos'); if (b) b.click(); }")
+        t.wait(lambda: t.js("() => !!document.querySelector('#rigUpdBody .zw-change')") and t.js("() => document.getElementById('orderOverlay').classList.contains('hidden')"), 20); time.sleep(0.5)
+        s2q = """() => { const u = document.getElementById('rigUpdOverlay'); const on = u.querySelector('#rigUpdSteps .cs-step.on');
+          return [!u.classList.contains('hidden'), document.getElementById('rigUpdTitle').textContent, on ? on.textContent : '', [...u.querySelectorAll('#rigUpdFoot button')].map(b => b.textContent)]; }"""
+        s2 = t.js(s2q)
+        check(t, "setup cameras: then the Changes screen, as '1 Cameras › Changes'; the footer goes back to Camera positions, skips, or goes on to the next step of the setup",
+              s2 == [True, "Set up the rig profile \u201cDusk shoot\u201d", "1 Cameras\u203aChanges", ["Cancel", "\u2190 Camera positions", "Skip this part", "Camera settings \u2192"]], s2)
+        t.js("() => [...document.querySelectorAll('#rigUpdFoot button')].find(b => b.textContent === 'Camera settings \u2192').click()")
+        t.wait(lambda: t.js("() => !document.getElementById('camSettingsOverlay').classList.contains('hidden') && document.getElementById('rigUpdOverlay').classList.contains('hidden')"), 25); time.sleep(1.0)
+        s3q = "() => [document.getElementById('rigUpdOverlay').classList.contains('hidden'), !document.getElementById('camSettingsOverlay').classList.contains('hidden'), [...document.querySelectorAll('#csSetupSteps .cs-step')].map(b => b.textContent).join('|'), [...document.querySelectorAll('#csSetupFoot button')].map(b => b.textContent)]"
+        s3 = t.js(s3q); n1 = prof_count()
+        check(t, "setup cameras: going on updates the profile to the cameras connected (the cameras not connected leave it) and opens the next step; step 1 shows as done and there is no button back to it",
+              s3 == [True, True, "1 \u2713|2 Camera settings|3", ["Cancel", "Skip this part", "Camera alignment \u2192"]] and n0 == 62 and n1 == 60, (s3, n0, n1))
+        undo(); time.sleep(1.5)
+        u1 = t.js(s2q); n2 = prof_count()
+        redo(); time.sleep(1.5)
+        u2 = t.js(s3q); n3 = prof_count()
+        check(t, "setup cameras: \u2318Z undoes the update (the profile is the one of before) and reopens the Changes screen inside the setup; \u21e7\u2318Z updates again and returns to the next step",
+              u1 == s2 and n2 == 62 and u2 == s3 and n3 == 60, (u1, n2, u2, n3))
+        t.js("() => [...document.querySelectorAll('#csSetupFoot button')].find(b => b.textContent === 'Cancel').click()"); time.sleep(0.4)
+        t.dialog_click("Leave"); time.sleep(1.0)
+        check(t, "setup cameras: Cancel, Leave closes the setup", t.js("() => document.getElementById('camSettingsOverlay').classList.contains('hidden') && document.getElementById('rigUpdOverlay').classList.contains('hidden')"))
+    finally:
+        t.dismiss()
+        for k, v in _was.items():
+            if v is None: t.env.pop(k, None)
+            else: t.env[k] = v
+        for old in api("list")["profiles"]:
+            api("delete", old["name"])
+        api("none")
+        for f in ("stillpoint-rig.json", "stillpoint-rig-hidden.txt", "stillpoint-rig-profile.txt"):
+            try:
+                os.remove(os.path.join(t.project, f))
+            except OSError:
+                pass
+        t.restart_app(); t.dismiss()
+
+
 def scenario_rig_update(t, name, photos):
     """Update profile (N3 + S3a, 2026-12-04): o Rig profile passa a ser o das câmeras ligadas, em três passos."""
     line("\n== 33. Update profile: the rig profile becomes the cameras connected")
@@ -6129,7 +6209,7 @@ def main():
                 only = os.environ.get("STILLPOINT_TEST_ONLY", "")  # para depurar: só os cenários com este nome
                 for sc in [x for x in (scenario_cleared, scenario_delete_edit_undo, scenario_photo_delete_restore,
                            scenario_remove_from_collection, scenario_delete_session, scenario_cancel, scenario_rapid_in_lightroom, scenario_crop_before_lightroom,
-                           scenario_export_edit, scenario_export_trash, scenario_lightroom_crop, scenario_undo_own_item, scenario_orientation, scenario_selection_kept, scenario_align_undo, scenario_flip, scenario_photoshop, scenario_rig_state, scenario_align_marks, scenario_align_cameras, scenario_align_scene, scenario_camera_tags, scenario_guided_aim, scenario_live_many, scenario_custom_drag, scenario_align_gone, scenario_align_uneven, scenario_align_tools, scenario_align_drag, scenario_align_entry, scenario_resolution, scenario_rig_profile, scenario_rig_new_from, scenario_rig_setup, scenario_rig_setup_undo, scenario_work_progress, scenario_rig_update, scenario_rig_ratio, scenario_nested_restore_undo) if any(o in x.__name__ for o in only.split(","))]:  # vários, separados por vírgula
+                           scenario_export_edit, scenario_export_trash, scenario_lightroom_crop, scenario_undo_own_item, scenario_orientation, scenario_selection_kept, scenario_align_undo, scenario_flip, scenario_photoshop, scenario_rig_state, scenario_align_marks, scenario_align_cameras, scenario_align_scene, scenario_camera_tags, scenario_guided_aim, scenario_live_many, scenario_custom_drag, scenario_align_gone, scenario_align_uneven, scenario_align_tools, scenario_align_drag, scenario_align_entry, scenario_resolution, scenario_rig_profile, scenario_rig_new_from, scenario_rig_setup, scenario_rig_setup_undo, scenario_rig_setup_cameras, scenario_work_progress, scenario_rig_update, scenario_rig_ratio, scenario_nested_restore_undo) if any(o in x.__name__ for o in only.split(","))]:  # vários, separados por vírgula
                     try:
                         sc(t, name, photos)
                     except Exception:  # noqa: BLE001

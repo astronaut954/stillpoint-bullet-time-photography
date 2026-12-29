@@ -601,7 +601,7 @@
     const redo = e.key === "y" || e.shiftKey;
     const list = redo ? history.redo : history.undo, top = list[list.length - 1];
     if (order.open && top && !top.orderWindow && !top.orderFlow) { toast(redo ? "Nothing to redo" : "Nothing to undo", TOAST_MS, { silent: true }); return; }
-    if (!redo && rupd.open && history.undo.length <= rupd.base) { toast("Nothing to undo", TOAST_MS, { silent: true }); return; }
+    if (!redo && rupd.open && !rupd.setup && history.undo.length <= rupd.base) { toast("Nothing to undo", TOAST_MS, { silent: true }); return; }
     // (configuração guiada aberta: também não volta além do começo dela)
     if (!redo && gs.open && history.undo.length <= gs.base) { toast("Nothing to undo", TOAST_MS, { silent: true }); return; }
     if (redo) doRedo(); else doUndo();
@@ -5749,7 +5749,7 @@
     ui.orderSave.textContent = on ? "Changes →" : "Save order";
     const sheet = ui.orderOverlay.querySelector(".sheet"), top = $("orderTop");
     sheet.classList.toggle("upd", !!on);
-    sheet.querySelector("h3").textContent = on && typeof rupd !== "undefined" ? "Update the rig profile “" + rupd.from + "”" : "Reorder cameras";
+    sheet.querySelector("h3").textContent = on && typeof rupd !== "undefined" ? (rupd.setup ? gsTitle() : "Update the rig profile “" + rupd.from + "”") : "Reorder cameras";
     // (na atualização: uma linha só, como o texto das outras etapas; dono, 2026-12-16)
     $("orderHelp").textContent = on ? "Drag the photos into the order the cameras are set up. The first photo becomes camera 01."
       : "Drag the photos into the order the cameras are set up (Shift+click or Cmd/Ctrl+click selects several to move together). The first photo becomes camera 01.";
@@ -12346,7 +12346,9 @@
           const fromProfile = Object.keys(src).some((k) => src[k] && src[k] !== "@current");
           // (com alguma parte do zero vem a pergunta da configuração guiada: o aviso "The cameras changed since…" que o
           // perfil novo pode disparar espera por ela, em vez de tomar o lugar dela; dono, 2026-12-27)
-          const wantAsk = Object.keys(src).some((k) => !src[k]) && cameras.some((c) => c.connected);
+          // (também quando alguma parte copiada vem de um perfil salvo com outras câmeras: alternativa A, 2026-12-29)
+          const other = {}; Object.keys(src).forEach((k) => { other[k] = rigOtherCameras(src[k]); });
+          const wantAsk = (Object.keys(src).some((k) => !src[k]) || Object.keys(other).some((k) => other[k])) && cameras.some((c) => c.connected);
           const go = () => rigProfBlob("snapshot").then((snap) => { if (wantAsk) gsAskHold(); return rigProfCall("new", v, spec).then((d) => {
             if (!d || d.error) return;
             log('Rig profile "' + v + '" created (' + Object.keys(src).map((k) => RIG_PARTS[k].toLowerCase() + ": " + (!src[k] ? "from scratch" : src[k] === "@current" ? "current rig" : '"' + src[k] + '"')).join("; ") + ")", "tech");
@@ -12357,7 +12359,7 @@
               redo: () => rigProfCall("import", v, blob).then(() => (fromProfile ? rigProfCall("load", v).then(rigProfApplied) : rigProfCall("use", v))) }))
               // Alguma parte ficou do zero: a pergunta da configuração guiada (G1c, escolha do dono em 2026-12-27)
               .then(() => { if (wantAsk) setTimeout(() => gsAsk(v, Object.assign({}, src), before,
-                () => rigProfCall("delete", v).then(() => (fromProfile ? rigProfCall("restore", snap, before).then(rigProfApplied) : rigProfCall("use", before)))), 0); });
+                () => rigProfCall("delete", v).then(() => (fromProfile ? rigProfCall("restore", snap, before).then(rigProfApplied) : rigProfCall("use", before))), other), 0); });
           }); });
           // Nada vem do rig de agora, e o perfil em uso tem mudanças não salvas: pergunta antes (pedido do dono, 2026-12-20)
           const dd = rigProf.data, keepsCurrent = Object.keys(src).some((k) => src[k] === "@current");
@@ -12383,7 +12385,10 @@
   // sair e o que já foi gravado fica (decisão do dono).
   const gsTitle = () => "Set up the rig profile \u201c" + gs.name + "\u201d";
   const gsKey = () => gs.parts[gs.at];
-  const gsNextLabel = () => (gs.at + 1 < gs.parts.length ? RIG_PARTS[gs.parts[gs.at + 1]] + " →" : "Finish setup");
+  // (alternativa A, escolha do dono em 2026-12-29: parte copiada de um perfil salvo com outras câmeras entra no roteiro
+  // como a etapa "Cameras", que são as telas Camera positions e Changes do Update profile dentro desta janela)
+  const gsName = (k) => (k === "cameras" ? "Cameras" : RIG_PARTS[k]);
+  const gsNextLabel = () => (gs.at + 1 < gs.parts.length ? gsName(gs.parts[gs.at + 1]) + " →" : "Finish setup");
   const gsAlignPhotos = () => (gs.parts.includes("order") && gs.photos && gs.photos.session && gs.photos.items.some((i) => i.file) ? gs.photos : null);
   // O aviso das câmeras que chegar enquanto o perfil novo é criado (ou com a pergunta aberta) espera: volta no Later,
   // ou ao sair do roteiro sem terminar. Se a pergunta não chegar a abrir, o aviso volta sozinho.
@@ -12395,31 +12400,61 @@
     const ask = gs.deferAsk; gs.deferAsk = null; gs.hold = 0;
     if (ask) setTimeout(() => { if (!gs.open && !gs.asking && !rupd.open) { if (ask.loaded) rigCamerasWindow(ask); else rigAsk(ask); } }, 300);
   }
-  function gsAsk(name, src, cur, dropNew) {
+  function gsAsk(name, src, cur, dropNew, other) {
     gs.asking = true; gs.hold = 0;
+    other = other || {};
     const ICON = { order: "orderBtn", settings: "camSettingsBtn", alignment: "alignBtn" };
     const box = el("div", "gs-ask"), on = {}, cards = {};
+    const from = (k) => (src[k] === "@current" ? cur : src[k]);
     const noteOf = (k) => (!src[k] ? "Empty" : src[k] === "@current" ? (cur ? 'Copied from "' + cur + '"' : "From the current rig") : 'Copied from "' + src[k] + '"');
+    // As etapas que as partes marcadas dão: uma parte copiada de um perfil com outras câmeras vira a etapa Cameras (uma
+    // só, no lugar da primeira delas); o alinhamento, copiado ou não, é sempre a etapa Camera alignment
+    const stepsOf = () => {
+      const list = [], num = {};
+      Object.keys(RIG_PARTS).forEach((k) => {
+        if (!on[k]) return;
+        const key = other[k] && k !== "alignment" ? "cameras" : k;
+        if (!list.includes(key)) list.push(key);
+        num[k] = list.indexOf(key) + 1;
+      });
+      return { list, num };
+    };
     let go = null;
     const paint = () => {
-      let n = 0;
-      Object.keys(RIG_PARTS).forEach((k) => { cards[k].classList.toggle("off", !on[k]); cards[k].querySelector(".gs-num").textContent = on[k] ? "Step " + (++n) : "Skipped"; });
-      if (go) go.disabled = !n;
+      const st = stepsOf();
+      Object.keys(RIG_PARTS).forEach((k) => { cards[k].classList.toggle("off", !on[k]); cards[k].querySelector(".gs-num").textContent = on[k] ? "Step " + st.num[k] : "Skipped"; });
+      if (go) go.disabled = !st.list.length;
     };
     Object.keys(RIG_PARTS).forEach((k) => {
-      on[k] = !src[k];
-      const c = el("label", "gs-card"); c.dataset.part = k;
+      on[k] = !src[k] || !!other[k];
+      const c = el("label", "gs-card" + (other[k] ? " other" : "")); c.dataset.part = k;
       const chk = document.createElement("input"); chk.type = "checkbox"; chk.className = "cs-check"; chk.checked = on[k];
       chk.addEventListener("change", () => { on[k] = chk.checked; paint(); });
       c.appendChild(chk);
       const ic = $(ICON[k]) && $(ICON[k]).querySelector("svg");
       if (ic) c.appendChild(ic.cloneNode(true));
-      c.append(el("span", "gs-name", RIG_PARTS[k]), el("span", "gs-note", noteOf(k)), el("span", "gs-num", ""));
+      const note = el("span", "gs-note", noteOf(k));
+      // (W2, escolha do dono em 2026-12-29: a etiqueta no cartão da parte copiada de um perfil com outras câmeras)
+      if (other[k]) note.appendChild(el("span", "rig-tag amber", "Other cameras"));
+      c.append(el("span", "gs-name", RIG_PARTS[k]), note, el("span", "gs-num", ""));
       cards[k] = c; box.appendChild(c);
     });
+    // (W2: acima dos cartões, uma fileira de etiquetas por perfil de origem que tem outras câmeras)
+    const wrap = el("div", "gs-ask-wrap"), seen = {};
+    Object.keys(RIG_PARTS).forEach((k) => {
+      const o = other[k], f = from(k) || "The current rig";
+      if (!o || seen[f]) return;
+      seen[f] = true;
+      const row = el("div", "gs-tags");
+      row.appendChild(el("span", "rig-tag amber", (from(k) ? "\u201c" + f + "\u201d has" : "The current rig has") + " other cameras"));
+      if (o.miss) row.appendChild(el("span", "rig-tag miss", o.miss + " not connected"));
+      if (o.fresh) row.appendChild(el("span", "rig-tag new", o.fresh + " new"));
+      wrap.appendChild(row);
+    });
+    wrap.appendChild(box);
     dialog('Set up "' + name + '" now?', "The checked parts are set up now, one after the other. The unchecked parts are skipped.",
       [{ label: "Later", cancel: true, onClick: () => { gs.asking = false; gsAskFlush(); } },
-        { label: "Set up now", primary: true, onClick: () => { gs.asking = false; gsStart(name, Object.keys(RIG_PARTS).filter((k) => on[k]), dropNew); } }], box);
+        { label: "Set up now", primary: true, onClick: () => { gs.asking = false; gsStart(name, stepsOf().list, dropNew); } }], wrap);
     $("dialogOverlay").querySelector(".dialog").classList.add("gs-ask-dialog");
     go = ui.dialogActions.lastElementChild;
     paint();
@@ -12431,17 +12466,17 @@
     gs.parts.forEach((k, i) => {
       if (i) box.appendChild(el("span", "cs-step-sep", "—"));
       const cur = i === gs.at, b = el("span", "cs-step" + (cur ? " on" : ""));
-      stepPaint(b, i + 1, RIG_PARTS[k], cur, !cur && !!gs.done[k]);
+      stepPaint(b, i + 1, gsName(k), cur, !cur && !!gs.done[k]);
       b.dataset.s = String(i + 1);
       if (cur) b.setAttribute("aria-current", "step");
       if (cur && sub) {
         b.textContent = "";
-        b.append((i + 1) + " " + RIG_PARTS[k], el("span", "cs-sub-sep", "›"), sub.label || sub.names[sub.at]);
+        b.append((i + 1) + " " + gsName(k), el("span", "cs-sub-sep", "›"), sub.label || sub.names[sub.at]);
         const pr = el("span", "cs-sub-prog");
         sub.names.forEach((n, j) => pr.appendChild(el("i", j <= sub.at ? "on" : "")));
         b.appendChild(pr);
         b.dataset.sub = sub.label || sub.names[sub.at];
-        b.setAttribute("aria-label", (i + 1) + " " + RIG_PARTS[k] + ", " + sub.names[sub.at] + ", screen " + (sub.at + 1) + " of " + sub.names.length);
+        b.setAttribute("aria-label", (i + 1) + " " + gsName(k) + ", " + sub.names[sub.at] + ", screen " + (sub.at + 1) + " of " + sub.names.length);
       }
       box.appendChild(b);
     });
@@ -12464,12 +12499,13 @@
     orderWindowForget();
     // (o ⌘Z não volta além do começo do roteiro, como no Update profile; cada passo dele é um passo do ⌘Z)
     Object.assign(gs, { open: true, name, parts, at: 0, done: {}, photos: null, orderShow: null, base: history.undo.length, run: (gs.run || 0) + 1, moving: false, dropNew: dropNew || null });
-    log('Rig profile "' + name + '": guided setup (' + parts.map((k) => RIG_PARTS[k].toLowerCase()).join(", ") + ")", "tech");
+    log('Rig profile "' + name + '": guided setup (' + parts.map((k) => gsName(k).toLowerCase()).join(", ") + ")", "tech");
     gsShow();
   }
   // Abre a etapa de agora. Camera settings e o alinhamento moram na mesma janela: indo de um para o outro ela fica.
   function gsShow() {
     const k = gsKey(), cs = $("camSettingsOverlay");
+    if (k === "cameras") { gsCsUi(false); if (!cs.classList.contains("hidden")) closeCamSettingsNow(); gsCamerasOpen(); return; }
     if (k === "order") { gsCsUi(false); if (!cs.classList.contains("hidden")) closeCamSettingsNow(); gsOrderOpen(); return; }
     if (k === "settings" && cs.classList.contains("hidden")) openCamSettings(false);
     gsCsUi(true);
@@ -12483,6 +12519,20 @@
     Object.assign(al, back, { open: true, host: "setup", fromMain: false, firing: false, measuring: false, busy: false });
     alRender();
   }
+  // Etapa Cameras: o Update profile do perfil novo, com o título e as etapas do roteiro; ao avançar, o perfil é
+  // atualizado por cima (sem a tela do nome e sem a etapa de alinhamento do Update: o alinhamento é a etapa do roteiro)
+  function gsCamerasOpen() {
+    if (gs.camerasKeep) { const snap = gs.camerasKeep; gs.camerasKeep = null; rupd.setup = true; rigUpdSet(snap); return; }
+    rupd.setup = true;
+    rigUpdOpen();
+    if (!rupd.open) { rupd.setup = false; gsAdvance(); }
+  }
+  function gsCamerasClose() {
+    if (order.open && order.keep) { order.onDone = null; closeOrder(false); }
+    if (rupd.open) rigUpdClose(true);
+    rupd.setup = false;
+  }
+  function gsCamerasNext() { if (!gs.moving && rupd.plan) rigUpdDo("overwrite"); }
   function gsAdvance() { gs.at += 1; if (gs.at >= gs.parts.length) gsFinish(); else gsShow(); }
   // ---- Desfazer e refazer no roteiro (dono, 2026-12-28), no molde do Update profile: avançar, voltar, pular, sair e
   // terminar são passos do ⌘Z. Desfazer um avanço volta para a etapa de antes e tira do perfil o que aquele avanço
@@ -12492,6 +12542,7 @@
   const gsSnap = (names) => ({ at: gs.at, done: Object.assign({}, gs.done), open: gs.open, names: names || null });
   // Leva o roteiro para um estado (etapa, o que está gravado, aberto ou fechado), saindo de onde estiver
   function gsGo(st) {
+    if (rupd.setup) gsCamerasClose();
     if (order.open && order.setup) { order.onDone = null; closeOrder(false); }
     gsAlignDrop();
     gs.done = Object.assign({}, st.done);
@@ -12557,14 +12608,15 @@
     if (gs.at < 1) return;
     const before = gsSnap();
     gs.at -= 1; gsShow();
-    gsRecord("Set up \u201c" + gs.name + "\u201d: back to " + RIG_PARTS[gsKey()].toLowerCase(), before, gsSnap());
+    gsRecord("Set up \u201c" + gs.name + "\u201d: back to " + gsName(gsKey()).toLowerCase(), before, gsSnap());
   }
   function gsSkip() {
+    if (gsKey() === "cameras") gsCamerasClose();
     const k = gsKey(), names = k === "order" && order.open ? orderGallery.items.map((i) => i.name) : null, before = gsSnap(names);
     if (k === "order") { order.onDone = null; closeOrder(false); }
     if (k === "alignment") gsAlignDrop();
     gsAdvance();
-    gsRecord("Set up \u201c" + gs.name + "\u201d: skip " + RIG_PARTS[k].toLowerCase(), before, gsSnap());
+    gsRecord("Set up \u201c" + gs.name + "\u201d: skip " + gsName(k).toLowerCase(), before, gsSnap());
   }
   // Grava uma parte no perfil (o passo do ⌘Z é o do avanço da etapa, que guarda o perfil de antes)
   function gsSavePart(key) {
@@ -12631,7 +12683,8 @@
     if (!gsCsUi.obs && window.ResizeObserver) { gsCsUi.obs = new ResizeObserver(fit); gsCsUi.obs.observe(head); }
     fit();
     const left = [["Cancel", "btn-secondary", gsCancel]];
-    if (gs.at > 0) left.push(["← " + RIG_PARTS[gs.parts[gs.at - 1]], "btn-secondary", gsKey() === "alignment" ? gsAlignOut : gsBack]);
+    // (depois da etapa Cameras não há volta para ela: o perfil já foi atualizado; o ⌘Z desfaz e reabre)
+    if (gs.at > 0 && gs.parts[gs.at - 1] !== "cameras") left.push(["← " + gsName(gs.parts[gs.at - 1]), "btn-secondary", gsKey() === "alignment" ? gsAlignOut : gsBack]);
     const right = [["Skip this part", "btn-secondary", gsSkip]];
     if (gsKey() === "settings") right.push([gsNextLabel(), "btn-primary", gsSettingsNext]);
     gsFootPut($("csSetupFoot"), left, right);
@@ -12764,6 +12817,7 @@
   function gsLeave() {
     const names = order.open && order.setup ? orderGallery.items.map((i) => i.name) : null, before = gsSnap(names);
     if (order.open && order.setup) { order.onDone = null; closeOrder(false); }
+    if (rupd.setup) gsCamerasClose();
     gsAlignDrop();
     gsClose(false);
     gsRecord("Close the setup of \u201c" + gs.name + "\u201d", before, gsSnap());
@@ -12775,7 +12829,7 @@
     if (finished) { gs.deferAsk = null; gs.hold = 0; } else gsAskFlush();
   }
   function gsFinish() {
-    const name = gs.name, done = gs.parts.filter((k) => gs.done[k]).map((k) => RIG_PARTS[k].toLowerCase());
+    const name = gs.name, done = gs.parts.filter((k) => gs.done[k]).map((k) => gsName(k).toLowerCase());
     gsClose(true);
     const text = done.length ? 'Rig profile "' + name + '" set up: ' + done.join(", ") : 'Rig profile "' + name + '": nothing was set up';
     toast(text); log(text, "ok");
@@ -12894,6 +12948,7 @@
   // Cancel / Esc: fecha, e o ⌘Z reabre onde estava
   // Sair do Update profile (Cancel em qualquer etapa, ou Esc) pergunta antes (pedido do dono, 2026-12-08)
   function rigUpdCancel() {
+    if (rupd.setup) { gsCancel(); return; }
     dialog("Leave the update?", "Nothing is saved: \u201c" + rupd.from + "\u201d stays as it is. \u2318Z opens the update again where you left it.",
       [{ label: "Keep updating" }, { label: "Leave", primary: true, onClick: rigUpdLeave }]);
   }
@@ -13067,7 +13122,7 @@
     return out;
   }
   function rigUpdRender() {
-    $("rigUpdTitle").textContent = 'Update the rig profile “' + rupd.from + '”';
+    $("rigUpdTitle").textContent = rupd.setup ? gsTitle() : 'Update the rig profile “' + rupd.from + '”';
     const body = $("rigUpdBody");
     body.dataset.step = String(rupd.step); body.dataset.photo = rupd.byPhoto ? "1" : "";
     $("rigUpdSteps").style.display = rupd.plan && rupd.step !== 3 ? "" : "none";
@@ -13329,12 +13384,15 @@
     list.scrollTop = keepTop;
     if (body.querySelector(".zw-cams")) body.querySelector(".zw-cams").scrollTop = keepDet;
     const saveBtns = [["Replace “" + rupd.from + "”", "", () => rigUpdDo("overwrite")], ["Save as new profile…", "btn-primary", () => change("name of the new profile", () => { rupd.back = rupd.step; rupd.step = 3; })]];
-    if (onAlign) rigUpdFoot([["Cancel", "", rigUpdCancel], ["← Changes", "", () => rigUpdStepGo(2)], "|"].concat(saveBtns));
+    if (rupd.setup) rigUpdFoot([["Cancel", "", rigUpdCancel], ["← Camera positions", "", () => rigUpdStepGo(1)], "|", ["Skip this part", "", gsSkip], [gsNextLabel(), "btn-primary", gsCamerasNext]]);
+    else if (onAlign) rigUpdFoot([["Cancel", "", rigUpdCancel], ["← Changes", "", () => rigUpdStepGo(2)], "|"].concat(saveBtns));
     else if (alignC) rigUpdFoot([["Cancel", "", rigUpdCancel], ["← Camera positions", "", () => rigUpdStepGo(1)], "|", ["Alignment →", "btn-primary", () => rigUpdStepGo(3)]]);
     else rigUpdFoot([["Cancel", "", rigUpdCancel], ["← Camera positions", "", () => rigUpdStepGo(1)], "|"].concat(saveBtns));
   }
   // As etapas no canto do cabeçalho (P2 + a etapa 3; dono, 2026-12-16): um clique leva à etapa. `on`: a etapa de agora.
   function rigUpdSteps(box, on, hasAlign) {
+    // (no roteiro do perfil novo: as etapas são as do roteiro; esta é "N Cameras › Positions | Changes")
+    if (rupd.setup) { gsSteps(box, { names: ["Positions", "Changes"], at: on === 1 ? 0 : 1 }); return; }
     if (hasAlign === undefined) hasAlign = box.dataset.align === "1" || (typeof rigUpdChanges === "function" && rupd.plan && rigUpdChanges().some((c) => c.cards));
     box.innerHTML = "";
     [[1, "Camera positions"], [2, "Changes"]].concat(hasAlign ? [[3, "Alignment"]] : []).forEach(([n, label], i) => {
@@ -13743,12 +13801,14 @@
   }
   function rigUpdDo(mode) {
     const from = rupd.from, name = mode === "overwrite" ? from : rupd.name;
+    const setup = rupd.setup && gs.open ? { before: gsSnap(), run: gs.run } : null;
+    if (setup) gs.moving = true;
     const n = rigUpdCounts();
     const picks = rupd.plan.rows.map((r) => { const c = rupd.choice[r.serial]; return r.serial + "|" + (c.in ? 1 : 0) + "|" + (c.settings ? 1 : 0) + "|" + (c.align ? 1 : 0); });
     Promise.all([rigProfBlob("snapshot"), rigProfBlob("export", from)]).then(([snap, before]) =>
       rigProfCall("updateSave", name, mode, (rupd.order || cameraOrderNames()).join("\n"), ...picks).then((d) => {
-        if (!d || d.error) return;
-        const atSave = rigUpdSnap(), alignNow = false, alignW = rupd.alignPayload || null;
+        if (!d || d.error) { if (setup) gs.moving = false; return; }
+        const atSave = rigUpdSnap(), alignNow = false, alignW = setup ? null : rupd.alignPayload || null;
         rupd.alignPayload = null;
         // Ajustes não aceitos: o perfil fica com os dele e o programa os devolve às câmeras (decisão do dono,
         // 2026-12-12, a conferir na prática). Um pedido por câmera e por ajuste, na fila das câmeras.
@@ -13771,6 +13831,21 @@
         rigProfApplied();
         log((mode === "overwrite" ? 'Rig profile "' + name + '" updated' : 'Rig profile "' + name + '" saved') + " with the cameras connected (" + plural(n.cameras, "camera", "cameras") + ")", "ok",
           "From “" + from + "”: " + n.order + " kept their order, " + n.settings + " kept or copied settings" + (atSave.plan && atSave.plan.profileAlign ? ", " + n.noAlign + " without alignment" : "") + ", " + n.leave + " left the profile.");
+        // No roteiro do perfil novo: a etapa Cameras está feita e o roteiro segue; o ⌘Z desfaz a atualização e reabre a
+        // etapa na tela Changes, como estava
+        if (setup) {
+          rupd.setup = false; gs.moving = false;
+          if (gs.run !== setup.run) return;
+          gs.done.cameras = true;
+          gsAdvance();
+          const afterGs = gsSnap();
+          rigProfBlob("export", name).then((after) => recordAction({ label: "Set up \u201c" + name + "\u201d: cameras", camera: true, orderFlow: true,
+            undo: () => { if (gs.run !== setup.run) return false; rigProf.quietUntil = Date.now() + 10000;
+              return rigProfCall("import", from, before).then(() => rigProfCall("restore", snap, from)).then(rigProfApplied).then(() => { gs.camerasKeep = atSave; gsGo(setup.before); return true; }); },
+            redo: () => { if (gs.run !== setup.run) return false; rigProf.quietUntil = Date.now() + 10000;
+              return rigProfCall("import", name, after).then(() => rigProfCall("load", name)).then(rigProfApplied).then(() => { gsGo(afterGs); return true; }); } }));
+          return;
+        }
         rigProfBlob("export", name).then((after) => recordAction({
           label: (mode === "overwrite" ? "Update" : "Save") + ' rig profile "' + name + '"', camera: true,
           // (desfazer reabre a janela no passo 3, como estava; refazer a fecha de novo)

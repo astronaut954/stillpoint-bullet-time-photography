@@ -4032,3 +4032,11 @@ td.cs-rigratio .cs-sel.diff { width: auto; max-width: 118px; }
 #orderOverlay .sheet-head p#orderHelp { margin: 4px 0 0; font-size: 13px; color: var(--noct-text-muted); }
 #orderOverlay .sheet.upd .sheet-head p#orderHelp { margin: 0; }
 .cs-card-head p { margin: 4px 0 0; font-size: 13px; }
+
+/* Alternativa A + W2 (2026-12-29): a pergunta do roteiro com partes copiadas de um perfil com outras câmeras */
+.gs-ask-wrap { display: grid; gap: 12px; }
+.gs-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.gs-card.other { border-color: var(--noct-pending); }
+.gs-card .gs-note .rig-tag { display: block; width: max-content; margin-top: 8px; }
+.dialog .dialog-extra.gs-ask-wrap { margin: 0; padding: 4px 18px 16px; border-top: 0; }
+.gs-ask-wrap .gs-ask { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
