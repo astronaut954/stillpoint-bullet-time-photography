@@ -15192,7 +15192,7 @@
       // O botão pequeno: uma foto desta câmera agora, para conferir (e acertar) a proporção dela
       const shoot = () => {
         const on = csCheck.camera === c.camera;
-        const sb = el("button", "cs-rec-shot" + (on ? " on" : "")); sb.type = "button";
+        const sb = el("button", "cs-rec-shot" + (on ? " on" : "") + (csRatioPhoto(c) ? "" : " unchecked")); sb.type = "button";  // (Q2: o ícone fica apagado até a proporção ser conferida com uma foto)
         sb.innerHTML = icon("shot", 11);
         sb.setAttribute("aria-label", "Check the ratio of this camera with a photo");
         sb.dataset.itip = on ? "Taking a photo with this camera…" : "Takes a photo with this camera and shows the ratio it really records. The camera is not changed and the photo is not kept.";
@@ -15209,21 +15209,34 @@
       const frame = (node) => { const f = el("span", "cs-rec-box same" + (crop ? " crop" : "")); f.append(node, shoot()); if (crop) f.appendChild(caret()); return f; };
       if (!rec) { td.append(frame(csText("—", "na", "Not known yet: it shows after a photo from this camera, or when the camera reports its ratio."))); return td; }
       const conflict = csRatioConflict(c);
-      const conflictText = conflict ? "Photo: " + rec + " · camera reports " + conflict + ". They differ: check the camera." : "";
       if (conflict) td.classList.add("cs-rec-conflict");
-      if (!rig || rec === rig) {
+      // A explicação do "?" (Q2, escolha do dono em 2026-12-29): o veredito no alto e, embaixo, o que a câmera informa,
+      // o que a foto mostrou e quanto de cada foto se aproveita na proporção do rig
+      const photo = csRatioPhoto(c), says = csRatioSays(c), off = !!rig && rec !== rig, keep = off ? keepPercent(rec, rig) : 100;
+      const verdict = conflict ? ["Photo and camera differ", "red"] : off ? ["Not the ratio of the rig", "amber"] : photo ? ["Checked with a photo", "ok"] : ["Not checked with a photo", ""];
+      const rows = [["Camera reports", says || "\u2014"], ["Photo", photo || "not checked"]];
+      if (off) rows.push(["Kept in " + rig, keep + "%"]);
+      const extra = got && got.status === "closest" ? got.note : off && !crop && !csRatioCanSet(c, rig) ? "The app cannot change the ratio of this camera: change it in the camera menu." : "";
+      const tipQ = () => {
+        const q = el("span", "cs-rec-q" + (conflict || off ? "" : " calm"), "?");
+        q.dataset.itip = verdict[0] + ". " + rows.map((r) => r[0] + ": " + r[1]).join(" \u00b7 ") + "." + (extra ? " " + extra : "");
+        q.itipBuild = () => {
+          const box = el("div", "rt-tip"), grid = el("div", "rt-rows");
+          box.appendChild(el("div", "rt-head " + verdict[1], verdict[0]));
+          rows.forEach((r) => grid.append(el("i", "", r[0]), el("b", "", r[1])));
+          box.appendChild(grid);
+          if (extra) box.appendChild(el("div", "rt-extra", extra));
+          return box;
+        };
+        return q;
+      };
+      if (!off) {
         td.append(frame(crop ? pick(rec, "cs-rec") : el("span", "cs-rec", rec)));
-        if (conflict) td.appendChild(noteQ(conflictText, true));
-        else if (got && got.note) td.appendChild(noteQ(got.note, false));
+        if (conflict || photo || got) td.appendChild(tipQ());
         return td;
       }
-      const keep = keepPercent(rec, rig);
       const b = el("button", "cs-rec-diff", rec); b.type = "button";
-      // (o "keeps N%" fica dentro de um "?", para a coluna ocupar menos; dono, 2026-12-23)
-      const q = el("span", "cs-rec-q", "?");
-      q.dataset.itip = conflict ? conflictText + " In the " + rig + " of the rig, " + rec + " keeps " + keep + "%."
-        : rec + " · keeps " + keep + "% of each photo in the " + rig + " of the rig." + (got && got.note ? " " + got.note : "")
-          + (!crop && !csRatioCanSet(c, rig) ? " The app cannot change the ratio of this camera: change it in the camera menu." : "");
+      const q = tipQ();
       if (got && got.status === "cannot") td.classList.add("cs-rec-cannot");
       // (o botão da foto, bem pequeno, fica dentro do quadro da proporção; dono, 2026-12-23)
       const box = el("span", "cs-rec-box" + (crop ? " crop" : "")); box.append(b, shoot());

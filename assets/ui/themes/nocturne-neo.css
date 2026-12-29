@@ -4002,3 +4002,13 @@ td.cs-rigratio .cs-sel.diff { width: auto; max-width: 118px; }
 /* (dono, 2026-12-29) lista de câmeras: mais respiro entre a última câmera de um grupo e o título do grupo seguinte */
 #cameraList li:not(.rig-miss-head) + li.rig-miss-head { margin-top: 14px; }
 #csBody td.cs-rec-conflict .cs-rec-box .cs-rec-caret::before, #csBody td.cs-rec-conflict .cs-rec-box.same .cs-rec-caret::before { border-top-color: var(--noct-danger); }
+
+/* Rig ratio, Q2 (2026-12-29): explicação com veredito no alto e os valores embaixo; ícone da foto apagado até conferir */
+.itip .rt-head { font: 700 11px var(--noct-font-mono); letter-spacing: .12em; text-transform: uppercase; margin-bottom: 9px; padding-bottom: 8px; border-bottom: 1px solid var(--noct-border); color: var(--noct-text-muted); }
+.itip .rt-head.red { color: var(--noct-danger); } .itip .rt-head.amber { color: var(--noct-pending); } .itip .rt-head.ok { color: var(--noct-primary); }
+.itip .rt-rows { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: baseline; }
+.itip .rt-rows i { font: 700 9px var(--noct-font-mono); font-style: normal; letter-spacing: .14em; text-transform: uppercase; color: var(--noct-text-muted); }
+.itip .rt-rows b { font: 700 13px var(--noct-font-mono); color: var(--noct-text); }
+.itip .rt-extra { margin-top: 9px; }
+.cs-rec-box .cs-rec-shot.unchecked svg { opacity: .35; }
+.cs-rec-box .cs-rec-shot.unchecked:hover svg, .cs-rec-box .cs-rec-shot.unchecked.on svg { opacity: 1; }
