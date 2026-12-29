@@ -3999,3 +3999,5 @@ td.cs-rigratio .cs-sel.diff { width: auto; max-width: 118px; }
 #csBody td.cs-rec-conflict .cs-rec-box:hover { background: transparent; }
 #csBody td.cs-rec-conflict :is(.cs-rec, .cs-rec-diff, .cs-rec-shot, .cs-rec-q) { color: var(--noct-danger); }
 #csBody td.cs-rec-conflict .cs-rec-q { border-color: var(--noct-danger); }
+/* (dono, 2026-12-29) lista de câmeras: mais respiro entre a última câmera de um grupo e o título do grupo seguinte */
+#cameraList li:not(.rig-miss-head) + li.rig-miss-head { margin-top: 14px; }
